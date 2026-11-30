@@ -16,34 +16,46 @@ if ($branch -ne 'main') {
 }
 
 $status = git status --porcelain
+if ($LASTEXITCODE -ne 0) {
+    throw 'No se pudo consultar el estado del repositorio.'
+}
 if ($status -match '^(UU|AA|DD|AU|UA|DU|UD) ') {
     Write-Host 'Hay conflictos sin resolver. No se hará ningún commit ni push.' -ForegroundColor Red
     git status
     exit 1
 }
-if ([string]::IsNullOrWhiteSpace($status)) {
-    Write-Host 'No hay cambios locales para subir.' -ForegroundColor Yellow
-    exit 0
-}
+if ($status) {
+    if ([string]::IsNullOrWhiteSpace($Mensaje)) {
+        $Mensaje = Read-Host 'Escribe el mensaje del commit'
+    }
+    if ([string]::IsNullOrWhiteSpace($Mensaje)) {
+        throw 'El mensaje del commit no puede estar vacío.'
+    }
 
-if ([string]::IsNullOrWhiteSpace($Mensaje)) {
-    $Mensaje = Read-Host 'Escribe el mensaje del commit'
-}
-if ([string]::IsNullOrWhiteSpace($Mensaje)) {
-    throw 'El mensaje del commit no puede estar vacío.'
-}
-
-Write-Host 'Preparando cambios...' -ForegroundColor Cyan
-git add -A
-git commit -m $Mensaje
-if ($LASTEXITCODE -ne 0) {
-    throw 'No se pudo crear el commit.'
+    Write-Host 'Preparando cambios...' -ForegroundColor Cyan
+    git add -A
+    if ($LASTEXITCODE -ne 0) {
+        throw 'No se pudieron preparar los cambios.'
+    }
+    git commit -m $Mensaje
+    if ($LASTEXITCODE -ne 0) {
+        throw 'No se pudo crear el commit.'
+    }
 }
 
 Write-Host 'Actualizando referencias remotas...' -ForegroundColor Cyan
 git fetch origin
 if ($LASTEXITCODE -ne 0) {
     throw 'No se pudieron descargar las referencias remotas.'
+}
+
+$pending = git rev-list --count origin/main..HEAD
+if ($LASTEXITCODE -ne 0) {
+    throw 'No se pudo comparar main con origin/main.'
+}
+if ($pending -eq '0') {
+    Write-Host 'No hay commits locales pendientes de subir.' -ForegroundColor Yellow
+    exit 0
 }
 
 Write-Host 'Subiendo cambios a origin/main...' -ForegroundColor Cyan
