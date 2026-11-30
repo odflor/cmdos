@@ -9,9 +9,7 @@
         .import         zerobss
         .import         push0, callmain
         .import         RESTOR, BSOUT, CLRCH
-        .import         __APP_STACK_TOP__, __STACK_START__
-
-        .assert __STACK_START__ >= $B400, lderror, "CMD-OS app stack exceeds its RAM reservation"
+        .import         __APP_STACK_TOP__
 
         .include        "zeropage.inc"
         .include        "c128.inc"

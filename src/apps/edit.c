@@ -1,21 +1,30 @@
+#include "../locale/locale.h"
 #include <cbm.h>
 #include <conio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "../kernel/cmdosk-abi.h"
 
-#define DOCUMENT ((unsigned char*)0x3800)
-#define CAPACITY 0x8800u
+#define CAPACITY (19u * 1024u)
+#define CLIPBOARD_SIZE 512
+#define NO_SELECTION 0xffffu
 #define COLUMNS KRNL_TUI_WIDTH
 #define CACHE_VALID (COLUMNS + 1)
 #define DOCUMENT_TOP 1
 #define ROWS 21
 #define FILENAME_MAX 16
 #define ESCAPE 27
-#define MENU_EXIT 1
-#define MENU_NEW 2
-#define MENU_SAVE_AS 3
-#define FILE_MENU_ITEMS 5
+#define MENU_EXIT 240
+#define MENU_NEW 241
+#define MENU_SAVE_AS 242
+#define MENU_HELP 243
+#define MENU_ABOUT 244
+#define HELP_KEY 0x84
+#define KEY_COPY 3
+#define KEY_CUT 24
+#define KEY_PASTE 22
+#define KEY_PAGE_UP 21
+#define KEY_PAGE_DOWN 4
 #define REVERSE 0x80
 #define SAVE_TEMP "cmdos-edit.tmp"
 #define SAVE_BACKUP "cmdos-edit.bak"
@@ -28,7 +37,10 @@ static unsigned char fast_edit, edit_y;
 static unsigned int edit_row, edit_end;
 static char screen[24][COLUMNS + 2];
 static char filename[FILENAME_MAX + 1];
-static const char* status = "Documento nuevo";
+static unsigned char document[CAPACITY];
+static unsigned char clipboard[CLIPBOARD_SIZE];
+static unsigned int selection = NO_SELECTION, clipboard_size;
+static const char* status = TXT_EDIT_NEW;
 
 static void call(unsigned char operation)
 {
@@ -61,12 +73,12 @@ static void draw_row(unsigned char x, unsigned char y, unsigned char width,
                      unsigned char style, const char* text)
 {
     unsigned char first, last, old_length, new_length;
-    const char* old = screen[y];
+    char* old = screen[y];
 
-    if (strcmp(screen[y], text) != 0 || !screen[y][CACHE_VALID]) {
+    if (!old[CACHE_VALID] || strcmp(old, text) != 0) {
         first = 0;
         last = width;
-        if (screen[y][CACHE_VALID]) {
+        if (old[CACHE_VALID]) {
             old_length = strlen(old);
             new_length = strlen(text);
             last = old_length > new_length ? old_length : new_length;
@@ -78,8 +90,8 @@ static void draw_row(unsigned char x, unsigned char y, unsigned char width,
             }
         }
         draw(x + first, y, last - first, style, text + first);
-        strcpy(screen[y], text);
-        screen[y][CACHE_VALID] = 1;
+        strcpy(old, text);
+        old[CACHE_VALID] = 1;
     }
 }
 
@@ -90,7 +102,7 @@ static unsigned int length(void)
 
 static unsigned char byte_at(unsigned int offset)
 {
-    return DOCUMENT[offset < head ? offset : offset + (tail - head)];
+    return document[offset < head ? offset : offset + (tail - head)];
 }
 
 static unsigned char printable(unsigned char value)
@@ -104,12 +116,12 @@ static void move_to(unsigned int position)
 
     if (head < position) {
         count = position - head;
-        memmove(DOCUMENT + head, DOCUMENT + tail, count);
+        memmove(document + head, document + tail, count);
         tail += count;
     } else if (head > position) {
         count = head - position;
         tail -= count;
-        memmove(DOCUMENT + tail, DOCUMENT + position, count);
+        memmove(document + tail, document + position, count);
     }
     head = position;
 }
@@ -171,6 +183,55 @@ static void vertical(unsigned char down)
     move_to(end);
 }
 
+static void page(unsigned char down)
+{
+    unsigned char rows = ROWS;
+    unsigned int before;
+    do {
+        before = head;
+        vertical(down);
+    } while (head != before && --rows);
+}
+
+static void copy_selection(unsigned char cut)
+{
+    unsigned int start, count, i;
+    if (selection == NO_SELECTION || selection == head) {
+        status = TXT_EDIT_MARK;
+        return;
+    }
+    start = selection < head ? selection : head;
+    count = selection < head ? head - selection : selection - head;
+    if (count > sizeof(clipboard)) {
+        status = TXT_EDIT_TOO_LONG;
+        return;
+    }
+    for (i = 0; i < count; ++i) clipboard[i] = byte_at(start + i);
+    clipboard_size = count;
+    selection = NO_SELECTION;
+    if (cut) {
+        move_to(start);
+        tail += count;
+        dirty = 1;
+    }
+    status = cut ? TXT_EDIT_CUT : TXT_EDIT_COPIED;
+}
+
+static void paste(void)
+{
+    if (!clipboard_size) {
+        status = TXT_EDIT_CLIP_EMPTY;
+    } else if (clipboard_size > tail - head) {
+        status = TXT_EDIT_PASTE_FULL;
+    } else {
+        memcpy(document + head, clipboard, clipboard_size);
+        head += clipboard_size;
+        dirty = 1;
+        selection = NO_SELECTION;
+        status = TXT_EDIT_PASTED;
+    }
+}
+
 static void render_line(unsigned int row, unsigned int end, unsigned char y)
 {
     char line[COLUMNS + 1];
@@ -226,17 +287,19 @@ static void render(void)
         render_line(edit_row, edit_end, edit_y);
     } else {
         draw_row(0, 0, 79, KRNL_TUI_ACCENT | REVERSE,
-                 " Archivo   Edicion            CMD-OS / EDITOR DE TEXTO       F7 MENU");
+                 TXT_EDIT_BAR);
         render_document();
     }
-    strcpy(line, " Archivo: ");
-    strcat(line, filename[0] ? filename : "(sin nombre)");
+    strcpy(line, TXT_EDIT_FILENAME);
+    strcat(line, filename[0] ? filename : TXT_EDIT_UNNAMED);
     strcat(line, "  |  ");
     strcat(line, status);
     draw_row(0, 22, 79, KRNL_TUI_ACCENT | REVERSE, line);
-    strcpy(line, dirty ? "* Modificado   " : "  ");
+    strcpy(line, dirty ? TXT_EDIT_DIRTY : "  ");
     utoa(length(), line + strlen(line), 10);
-    strcat(line, " / 34816 bytes   F2 Inicio  F4 Fin");
+    strcat(line, " / ");
+    utoa(CAPACITY, line + strlen(line), 10);
+    strcat(line, selection == NO_SELECTION ? " bytes" : TXT_EDIT_SELECTED);
     draw_row(0, 23, 79, KRNL_TUI_TEXT, line);
     column = head - edit_row;
     KRNL_REQUEST.x = column < COLUMNS ? (unsigned char)column : COLUMNS - 1;
@@ -256,6 +319,39 @@ static void popup(const char* title, const char* message)
     call(KRNL_TUI_DIALOG);
 }
 
+static void show_help(unsigned char about)
+{
+    static const char* const lines[] = {
+        TXT_EDIT_HELP_OPEN,
+        TXT_EDIT_HELP_DOC,
+        TXT_EDIT_HELP_LINE,
+        TXT_EDIT_HELP_PAGE,
+        TXT_EDIT_HELP_MARK,
+        TXT_EDIT_HELP_CLIP,
+        TXT_EDIT_HELP_TAB,
+        TXT_EDIT_HELP_SWAP
+    };
+    unsigned char row;
+
+    if (about) {
+        popup(" EDIT - Command-OS", TXT_ABOUT_CREDIT);
+    } else {
+        KRNL_REQUEST.x = 10;
+        KRNL_REQUEST.y = 5;
+        KRNL_REQUEST.count = 60;
+        KRNL_REQUEST.data[0] = 13;
+        KRNL_REQUEST.style = KRNL_TUI_POPUP;
+        call(KRNL_TUI_BOX);
+        draw(11, 6, 58, KRNL_TUI_POPUP | REVERSE, TXT_EDIT_HELP_TITLE);
+        for (row = 0; row < sizeof(lines) / sizeof(lines[0]); ++row) {
+            draw(11, row + 7, 58, KRNL_TUI_POPUP, lines[row]);
+        }
+        draw(11, 16, 58, KRNL_TUI_POPUP, TXT_EDIT_HELP_CLOSE);
+        for (row = 5; row <= 17; ++row) screen[row][CACHE_VALID] = 0;
+    }
+    key();
+}
+
 static unsigned char discard(void)
 {
     unsigned char answer;
@@ -263,9 +359,9 @@ static unsigned char discard(void)
     if (!dirty) {
         return 1;
     }
-    popup(" CAMBIOS SIN GUARDAR", " Descartar los cambios? (S/N)");
+    popup(TXT_EDIT_UNSAVED, TXT_EDIT_DISCARD);
     answer = key();
-    return answer == 's' || answer == 'S';
+    return answer == CMDOS_YES_LOWER || answer == CMDOS_YES_UPPER;
 }
 
 static unsigned char browse_name(char* name)
@@ -282,7 +378,7 @@ static unsigned char browse_name(char* name)
         return 0;
     }
     if (!krnl_valid_filename((char*)KRNL_REQUEST.data)) {
-        status = "Nombre de archivo invalido";
+        status = TXT_EDIT_BAD_NAME;
         return 0;
     }
     strcpy(name, (char*)KRNL_REQUEST.data);
@@ -307,7 +403,7 @@ static unsigned char ask_name(const char* title, char* name, const char* suggest
     strcpy(name, suggestion);
     count = strlen(name);
     suggested = count != 0;
-    popup(title, " Enter sin nombre: lista   Esc: cancela");
+    popup(title, TXT_EDIT_PICK_TIP);
     for (;;) {
         draw(17, 11, FILENAME_MAX + 1, KRNL_TUI_POPUP | REVERSE, name);
         KRNL_REQUEST.x = 17 + count;
@@ -320,7 +416,7 @@ static unsigned char ask_name(const char* title, char* name, const char* suggest
         if (value == CH_ENTER || value == 10) {
             if (!count) return browse_name(name);
             if (suggested || complete_name(name)) return 1;
-            popup(title, " Nombre invalido. Corrija el nombre o pulse Esc");
+            popup(title, TXT_EDIT_NAME_TIP);
         }
         if (value == CH_DEL && count) {
             name[--count] = 0;
@@ -352,9 +448,9 @@ static void load_document(const char* name, unsigned char allow_new)
     if (!handle) {
         if (allow_new && KRNL_REQUEST.result == KRNL_DISK_NOT_FOUND) {
             strcpy(filename, name);
-            status = "Documento nuevo";
+            status = TXT_EDIT_NEW;
         } else {
-            status = "No se pudo abrir el archivo SEQ";
+            status = TXT_EDIT_OPEN_FAILED;
         }
         return;
     }
@@ -376,7 +472,7 @@ static void load_document(const char* name, unsigned char allow_new)
                     failed = 1;
                     break;
                 }
-                DOCUMENT[head++] = value == 10 ? CH_ENTER : value;
+                document[head++] = value == 10 ? CH_ENTER : value;
             }
             last_cr = value == CH_ENTER;
         }
@@ -389,10 +485,10 @@ static void load_document(const char* name, unsigned char allow_new)
     dirty = failed;
     if (failed) {
         filename[0] = 0;
-        status = "Lectura incompleta; copia parcial sin nombre";
+        status = TXT_EDIT_PARTIAL_READ;
     } else {
         strcpy(filename, name);
-        status = "Archivo abierto";
+        status = TXT_EDIT_OPENED;
     }
 }
 
@@ -400,7 +496,7 @@ static void read_document(void)
 {
     char name[FILENAME_MAX + 1];
 
-    if (discard() && ask_name(" ABRIR ARCHIVO SEQ", name, "")) {
+    if (discard() && ask_name(TXT_EDIT_OPEN, name, "")) {
         load_document(name, 0);
     }
 }
@@ -426,22 +522,22 @@ static void save_document(unsigned char save_as)
     unsigned char handle, count, failed = 0, backed_up = 0, result, replace;
     unsigned int offset = 0;
 
-    result = ask_name(save_as ? " GUARDAR COMO" : " GUARDAR ARCHIVO SEQ", name, filename);
+    result = ask_name(save_as ? TXT_EDIT_SAVE_AS : TXT_EDIT_SAVE, name, filename);
     if (!result) {
         return;
     }
     replace = strcmp(name, filename) == 0;
     if (result == 2 && !replace) {
-        popup(" REEMPLAZAR ARCHIVO SEQ", " Reemplazar el archivo elegido? (S/N)");
+        popup(TXT_EDIT_REPLACE, TXT_EDIT_REPLACE_ASK);
         result = key();
-        if (result != 's' && result != 'S') {
+        if (result != CMDOS_YES_LOWER && result != CMDOS_YES_UPPER) {
             return;
         }
         replace = 1;
     }
     if (strcmp(name, SAVE_TEMP) == 0 || strcmp(name, SAVE_BACKUP) == 0 ||
         !(handle = open_file(SAVE_TEMP, 1))) {
-        status = "No se pudo crear el archivo temporal";
+        status = TXT_EDIT_TEMP_FAILED;
         return;
     }
     while (offset < length()) {
@@ -462,7 +558,7 @@ static void save_document(unsigned char save_as)
     call(KRNL_DISK_CLOSE);
     if (failed || KRNL_REQUEST.result) {
         disk_command("s0:", SAVE_TEMP, 0);
-        status = "Error de escritura";
+        status = TXT_EDIT_WRITE_FAILED;
         return;
     }
     if (replace) {
@@ -470,34 +566,35 @@ static void save_document(unsigned char save_as)
         backed_up = result == 0;
         if (!backed_up && result != 62) {
             disk_command("s0:", SAVE_TEMP, 0);
-            status = "No se pudo respaldar el original";
+            status = TXT_EDIT_BACKUP_FAILED;
             return;
         }
     }
     if (disk_command("r0:", name, SAVE_TEMP)) {
         if (backed_up && disk_command("r0:", name, SAVE_BACKUP)) {
-            status = "Recuperar desde cmdos-edit.bak";
+            status = TXT_EDIT_RECOVER;
             return;
         }
         disk_command("s0:", SAVE_TEMP, 0);
-        status = "No se pudo guardar con ese nombre";
+        status = TXT_EDIT_SAVE_FAILED;
         return;
     }
     strcpy(filename, name);
     dirty = 0;
     result = backed_up ? disk_command("s0:", SAVE_BACKUP, 0) : 0;
-    status = result > 1 ? "Guardado; queda cmdos-edit.bak" : "Archivo guardado";
+    status = result > 1 ? TXT_EDIT_BACKUP_REMAINS : TXT_EDIT_SAVED;
 }
 
 static unsigned char menu(void)
 {
     static const unsigned char definition[] =
-        "\x02"
-        "\x00\x05" "Nuevo\0Abrir           F1\0Guardar         F3\0"
-                   "Guardar como\0Salir\0"
-        "\x0a\x03" "Inicio          F2\0Fin             F4\0Borrar caracter";
+        "\x03"
+        "\x00\x05" TXT_EDIT_MENU_FILE
+        "\x0a\x05" TXT_EDIT_MENU_EDIT
+        "\x14\x02" TXT_EDIT_MENU_HELP;
     static const unsigned char actions[] = {
-        0, MENU_NEW, CH_F1, CH_F3, MENU_SAVE_AS, MENU_EXIT, CH_F2, CH_F4, CH_DEL
+        0, MENU_NEW, CH_F1, CH_F3, MENU_SAVE_AS, MENU_EXIT,
+        CH_F5, KEY_COPY, KEY_CUT, KEY_PASTE, CH_DEL, MENU_HELP, MENU_ABOUT
     };
     unsigned char row;
 
@@ -506,7 +603,7 @@ static unsigned char menu(void)
     KRNL_REQUEST.count = sizeof(definition);
     memcpy(KRNL_REQUEST.data, definition, sizeof(definition));
     call(KRNL_TUI_MENU);
-    for (row = 1; row <= FILE_MENU_ITEMS + 2; ++row) {
+    for (row = 1; row <= 7; ++row) {
         screen[row][CACHE_VALID] = 0;
     }
     return KRNL_REQUEST.result < sizeof(actions) ? actions[KRNL_REQUEST.result] : 0;
@@ -520,7 +617,7 @@ int main(void)
     call(KRNL_TUI_CLEAR);
     call(KRNL_ARGS);
     if (KRNL_REQUEST.data[0]) {
-        status = "Nombre de archivo invalido";
+        status = TXT_EDIT_BAD_NAME;
         if (krnl_valid_filename((const char*)KRNL_REQUEST.data)) {
             strcpy(name, (const char*)KRNL_REQUEST.data);
             if (complete_name(name)) load_document(name, 1);
@@ -538,6 +635,10 @@ int main(void)
         }
         if (value == CH_F7) {
             value = menu();
+            if (value == MENU_HELP || value == MENU_ABOUT) {
+                show_help(value == MENU_ABOUT);
+                continue;
+            }
             if (value == MENU_SAVE_AS) {
                 save_document(1);
                 continue;
@@ -546,9 +647,10 @@ int main(void)
                 if (discard()) {
                     head = top = 0;
                     tail = CAPACITY;
+                    selection = NO_SELECTION;
                     filename[0] = 0;
                     dirty = 0;
-                    status = "Documento nuevo";
+                    status = TXT_EDIT_NEW;
                 }
                 continue;
             }
@@ -560,10 +662,34 @@ int main(void)
             }
         }
         switch (value) {
-            case CH_F1: case 15: read_document(); break;
+            case CH_F1: case 15: selection = NO_SELECTION; read_document(); break;
             case CH_F2: move_to(0); break;
             case CH_F3: case 19: save_document(0); break;
             case CH_F4: move_to(length()); break;
+            case CH_F5:
+                selection = selection == NO_SELECTION ? head : NO_SELECTION;
+                break;
+            case CH_F6: move_to(edit_row); break;
+            case CH_F8:
+                move_to(edit_end - (edit_end < length() && byte_at(edit_end) != CH_ENTER));
+                break;
+            case KEY_PAGE_UP: page(0); break;
+            case KEY_PAGE_DOWN: page(1); break;
+            case HELP_KEY: show_help(0); break;
+            case KEY_COPY: copy_selection(0); break;
+            case KEY_CUT: copy_selection(1); break;
+            case KEY_PASTE: paste(); break;
+            case CH_ESC: selection = NO_SELECTION; break;
+            case 9:
+                if (tail - head >= 4) {
+                    memset(document + head, ' ', 4);
+                    head += 4;
+                    selection = NO_SELECTION;
+                    dirty = 1;
+                } else {
+                    status = TXT_EDIT_TAB_FULL;
+                }
+                break;
             case CH_CURS_LEFT: if (head) move_to(head - 1); break;
             case CH_CURS_RIGHT: if (tail < CAPACITY) move_to(head + 1); break;
             case CH_CURS_UP: vertical(0); break;
@@ -573,6 +699,7 @@ int main(void)
                     fast_edit = screen[DOCUMENT_TOP][CACHE_VALID] &&
                                 head > edit_row && edit_end - edit_row < COLUMNS;
                     --head;
+                    selection = NO_SELECTION;
                     dirty = 1;
                 }
                 break;
@@ -582,10 +709,11 @@ int main(void)
                         fast_edit = screen[DOCUMENT_TOP][CACHE_VALID] &&
                                     value != CH_ENTER && value != 10 &&
                                     edit_end - edit_row < COLUMNS - 1;
-                        DOCUMENT[head++] = value == 10 ? CH_ENTER : value;
+                        document[head++] = value == 10 ? CH_ENTER : value;
+                        selection = NO_SELECTION;
                         dirty = 1;
                     } else {
-                        status = "Limite de 34 KiB alcanzado";
+                        status = TXT_EDIT_FULL;
                     }
                 }
                 break;

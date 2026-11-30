@@ -1,218 +1,199 @@
-# Lineamientos de CMD-OS
+# CMD-OS Developer Guidelines
 
-Documento de continuidad del proyecto. Integra los lineamientos del repositorio con las decisiones de diseño de las conversaciones de trabajo. El intérprete se identifica como **CMD-OS 0.2.0**. Las secciones de arquitectura describen el diseño acordado y los contratos del prototipo se documentan con el código como referencia. El orden de evolución al final es una propuesta.
+[Lineamientos en español](lineamientos-cmd-os-es.md) · [English README](../README.md)
 
-## Diseño acordado para la próxima etapa
+This document records the project's decisions, current interfaces, and proposed next steps. The shell identifies itself as **CMD-OS 0.2.0**. Use the source code as the reference for the current implementation.
 
-### Pruebas pendientes de la 1571
+## Design and follow-up work
 
-Medir por separado la carga de BOOT y la lectura desde RUN y EDIT en unidades que admitan transferencia rápida.
+### 1571 performance
 
-### Volumen privado M: y sesiones de Bank 1
+Measure BOOT loading and file reads through RUN and EDIT separately on drives that support fast transfers.
 
-El kernel abre un menú centrado con `Alt+Tab` desde el intérprete o desde
-el bucle principal de teclado de `EDIT`. `Ctrl+Y` sirve como alternativa en
-VICE. El menú ofrece las sesiones suspendidas y, desde `EDIT`, la opción
-**Interprete**. Esc vuelve al contexto activo. El intercambio comienza al
-seleccionar un destino.
+### Private M: volume and Bank 1 sessions
 
-- `M:` es un volumen privado del kernel. La suspensión requiere una REU compatible y un volumen montado. Si falta el volumen, el kernel muestra el motivo en un diálogo.
-- El intercambio muestra su progreso y usa DMA de la REU. Cada `.swp` ocupa una ranura de `M:`, que el gestor libera tras reanudar la sesión. Si falla el guardado, se puede volver a la aplicación activa.
-- El archivo guarda los 44 KiB de `$1000–$BFFF` de Bank 1, la página cero de CC65, la pila y el contexto del procesador, el mapa MMU y la unidad activa. El gestor verifica la escritura y comprueba el CRC antes de restaurar. `EDIT` repinta su barra de menú, el documento y el cursor al reanudar.
-- El cargador cierra su canal antes de transferir el control al CMDP. El gestor bloquea el cambio de sesión si hay un archivo abierto en `M:` o un canal de disco IEC en la tabla de archivos lógicos del KERNAL.
-- `EXIT` lista las sesiones suspendidas y pide confirmar el apagado. N y Esc vuelven al intérprete. En el menú de sesiones, **Descartar** permite elegir una sesión y liberar su ranura después de confirmar.
-- Si la REU conserva el volumen al reiniciar, el arranque anuncia las sesiones cuya cabecera coincide con la ABI y el tamaño de contexto. La reanudación comprueba además el CRC y el contexto antes de transferir el control. Quedan pendientes las pruebas en hardware real y el controlador para NeoRAM Remix.
+The kernel opens a centered session menu with Alt+Tab from the shell or the main EDIT keyboard loop. Ctrl+Y is an alternative in VICE. The menu lists suspended sessions and offers **Shell** from EDIT. Esc returns to the active context. The swap starts when you select a destination.
 
-## Plataforma y arranque del prototipo actual
+- Suspension requires a compatible REU with `M:` mounted. The kernel displays the reason if the volume is unavailable.
+- The session manager shows progress and transfers data using REU DMA. Each `.swp` uses as many 512-byte blocks as it needs. The manager frees them after a successful resume. If saving fails, the current application can continue.
+- A snapshot records the declared RAM size, that many bytes from `$1000` in Bank 1, and the execution context. The context includes the cc65 zero page, CPU stack, MMU map, and application drive. The manager verifies the CRC before restoring. EDIT redraws the screen after resuming.
+- The loader closes its file before starting the CMDP. Session switching is blocked while an `M:` file is open or an IEC disk channel remains in the KERNAL logical file table.
+- `EXIT` lists suspended sessions and asks for confirmation. N or Esc returns to the shell. In the session menu, **Discard** discards the chosen session after confirmation and frees its blocks.
+- If the REU retains the volume across a restart, boot announces snapshots with a matching ABI, context size, language, and build identifier. Resume also checks the CRC and context. Real hardware tests and NeoRAM Remix support remain pending.
 
-- Desarrollar para Commodore 128 en modo nativo, con CC65 (`-t c128`), C para el intérprete y ca65 para el arranque de aplicaciones. La consola usa el VDC de 80 columnas y las rutinas de pantalla, teclado y disco de CC65/KERNAL.
-- El artefacto principal es `build/cmd-os.d71` para la 1571 del dispositivo 8. `build.ps1` empaqueta `boot`, `hello.cmd`, `mem.cmd`, `copy.cmd`, `help.cmd` y `edit.cmd` con `c1541`. `tools/make-boot-sector.ps1` instala y reserva la pista 1, sector 0. El sector carga `BOOT` mediante el KERNAL y salta a `$1C01`. El runtime inicializa las pilas y la BSS sin pasar por BASIC 7.0.
-- La MMU deja visible la RAM en `$4000–$BFFF` y conserva el KERNAL, el editor de pantalla y la E/S. CMD-OS selecciona el VDC de 80 columnas, desactiva la salida de 40 columnas y activa el modo de 2 MHz.
-- `run-vice.ps1` monta la imagen con `x128`. El parámetro `-ReuSize` selecciona la capacidad de la REU virtual en KiB. El valor predeterminado es 16384. Los scripts apuntan a rutas de CC65 y VICE en `D:`. `boot.cmd` es otro lanzador de VICE con rutas absolutas y un disco adicional en el dispositivo 9.
+## Platform and boot
 
-## Consola y discos
+- Build for the Commodore 128 in native mode with cc65 (`-t c128`). The shell uses C, and application startups use ca65. The 80-column VDC console uses cc65 and KERNAL routines for screen, keyboard, and disk access.
+- `build.ps1` uses `c1541` to package `boot`, `shell`, `hello.cmd`, `mem.cmd`, `copy.cmd`, `help.cmd`, and `edit.cmd` into `build/cmd-os.d71` for a 1571 at device 8. `tools/make-boot-sector.ps1` installs and reserves track 1, sector 0. The sector loads BOOT through the KERNAL and jumps to `$1C01`. The runtime initializes the stacks and BSS without going through BASIC 7.0.
+- The MMU exposes RAM at `$4000–$BFFF` and keeps the KERNAL, screen editor, and I/O visible. CMD-OS selects the VDC, disables the 40-column display, and enables 2 MHz mode.
+- `run-vice.ps1` launches `x128`. `-ReuSize` sets the emulated REU size in KiB, with a default of 16384. The scripts use cc65 and VICE paths on `D:`. `boot.cmd` is an alternative launcher that can attach an extra disk at device 9.
 
-| Entrada | Contrato actual |
+## Shell and disks
+
+| Input | Current behavior |
 | --- | --- |
-| `A:`, `B:`, `C:`, `D:` | Seleccionan los dispositivos IEC 8, 9, 10 y 11. La consola inicia en `CMD-OS A:>`. |
-| `DIR` | Muestra cabecera, archivos, tipos y tamaños. Cada archivo, el total utilizado y el espacio libre se expresan en bloques y KiB, a razón de 254 bytes útiles por bloque. |
-| `RUN nombre[.cmd]` | Abre el archivo en la unidad activa y agrega `.cmd` si el nombre carece de punto. El argumento conserva sus caracteres originales. |
-| `nombre[.cmd]` | Si no es un comando interno, busca una coincidencia exacta con el nombre de un archivo `.cmd` en la unidad activa y utiliza el mismo cargador que `RUN`. |
-| `HELP` o tecla HELP | Carga `help.cmd` desde la unidad 8. La aplicación Bank 0 explica los comandos de la consola. |
-| `VER` | Muestra la versión. |
-| `EXIT` | Enumera las sesiones suspendidas y pide confirmación si las hay. Después indica que se puede apagar. |
-| `M:` | Selecciona el volumen REU montado. |
-| `FORMAT M: [/F]` | Inicializa el volumen tras pedir confirmación. `/F` permite reformatear un volumen montado y borrar sus archivos y sesiones suspendidas. |
-| `COPY origen destino`, `DEL nombre` | Copia con unidades explícitas y borra en la unidad activa. |
-| `STATUS` | Muestra el último código de salida CMDP. |
+| `A:`, `B:`, `C:`, `D:` | Select IEC devices 8, 9, 10, and 11. The shell starts at `CMD-OS A:>`. |
+| `DIR [drive:][pattern] [/B] [/W] [/P]` | Lists another drive without selecting it. `/B` shows names, `/W` uses columns, and `/P` pauses between pages. IEC sizes use 254 payload bytes per block. |
+| `RUN name[.cmd]` | Opens a file on the active drive and appends `.cmd` if the name has no period. The argument tail is preserved. |
+| `name[.cmd]` | Built-in commands take priority. Other names are matched exactly on the active drive and passed to the RUN loader. |
+| `HELP` or the HELP key | Loads the three-page `help.cmd` guide from device 8. |
+| `VER` | Shows the system version. |
+| `EXIT` | Lists suspended sessions and asks for confirmation when needed, then indicates that the machine can be switched off. |
+| `M:` | Selects the mounted REU volume. |
+| `FORMAT M: [/F]` | Initializes the volume after confirmation. `/F` allows reformatting a mounted volume, clearing its files and sessions. |
+| `COPY source [destination]` | Copies PRG, SEQ, and USR files. Omitted drives default to the active drive. A drive-only destination keeps the source name. Existing destination files are preserved. |
+| `REN source destination` | Renames within the same drive. Example `REN M:*.txt *.bak`. |
+| `DEL [drive:]pattern [/P]` | Deletes matches. `ERASE` is an alias. `/P` confirms each file. Bare `*` and `*.*` prompt for overall confirmation. |
+| `STATUS` | Shows the last CMDP exit code. |
 
-La comparación de comandos ignora diferencias entre las letras ASCII minúsculas y mayúsculas. Mantener el flujo de vuelta al prompt tras cada operación, incluidos los errores de disco o formato. Conservar el tratamiento PETSCII al imprimir nombres del disco y `\r\n` en las salidas de la consola.
+File patterns accept `*` and `?`. COPY, REN, and DEL collect matching names and close the directory channel before operating on them. Command names are ASCII case-insensitive. Return to the prompt after each operation, including disk and format errors. Preserve PETSCII filenames on output and use `\r\n` for console line endings.
 
-## Arquitectura de memoria y servicios del kernel
+## Memory architecture and kernel services
 
-El diseño acordado mantiene el **kernel de CMD-OS y el intérprete residentes**. El kernel tiene su base en Bank 0 y una puerta de entrada en RAM común visible desde ambos bancos. El intérprete usa los mismos servicios públicos que las aplicaciones y queda suspendido mientras se ejecuta un programa. Al finalizar, retoma la ejecución en memoria, sin recargarse desde disco. Esto es especialmente importante para encadenar comandos externos en archivos por lotes.
+The **kernel resides in Bank 0** and loads the independent `shell` binary from device 8. The shell reads commands and requests services through ABI 1. It submits a launch request and returns control before the kernel starts a CMDP. The kernel retains the active drive and last exit code.
 
-Solo se ejecuta **una aplicación a la vez**, sin multitarea ni aplicaciones residentes. Una aplicación pequeña se enlaza para la ventana temporal de Bank 0, junto al intérprete. Una aplicación grande se prepara para Bank 1 y puede usar la ventana temporal de Bank 0 como memoria auxiliar para textos, gráficos, música u otros datos. Los comandos por lotes y las aplicaciones interactivas pueden pertenecer a cualquiera de las dos clases. El banco depende del mapa para el que se enlazó el binario y de sus requisitos de memoria.
+One CMDP runs at a time. Bank 0 CMDPs share the shell's window, so the kernel reloads the shell after they finish. Bank 1 CMDPs leave the shell binary in Bank 0. Each application divides its window among code, data, BSS, stack, and workspace. Lending resources across banks remains pending.
 
-La ABI 1 ofrece servicios de consola, teclado y disco a los CMDP de ambos bancos. Durante el desarrollo se conserva una sola interfaz y se recompilan juntos el kernel y las aplicaciones cuando cambia el contrato. La compatibilidad con compilaciones anteriores se mantiene solo cuando se acuerda expresamente. Los archivos `.swp` usan el mismo identificador de ABI que los CMDP.
+Development uses ABI 1. Rebuild the kernel, shell, and CMDPs together whenever the interface changes. The kernel modules handle dispatch, text UI, file selection, I/O, copying, menus, and sessions. With `KRNL_TUI_MENU`, the application supplies groups and items. The kernel returns the item index or zero on cancel and updates affected rows when the highlight changes. EDIT performs the selected action.
 
-La ventana temporal de Bank 0 se presta por completo al programa activo. Puede contener una aplicación pequeña o los recursos de una grande. Al regresar al intérprete se invalida toda esa asignación y la siguiente ejecución puede reutilizarla. Para acceder a recursos desde Bank 1, se propone usar identificadores y copias por bloques a través del kernel. Un puntero C corriente expresa una dirección del mapa activo. El servicio que cruza bancos necesita conocer también el banco del búfer.
+### Bank 1 and the TUI API
 
-El prototipo integra el intérprete, el cargador y `src/kernel/cmdosk-dispatch.c` en el programa de arranque. La primera API de Bank 1 ya ofrece pantalla, teclado y archivos secuenciales. El préstamo de recursos de Bank 0 a aplicaciones de Bank 1 sigue pendiente.
-
-Los módulos `cmdosk-*.c` en `src/kernel/` separan el despacho de la ABI,
-la interfaz de texto, el selector de archivos, el acceso a disco, la copia,
-los menús y la gestión de sesiones. Con `KRNL_TUI_MENU`, la aplicación entrega
-los grupos y las opciones al kernel y recibe la opción elegida o cero si
-el operador cancela. El kernel actualiza las filas afectadas cuando
-cambia el resaltado. `EDIT` define sus opciones y ejecuta la acción recibida.
-
-### Bank 1 y la API TUI
-
-| Rango | Uso |
+| Range | Use |
 | --- | --- |
-| `$0000–$0FFF` | RAM común temporal durante carga y ejecución. El puente empieza en `$0E00` y el buzón en `$0F70`. CMD-OS conserva y restaura la zona de sprites que usa el puente. |
-| `$1000–$33FF` | Hasta 9 KiB para código, datos y BSS del CMDP Bank 1. |
-| `$3400–$37FF` | Pila de C del CMDP Bank 1. |
-| `$3800–$BFFF` | Búfer de texto de `EDIT`, con 34 KiB para el documento. |
+| `$0000–$0FFF` | Temporary common RAM during loading and execution. The gateway begins at `$0E00`, and the mailbox begins at `$0F70`. CMD-OS saves and restores the sprite area used by the gateway. |
+| `$1000–$8FFF` | 32 KiB CMDP window including stack and working data. |
+| `$9000–$BFFF` | Unassigned RAM in the current map. |
 
-Los códigos de operación se agrupan por servicio. La interfaz de texto ocupa `$20–$26`, teclado y sesiones `$30–$31`, disco `$40–$45` y `$47`, REU `$50` y argumentos `$60`. Los resultados propios de COPY ocupan `$30–$37` y `$3F`. Los estados DOS de las unidades IEC conservan su numeración.
+Operation codes cover text (`$20–$28`), keyboard and sessions (`$30–$32`), files and directories (`$40–$4A`), REU status (`$50`), and arguments and shell control (`$60–$64`). COPY return codes use `$30–$37` and `$3F`. IEC DOS status codes keep their numbering.
 
-La ABI 1 usa un buzón común con operaciones y un búfer de 128 bytes. El puente preserva la página cero de CC65 y cambia al mapa de Bank 0 antes de ejecutar un servicio. Los servicios usan la pila de C del intérprete. Al volver, el puente restaura el contexto del CMDP y su mapa. La puerta ofrece limpiar, pintar un tramo de texto, posicionar el cursor, leer una tecla, dibujar un diálogo y abrir, transferir y cerrar archivos de la unidad indicada en cada apertura. Las IRQ se habilitan dentro del servicio de Bank 0.
+ABI 1 uses a common mailbox with a 128-byte buffer. The gateway saves the cc65 zero page and switches to Bank 0 to serve calls from Bank 1. Those services run on the kernel's C stack, with IRQs enabled during the service. The gateway restores the CMDP context and map on return. Services cover screen clearing, text spans, cursor placement, key input, dialogs, and file open, transfer, and close.
 
-La paleta estándar vive en `src/kernel/cmdosk-abi.h`. Usa el cian sobre negro de BASIC 7.0 en 80 columnas y reserva el amarillo para los cuadros de diálogo y menús. El servicio TUI dibuja los bordes con caracteres de línea simple. `run edit` abre el editor VDC. F7 despliega los menús Archivo y Edición, que se recorren con las flechas y se activan con Enter. Esc o F7 cierra el menú. F1 abre y F3 guarda. `EDIT nombre` y `RUN edit nombre` abren el SEQ indicado en la unidad activa. Si no existe, el editor inicia un documento vacío y propone ese nombre al guardar. Un nombre inválido o un error de apertura se informa en la barra de estado. **Guardar como** se elige desde Archivo y carece de atajo. Para salir, elegir **Archivo → Salir**. F2 y F4 llevan al comienzo y al final. La barra de estado muestra `Archivo:` seguido del nombre actual.
+The palette in `src/kernel/cmdosk-abi.h` uses cyan on black and yellow for menus and dialogs. F7 opens the File, Edit, and Help menus. HELP or **Help → Help** opens the shortcut guide in a yellow popup. Every About dialog must show the program name followed by the credit “Made by Crazy Retro Boy” in the active language.
 
-### API de disco multicanal
+EDIT uses F1/F3 for open/save, F2/F4 for document start/end, F6/F8 for screen line start/end, and Ctrl+U/Ctrl+D for page up/down. Tab inserts four spaces. F5 marks the selection start, movement extends it, and Esc cancels it. Ctrl+C, Ctrl+X, and Ctrl+V use a 512-byte clipboard. The document limit is 19 KiB.
 
-Hay dos canales simultáneos compartidos entre IEC y `M:`. Cada canal conserva su unidad, modo y posición. `EDIT` usa el buzón de la ABI y `COPY` usa las mismas rutinas residentes para abrir el origen y el destino a la vez.
+### Multichannel disk API
 
-| Operación | Campos de entrada | Resultado |
+IEC and `M:` share two concurrent channels. Each channel tracks its drive, mode, and position. EDIT uses the ABI mailbox. COPY uses the resident file routines to keep source and destination open at the same time.
+
+| Operation | Inputs | Result |
 | --- | --- | --- |
-| `KRNL_DISK_READ_OPEN`, `KRNL_DISK_WRITE_OPEN` | Unidad en `y` (0 para `M:`, 8 a 11 para IEC), tipo PRG, SEQ o USR en `style` y nombre terminado en NUL en `data`. | `x` contiene el identificador del canal, 1 o 2. Si falla, `x` vale 0 y `result` indica el error. |
-| `KRNL_DISK_READ` | Identificador en `x` y cantidad solicitada en `count`, hasta 128 bytes. | Los bytes se devuelven en `data`. `result` indica cuántos se leyeron, 0 al terminar o `KRNL_DISK_ERROR` si falla. |
-| `KRNL_DISK_WRITE` | Identificador en `x`, cantidad en `count` y bytes en `data`. | `result` vale 0 si se escribieron todos los bytes. |
-| `KRNL_DISK_CLOSE` | Identificador en `x`. Usar `count = 0` para completar la escritura o un valor distinto de cero para abortarla. | Libera el canal. En `M:`, una escritura abortada queda sin publicar. En IEC, el cierre puede dejar un archivo parcial y el programa que abrió el destino se ocupa de limpiarlo. |
+| `KRNL_DISK_READ_OPEN`, `KRNL_DISK_WRITE_OPEN` | Drive in `y` (0 for `M:`, 8–11 for IEC), PRG/SEQ/USR type in `style`, NUL-terminated name in `data`. | `x` returns channel 1 or 2. On failure, `x` is zero and `result` holds the error. |
+| `KRNL_DISK_READ` | Handle in `x`, byte count in `count` (up to 128). | Bytes in `data`, number read in `result`, zero at EOF, or `KRNL_DISK_ERROR` on failure. |
+| `KRNL_DISK_WRITE` | Handle in `x`, length in `count`, bytes in `data`. | `result` is zero if all bytes were written. |
+| `KRNL_DISK_CLOSE` | Handle in `x`. Set `count = 0` to commit a write or a nonzero value to abort. | Releases the channel. An aborted `M:` write stays unpublished. IEC may leave a partial file for the caller to clean up. |
 
-El gestor bloquea el intercambio de sesiones mientras haya un canal de la API abierto o un canal de disco IEC registrado por el KERNAL.
+Session switching requires all application handles and KERNAL IEC disk channels to be closed.
 
-### Regla general de los diálogos de archivo
+### File dialogs
 
-Los nombres de archivo distinguen mayúsculas de minúsculas. CMD-OS usa minúsculas en los nombres que genera y conserva las mayúsculas que escribe el operador. Cada nombre admite hasta 16 caracteres PETSCII y solo puede contener letras de A a Z, dígitos, guiones y guiones bajos. Un único punto opcional separa el nombre de la extensión, con texto a ambos lados. Los espacios y las comillas se rechazan. En `RUN` y al ejecutar un CMDP por su nombre, el primer espacio separa el nombre del programa de sus argumentos. Si se omite la extensión, se agrega `.cmd` en minúsculas.
+Filenames are case-sensitive. CMD-OS generates lowercase names and keeps the case typed by the operator. Names can contain up to 16 PETSCII characters, using letters, digits, hyphens, underscores, and one optional period with text on each side. Spaces and quotes are rejected. The first space after a program name separates it from its arguments. The loader appends lowercase `.cmd` if needed.
 
-Hasta nuevo aviso, en todo CMD-OS, Enter con el nombre vacío abre el selector de la unidad activa, filtrado al tipo que corresponda a la operación. Las flechas arriba y abajo recorren la lista y Enter elige el archivo. Esc cancela desde el campo de nombre, el selector o un diálogo de confirmación. Un nombre ya escrito o sugerido se acepta con Enter. El editor utiliza el servicio común `KRNL_TUI_PICK_FILE` con el filtro SEQ. Al elegir un archivo distinto del actual como destino de guardado, el editor pide confirmar su reemplazo.
+Enter in an empty filename field opens the active drive's picker with the relevant type. Up and Down move through the list, Enter selects, and Esc cancels from the name field, picker, or confirmation dialog. Enter accepts a typed or suggested name. EDIT uses `KRNL_TUI_PICK_FILE` with the SEQ filter and asks before replacing an existing file whose name differs from the current document.
 
-El editor lee archivos SEQ de la unidad activa, acepta finales CR, LF o CRLF y guarda en PETSCII con final CR. El límite de 34 KiB corresponde al documento una vez normalizados los saltos de línea. El diálogo de guardado propone el nombre actual. Al recibir un nombre por parámetro o en los diálogos de apertura y guardado, `EDIT` agrega `.txt` si el nombre carece de extensión. El nombre completo debe caber en 16 caracteres. Las extensiones explícitas y los nombres elegidos en el selector se conservan. Para reemplazarlo, el editor escribe y cierra `cmdos-edit.tmp`, conserva el original como `cmdos-edit.bak` durante el cambio de nombre y limpia el respaldo después de confirmar la operación. La unidad debe tener espacio para el temporal. El editor redibuja solo los caracteres que cambiaron y, en las ediciones que conservan el ajuste de línea, evita recorrer todo el documento visible.
+EDIT reads CR, LF, and CRLF and saves PETSCII SEQ with CR line endings. The 19 KiB limit applies after newline normalization. EDIT suggests the current name on save and appends `.txt` to extensionless arguments and manually entered names. Explicit extensions and names chosen in the picker are preserved. When replacing a file, EDIT writes and closes `cmdos-edit.tmp`, keeps the original as `cmdos-edit.bak` during the rename, and removes the backup after success. The destination needs free space for the temporary file. EDIT redraws changed characters and avoids traversing the whole visible document when an edit preserves line wrapping.
 
-## Aplicaciones externas
+## External applications
 
-### Filosofía de uso de la memoria
+### Execution and memory
 
-`src/cmdos.c` conserva el estado del intérprete, incluida la unidad activa, mientras `RUN` presta a una aplicación una zona temporal de RAM. El cargador lee primero la cabecera, comprueba los requisitos y copia el ejecutable directamente a su dirección de enlace. Cierra los canales antes de llamar a la entrada del programa. La llamada es síncrona y el intérprete sigue desde el mismo punto cuando la aplicación retorna. Cada binario se enlaza para su ubicación y el formato actual carece de un mecanismo de reubicación. La bandera declara compatibilidad y no modifica las direcciones del binario.
+`src/cmdos.c` keeps shell state while RUN lends RAM to a CMDP. The loader checks the header, reads the payload at its link address, closes the channel, and calls the entry point. The kernel waits for the CMDP and invokes the shell again on return. Each executable has fixed internal addresses and is linked for its load address.
 
-Para los comandos externos por lotes, el intérprete deberá pasar argumentos y recibir un código de salida al recuperar el control. Así podrá seguir con la próxima línea y, más adelante, tomar decisiones según el resultado. La ABI 1 ya pasa argumentos y devuelve un código de salida que se puede consultar con `STATUS`. Quedan pendientes la sintaxis y el uso de este código en los lotes. También queda como ampliación la posibilidad de elegir un intérprete al arrancar mediante un archivo de configuración.
+ABI 1 already supplies arguments and exit codes for future batch files. Batch syntax, flow control, and selecting a shell via a boot configuration file remain open. `src/apps/hello.c` demonstrates the flow. It prints text, reads `KRNL_ARGS`, waits via `KRNL_KEY_READ`, and returns from `main`. Its output stays visible when the prompt returns.
 
-`src/apps/hello.c` valida el flujo mínimo. Muestra texto con `cputs`, obtiene los argumentos con `KRNL_ARGS`, espera una tecla con `KRNL_KEY_READ` y sale de `main`. La salida de `HELLO` permanece visible al volver al prompt.
+The startup in `src/runtime/cmdos-app-crt0.s` selects the Bank 0 cc65 memory map, saves cc65 zero page, initializes BSS and the C stack, and calls `main`. On exit it restores zero page, the CPU stack pointer, `INIT_STATUS`, and the MMU map, writes `STATUS`, and returns with RTS. The kernel keeps the exit code for the shell. The contract is cooperative native execution.
 
-El runtime de la aplicación (`src/runtime/cmdos-app-crt0.s`) selecciona el mapa CC65 de Bank 0, guarda la página cero usada por CC65 e inicializa la BSS y su propia pila de C antes de llamar a `main`. Al salir, restaura esa porción de página cero (incluido el puntero a la pila de C del intérprete), el puntero de la pila del procesador, `INIT_STATUS` y el mapa MMU. Escribe el valor de salida en `STATUS` y vuelve con `RTS`. El intérprete recoge el resultado devuelto por la aplicación y lo muestra con `STATUS`. Es un contrato de ejecución cooperativa de código nativo. La página cero se reutiliza por turnos, la pila de C de la aplicación tiene su propio espacio y la pila del procesador conserva la cadena de llamadas.
+### Bank 0 memory map
 
-### Mapa efectivo y límites de Bank 0
-
-| Rango | Uso o reserva actual |
+| Range | Current allocation |
 | --- | --- |
-| `$0002–$001B` | Reserva del enlazador para la página cero de CC65. El runtime guarda y restaura los bytes de trabajo de CC65. |
-| Desde `$1C01` hasta el fin de la BSS | Área residente de CMD-OS. El final se calcula en cada compilación. |
-| Fin de CMD-OS hasta `$73FF` | Margen para el crecimiento del kernel y del intérprete. |
-| `$7400–$B3FF` | Área de enlace de aplicaciones de 16 KiB para código, datos, INIT y BSS. |
-| `$B400–$B7FF` | Reserva para la pila de C de la aplicación, que crece hacia abajo desde `$B800`. |
-| `$B800–$BFFF` | Reserva de la pila de C del intérprete con la configuración estándar instalada de CC65. |
+| `$0002–$001B` | cc65 zero-page workspace, saved and restored by the runtime. |
+| `$1C01` through the end of BSS | Resident kernel. The end is calculated at build time. |
+| Kernel end through `$73FF` | Space available for kernel growth. |
+| `$7400–$B3FF` | 16 KiB window for a CMDP or the shell, including stack and workspace. |
+| `$B400–$B7FF` | Unassigned RAM. |
+| `$B800–$BFFF` | Kernel C stack. |
 
-El enlazador, el empaquetador y el cargador aplican `$B400` como límite exclusivo del área CMDP de Bank 0. La cabecera declara los bytes en disco. El enlazador comprueba también `INIT`, `BSS` y el límite inferior de la pila de C de la aplicación. El runtime inicia esa pila en `$B800`, en RAM visible con el mapa CC65. El build verifica que los segmentos residentes terminen antes de `$7400`. `run mem` muestra los segmentos de `boot.map`, las reservas y el margen para ampliar CMD-OS. La imagen incorpora `hello.cmd` y `mem.cmd` recompilados para la nueva dirección de carga.
+The linker uses exclusive limits of `$B400` and `$9000` for Bank 0 and Bank 1. The runtime places the C stack after BSS. The build reads `__APP_STACK_TOP__` from the linker labels to calculate the declared RAM size. MEM uses `boot.map` to show the resident segments, available space, and both application windows. For any resources shared across banks, identify the buffer's bank because the same C address can refer to different RAM after an MMU change.
 
-En Bank 1 se mantiene la misma idea de área temporal. Lo que cambia es el banco en que viven el código y los datos de la aplicación. El intercambio con el kernel debe especificar a qué banco pertenece cada búfer, ya que una misma dirección puede referirse a RAM distinta al cambiar el mapa. La reserva para `M:` deberá formar parte del mismo presupuesto de memoria para preservar su contenido entre ejecuciones.
+### M: volume format
 
-### Estado confirmado de M: y memoria
+At startup, CMD-OS reports VDC VRAM and REU capacity. `M:` uses format v3, with a directory, allocation table, and chained 512-byte blocks. Files and snapshots share that space. A file can hold up to 65,535 bytes. DIR reports file sizes and allocated/free totals. A 128 KiB REU provides 126.5 KiB usable, and a 16 MiB REU provides 16,312 KiB. Use `FORMAT M:` to initialize a volume with the previous format.
 
-El arranque informa la VRAM del VDC y la capacidad de la REU. `M:` usa el formato v2. El banco 0 de la REU se reserva para los metadatos y cada banco siguiente aporta una ranura de 64 KiB, hasta un máximo de 16. Así, 128, 256 y 512 KiB ofrecen 1, 3 y 7 ranuras, respectivamente, y 16 MiB ofrece 16. Cada archivo admite
-hasta 65.535 bytes. `DIR` muestra el tamaño real, el tipo IEC y los totales
-asignado y libre por ranuras. Cada fila de `M:` muestra el tamaño en KiB,
-el nombre entre comillas y el tipo IEC. Una línea en blanco separa la
-cabecera de las entradas y otra separa las entradas de los totales. `COPY` admite PRG, SEQ y USR entre IEC y
-`M:`, con unidades explícitas y sin sobreescribir el destino. El intérprete
-carga `copy.cmd` desde la unidad 8. `EDIT` abre y guarda documentos SEQ
-en la unidad activa y usa un temporal y un respaldo al reemplazar.
+Bank 0 CMDPs linked for earlier addresses must be rebuilt for `$7400`. CMD-OS uses VIC-II memory at `$0400–$05F6` to back up the common area. It saves 18 bytes of function-key data in 36 four-bit color cells at `$D800–$D823`. MEM reports color RAM separately.
 
-El kernel puede crecer hasta `$73FF`. Los CMDP Bank 0 enlazados para
-una dirección anterior deben recompilarse para `$7400`. CMD-OS usa `$0400–$05F6`
-del VIC-II para respaldar el área común y 36 celdas de 4 bits en
-`$D800–$D823` para respaldar 18 bytes de las teclas de función. `MEM` calcula el margen para ampliar CMD-OS a partir del mapa de la compilación actual. La RAM de color se informa por separado.
+### CMDP v1 header
 
-### Cabecera CMDP v1
+The 16-byte header is followed by the raw executable. Two-byte fields are little-endian. Compare the magic as fixed bytes because C128 cc65 character literals may use PETSCII. Package filenames in lowercase and preserve the case supplied to RUN.
 
-La cabecera ocupa 16 bytes, seguida por el ejecutable crudo sin dirección PRG ni stub BASIC. Los campos de dos bytes se guardan en orden little-endian.
-
-Comparar la firma como bytes fijos. Los literales de caracteres de CC65 para C128 pueden tener valores PETSCII distintos de los bytes binarios de la cabecera. Mantener en minúsculas los nombres grabados en la imagen y conservar el nombre recibido por `RUN`.
-
-| Offset hexadecimal | Campo | Comportamiento actual |
+| Hex offset | Field | Current behavior |
 | --- | --- | --- |
-| `00–03` | Firma | Bytes `43 4D 44 50` (`CMDP`). |
-| `04` | Versión del formato | `01`. |
-| `05` | Bancos | `01` para Bank 0, `02` para Bank 1 y `03` para ambos. `03` se ejecuta en Bank 0. |
-| `06–07` | Dirección de carga | `$7400` para Bank 0 y `$1000` para Bank 1. |
-| `08–09` | Desplazamiento de entrada | Relativo a la dirección de carga. El empaquetador escribe cero. El cargador exige que esté dentro del contenido. |
-| `0A–0B` | Tamaño en bytes | Se exige una lectura completa y un máximo de `$4000` bytes para Bank 0 o `$2400` para Bank 1. |
-| `0C` | Versión de API solicitada | El cargador exige `1` en ambos bancos. Recompilar los CMDP al cambiar la interfaz durante el desarrollo. |
-| `0D–0F` | Reservados | El empaquetador escribe ceros. |
+| `00–03` | Magic | Bytes `43 4D 44 50` (`CMDP`). |
+| `04` | Format version | `01`. |
+| `05` | Banks | `01` for Bank 0, `02` for Bank 1, and `03` for both. `03` runs in Bank 0. |
+| `06–07` | Load address | `$7400` for Bank 0 and `$1000` for Bank 1. |
+| `08–09` | Entry offset | Added to the load address. The packer writes zero. The loader requires it to be within the payload. |
+| `0A–0B` | On-disk payload size | Number of bytes to load. |
+| `0C` | Required ABI | `01` in both banks. |
+| `0D–0E` | Total RAM size | Contiguous bytes from the load address for code, data, BSS, stack, and workspace. Must cover the payload and fit the 16 KiB Bank 0 or 32 KiB Bank 1 window. |
+| `0F` | CMDP language | `0` neutral, `1` English, `2` Spanish. The loader accepts the active language and neutral CMDPs. |
 
-El enlazador reserva por defecto `$0400` bytes para la pila de C bajo `$B800`. Los segmentos de la aplicación, incluidas BSS e INIT, deben caber debajo de `$B400`.
+The default C stack uses `$0400` bytes within the declared window. Swap records and restores the declared Bank 1 range. Rebuild executables with older headers. Snapshots from the previous swap format are incompatible.
 
-## Material de referencia del repositorio
+## Repository reference material
 
-- `examples/` contiene demostraciones independientes en C y sus `.prg` de VDC. `lorem128` y `vdc_real_40_columns` ensayan 40 columnas con el VDC. `spotlight128` desplaza una vista de 40 columnas. `vdc_blink`, `vdc_blink2` y `vdc_random_art` trabajan con atributos y VRAM. `mandala128` genera patrones de texto. Los `.bat` disponibles compilan ejemplos individuales.
-- [`examples/example.c`](../examples/example.c) es una demostración en C de la consola VDC de 80 columnas. Se puede compilar por separado con `cl65 -t c128 -O -o example-vdc.prg examples/example.c`.
-- `examples/` conserva material de referencia en programas `.prg`, imágenes de disco y archivos comprimidos. Entre los binarios está [`examples/KeystoneKapers.prg`](../examples/KeystoneKapers.prg).
-- `examples/crazy-lander/`, `examples/lander-c128/` y `examples/quad/` se compilan por separado. `examples/common/` contiene rutinas de texto VDC para los ejemplos. El build de CMD-OS toma sus fuentes de `src/`.
-- `examples/c128 bootsect.7z` contiene `bootsect.128`, de 256 bytes. El proceso de compilación genera su propio sector.
-- `LICENSE` contiene la licencia MIT del repositorio. `.gitignore` excluye `build/` y los `.o`. Los scripts de Git trabajan sobre `main`. `bajar-cambios.ps1` usa `pull --rebase`; `subir-cambios.ps1` agrega todo el árbol antes de crear un commit y hacer push.
+- `examples/` contains standalone C programs and VDC PRGs. `lorem128` and `vdc_real_40_columns` experiment with 40-column VDC output. `spotlight128` scrolls a 40-column view. `vdc_blink`, `vdc_blink2`, and `vdc_random_art` use attributes and VRAM. `mandala128` generates text patterns. Batch files build individual examples.
+- [`examples/example.c`](../examples/example.c) demonstrates the 80-column console. Build it with `cl65 -t c128 -O -o example-vdc.prg examples/example.c`.
+- The directory also holds PRGs, disk images, and archives, including [`KeystoneKapers.prg`](../examples/KeystoneKapers.prg). `examples/c128 bootsect.7z` contains a 256-byte boot-sector sample. CMD-OS generates its own boot sector.
+- `examples/crazy-lander/`, `examples/lander-c128/`, and `examples/quad/` build independently. `examples/common/` contains shared VDC text routines. CMD-OS itself builds from `src/`.
+- [LICENSE](../LICENSE) contains the MIT license. Git ignores `build/` and `.o` files. The PowerShell Git scripts work on `main`. `bajar-cambios.ps1` pulls with rebase, and `subir-cambios.ps1` stages the working tree before committing and pushing.
 
-## Historial de trabajo
+## Development history
 
-1. Los commits `3c6e15a` y `aa08ad1` establecieron el arranque desde D64, la consola VDC de 80 columnas y la ejecución de aplicaciones externas CMDP. `92c5b9b` consolidó los fuentes del repositorio.
-2. Se confirmó la arquitectura del proyecto. El kernel y el intérprete quedan residentes en Bank 0. Las aplicaciones pequeñas usan una reserva temporal en Bank 0 y las grandes usarán Bank 1. Ambos bancos deben poder llamar a la misma API del kernel. `RUN` ejecuta una aplicación por vez y retoma el intérprete al terminar.
-3. Se detectó un solapamiento entre la ventana CMDP inicial y la pila de C del intérprete. Al probar `mem.cmd` en VICE también se encontró que la primera reserva de pila de la aplicación quedaba bajo ROM con el mapa activo de CC65. El mapa actual coloca las dos pilas en RAM visible, en reservas distintas.
-4. Se incorporó `mem.cmd`, generado a partir del mapa de enlace de `boot.prg`. Muestra los rangos inclusivos, el tamaño en KiB de cada segmento, el total asignado y la RAM libre sin asignar dentro del mapa de CMD-OS.
-5. Se corrigió la cabecera de `DIR` para mostrar el nombre, el ID y el tipo DOS. En VICE se verificó `"cmd-os" co 2a`, junto con el listado de archivos.
-6. Se amplió el área CMDP a 24 KiB (`$5000–$AFFF`). Se recompilaron `hello.cmd` y `mem.cmd` para la nueva dirección. La pila CMDP quedó en `$B000–$B7FF` y la del intérprete en `$B800–$BFFF`. En VICE ambas aplicaciones se ejecutaron y volvieron al prompt. El último listado revisado mostró 36,32 KiB asignados y 4,70 KiB libres para ampliar CMD-OS (`$3D32–$4FFF`). Estas cifras se recalculan en cada compilación.
-7. Se añadió `edit.cmd` como primer programa de Bank 1, junto con el puente MMU y los servicios TUI residentes. En VICE se abrió un SEQ de 33.792 bytes, se añadió un carácter al final y se verificaron los 33.793 bytes de la copia guardada. Al salir, el intérprete retomó el control y `dir` mostró ambos archivos.
-8. Se adoptó el color de texto del arranque de BASIC 7.0 en el VDC, se agregaron bordes simples y menús desplegables, y se movió el nombre del documento a la barra de estado. El guardado propone el nombre actual y usa un temporal y un respaldo al reemplazar un archivo. Se redujo el redibujado al editar.
-9. Se amplió el área de edición a las 80 columnas del VDC y a 21 filas visibles, desde la primera fila debajo del menú. Las líneas largas se ajustan visualmente a la siguiente fila sin agregar un salto al archivo.
-10. F7 abre el menú. **Archivo → Nuevo** vuelve a un documento en blanco y sin nombre. **Archivo → Salir** vuelve al intérprete. Ambas opciones piden confirmación si hay cambios sin guardar.
-11. El intérprete conserva `RUN` y permite iniciar un CMDP escribiendo solo su nombre, con o sin `.cmd`. Los comandos internos tienen prioridad.
-12. Se incorporó un selector de archivos reutilizable en el kernel. El editor lista los SEQ de la unidad activa cuando se presiona Enter con el nombre vacío. Se adoptó esta regla para los futuros diálogos de archivo de CMD-OS y se actualizó el resumen ejecutivo del README.
+1. Commits `3c6e15a` and `aa08ad1` established D64 boot, 80-column VDC output, and external CMDPs. `92c5b9b` consolidated the sources.
+2. The original design kept the kernel and shell in Bank 0 and ran one CMDP at a time. Both banks shared the kernel API.
+3. VICE exposed a CMDP window overlapping the shell's C stack and an initial stack reservation under ROM. The stacks moved to separate ranges in visible RAM.
+4. MEM began reporting inclusive addresses, segment sizes, assigned space, and free RAM using the BOOT linker map.
+5. DIR began showing the disk name, ID, and DOS type. VICE showed `"cmd-os" co 2a` and the file list.
+6. The early Bank 0 CMDP window grew to 24 KiB (`$5000–$AFFF`), with stacks at `$B000–$B7FF` and `$B800–$BFFF`. HELLO and MEM returned to the prompt in VICE. That build had 36.32 KiB assigned and 4.70 KiB available for growth (`$3D32–$4FFF`).
+7. EDIT became the first Bank 1 CMDP using the MMU gateway and resident TUI. In VICE, it opened a 33,792-byte SEQ, appended a character, and saved a verified 33,793-byte copy. Exit returned to the shell.
+8. EDIT adopted the BASIC 7.0 VDC colors, single-line borders, dropdown menus, and the filename in the status bar. Replacement saves gained temporary and backup files, and editing drew fewer characters per update.
+9. EDIT expanded to 80 columns and 21 visible rows. Long lines wrap on screen without adding line breaks to the file.
+10. F7 opened the menu. File → New and File → Exit began asking for confirmation when a document had unsaved changes.
+11. The shell gained direct invocation by filename, with or without `.cmd`. Built-in commands retained priority.
+12. The kernel gained a reusable picker. EDIT opens the SEQ picker with Enter in an empty filename field.
+13. VICE verified 1571 D71 autoboot, the 2 MHz VDC prompt, HELLO, MEM, EDIT, and the EXIT message. MEM began reporting both banks. DIR gained KiB per file and used/free totals. Launch and completion notices were removed.
+14. The shell moved to a separate ABI 1 binary. CMDP memory windows were unified and v1 gained a RAM-size field. VICE verified swap and recovery of unsaved text using the declared range.
+15. M: switched to 512-byte blocks. VICE verified ten files and a session on a 128 KiB REU, usable space on a 16 MiB REU, and block reclamation with DEL.
+16. COPY, REN, DEL, and DIR gained patterns and options. VICE verified editing and navigation shortcuts, clipboard operations, Help and About dialogs, and all three HELP pages.
 
-13. Se verificaron en VICE el autoboot D71 con una 1571, el prompt en VDC a 2 MHz, la carga de HELLO, MEM y EDIT y el aviso de apagado de EXIT. MEM informa ambos bancos con los dos totales en una fila por banco. DIR muestra los KiB por archivo y los totales utilizado y libre. El intérprete omite los avisos de ejecución y finalización al lanzar un CMDP.
+17. English and Spanish editions were added. VICE verified boot, M: formatting, HELP, and EDIT help in both editions. It also verified rejection of a CMDP from the other language and EDIT session recovery in the English edition.
 
-## Retomar el proyecto en otra máquina
+## CMD-OS languages
 
-Actualizar este documento y `README.md` únicamente cuando el usuario solicite explícitamente la actualización del archivo correspondiente. Las novedades de varias sesiones se pueden documentar juntas. Cuando se solicite actualizar los lineamientos, registrar las decisiones, el estado comprobado y el siguiente paso.
+- English is the default language. Spanish is the only alternative.
+- The build selects either `src/locale/en.h` or `src/locale/es.h`. cc65 converts strings to PETSCII. Each binary includes only the strings it uses from the selected catalog. Each D71 contains one language. Command names and user SEQ documents retain their existing representations.
+- `build.ps1` creates `build/cmd-os.d71` in English. Pass `-Language es` to create `build/cmd-os-es.d71`. `run-vice.ps1` accepts the same parameter. To change the interface language, boot the corresponding image.
+- The packaged shell and system CMDPs declare their language. The loader accepts CMDPs matching the active language and language-neutral CMDPs. The session manager also checks the language and build identifier before resuming. Either edition can open the same SEQ documents.
 
-Usar este documento versionado para trasladar el contexto entre máquinas. En la otra máquina, clonar el repositorio o actualizar la copia existente con `git pull --ff-only origin main` desde `main`. Abrir esa carpeta en Codex y empezar con este mensaje:
+## Documentation workflow and continuing on another machine
 
-> Lee `doc/lineamientos-cmd-os.md` y usa su historial como contexto. Revisa el estado del repositorio y retomemos CMD-OS desde allí.
+The [Spanish guidelines](lineamientos-cmd-os-es.md) and [Spanish README](../readme-es.md) are the working sources. Update a working document when explicitly requested and update its public English counterpart in the same change. Record decisions, verified behavior, and the next step in the guidelines.
 
-La imagen D71 y los demás resultados compilados se regeneran con `build.ps1`, porque `build/` está excluido de Git. Con las rutas predeterminadas de la máquina actual se usa:
+On another machine, clone the repository or update `main` with `git pull --ff-only origin main`. Open the project and read `doc/lineamientos-cmd-os-es.md` or its English translation to pick up the work. Build outputs live in `build/` and are regenerated locally.
 
 ```powershell
 .\build.ps1
 .\run-vice.ps1
 ```
 
-Adaptar las rutas a la instalación de cada equipo. La comprobación básica usa `dir`, `run hello`, `run mem` y `run edit`. Escribir en minúsculas los nombres de los archivos tal como figuran en el disco. Quedan pendientes el préstamo de recursos entre bancos, los lotes y las pruebas de recuperación de sesiones en hardware real.
+Adjust the tool paths to match the installation. Check the build with `dir`, `run hello`, `run mem`, and `run edit`. Type filenames in the case shown by the drive. Cross-bank resource lending, batch files, and hardware tests for session recovery remain pending.
 
-## Orden de evolución propuesto
+## Suggested development order
 
-1. Completar la validación del arranque autónomo desde D71 en hardware real y verificar la apertura y el guardado de archivos SEQ con `EDIT` en la imagen nueva.
-2. Mantener las reservas del intérprete y de las aplicaciones separadas. Probar el puente y el editor también en hardware real.
-3. Adaptar las aplicaciones de Bank 0 a los servicios comunes y acordar una ABI para compartir recursos entre bancos.
-4. Probar el uso de la ventana temporal de Bank 0 para recursos de una aplicación Bank 1 y la reutilización de esa misma ventana por una aplicación Bank 0 después del retorno.
-5. Implementar los lotes. Validar una secuencia de comandos externos que conserve el estado del intérprete entre ejecuciones.
-6. Verificar en hardware real la suspensión y reanudación alternada de dos sesiones de `EDIT` con documentos sin guardar. Verificar la recuperación tras reiniciar con la REU conservada y agregar el controlador opcional para NeoRAM Remix.
+1. Verify native D71 boot and SEQ open/save on real hardware.
+2. Test the separate shell, bank gateway, and EDIT on real hardware.
+3. Move Bank 0 applications toward shared services and agree on an interface for lending resources across banks.
+4. Test lending the Bank 0 window to a Bank 1 application and reusing it for a Bank 0 application after return.
+5. Implement batch files and verify that external commands preserve shell state.
+6. Verify switching between two unsaved EDIT sessions and recovering them after restart with retained REU contents. Add the optional NeoRAM Remix driver.

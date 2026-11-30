@@ -1,14 +1,40 @@
 #include <conio.h>
+#include <cbm.h>
 #include <string.h>
 #include "cmdosk-internal.h"
 #include "cmdosk-context.h"
 
 void krnl_service_dispatch(void)
 {
+    unsigned char i;
+
     KRNL_REQUEST.result = 0;
     switch (KRNL_REQUEST.operation) {
+        case KRNL_CONSOLE_WRITE:
+            if (KRNL_REQUEST.count > KRNL_BUFFER_SIZE) break;
+            for (i = 0; i < KRNL_REQUEST.count; ++i) {
+                if (KRNL_REQUEST.style) cbm_k_bsout(KRNL_REQUEST.data[i]);
+                else cputc(KRNL_REQUEST.data[i]);
+            }
+            break;
+        case KRNL_CONSOLE_POSITION:
+            if (!KRNL_REQUEST.style) {
+                KRNL_REQUEST.x = wherex();
+                KRNL_REQUEST.y = wherey();
+            } else if (KRNL_REQUEST.style == 2) {
+                cursor(KRNL_REQUEST.x);
+            } else {
+                gotoxy(KRNL_REQUEST.x, KRNL_REQUEST.y);
+            }
+            break;
+        case KRNL_DIR_OPEN:
+        case KRNL_DIR_NEXT:
+        case KRNL_DIR_CLOSE:
+            krnl_directory_dispatch();
+            break;
         case KRNL_ARGS:
             strcpy((char*)KRNL_REQUEST.data, cmdp_arguments);
+            KRNL_REQUEST.y = current_drive;
             break;
         case KRNL_TUI_CLEAR:
             krnl_tui_reset();
@@ -53,7 +79,7 @@ void krnl_service_dispatch(void)
             cursor(1);
             break;
         default:
-            krnl_disk_dispatch();
+            if (!krnl_shell_dispatch()) krnl_disk_dispatch();
             break;
     }
 }

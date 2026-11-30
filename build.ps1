@@ -1,15 +1,30 @@
 param(
     [string] $Cc65Bin = 'D:\temp\cc65\bin',
     [string] $ViceBin = 'D:\temp\GTK3VICE-3.9-win64\bin',
-    [string] $ImageName = 'cmd-os.d71'
+    [string] $ImageName = '',
+    [ValidateSet('en', 'es')]
+    [string] $Language = 'en'
 )
 
 $ErrorActionPreference = 'Stop'
 
 $projectRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
-$buildDir = Join-Path $projectRoot 'build'
+$imageDir = Join-Path $projectRoot 'build'
+$buildDir = $imageDir
+$languageId = 1
+$localeFlags = @()
+if ($Language -eq 'es') {
+    $buildDir = Join-Path $imageDir 'es'
+    $languageId = 2
+    $localeFlags = @('-D', 'CMDOS_SPANISH')
+}
+if (!$ImageName) {
+    $ImageName = if ($languageId -eq 1) { 'cmd-os.d71' } else { 'cmd-os-es.d71' }
+}
 $source = Join-Path $projectRoot 'src\cmdos.c'
 $program = Join-Path $buildDir 'boot.prg'
+$shell = Join-Path $buildDir 'shell.raw'
+$shellImage = Join-Path $buildDir 'shell.bin'
 $map = Join-Path $buildDir 'boot.map'
 $memoryInclude = Join-Path $buildDir 'cmdos-memory.inc'
 $appCrt0 = Join-Path $projectRoot 'src\runtime\cmdos-app-crt0.s'
@@ -17,19 +32,41 @@ $appCfg = Join-Path $projectRoot 'cfg\cmdos-app-bank0.cfg'
 $bank1Cfg = Join-Path $projectRoot 'cfg\cmdos-app-bank1.cfg'
 $bank1Crt0 = Join-Path $projectRoot 'src\runtime\cmdos-bank1-crt0.s'
 if ($ImageName -notmatch '^[\w-]+\.d71$') { throw 'Indica un nombre de imagen D71.' }
-$disk = Join-Path $buildDir $ImageName
+$disk = Join-Path $imageDir $ImageName
 $bootSector = Join-Path $buildDir 'boot-sector.bin'
 
 New-Item -ItemType Directory -Force $buildDir | Out-Null
 
 $cl65 = Join-Path $Cc65Bin 'cl65.exe'
-& $cl65 -t c128 -O -C (Join-Path $projectRoot 'cfg\cmdos.cfg') -m $map -o $program `
+& $cl65 -t c128 -O @localeFlags -C $appCfg -o $shell `
+    (Join-Path $projectRoot 'src\apps\shell.c') $appCrt0
+if ($LASTEXITCODE -ne 0) { throw 'CC65 no pudo compilar el interprete.' }
+$shellSize = (Get-Item -LiteralPath $shell).Length
+[IO.File]::WriteAllBytes($shellImage, [byte[]](@($languageId) + [IO.File]::ReadAllBytes($shell)))
+
+# A persisted session contains executable code and a saved kernel call context.
+$otherCatalog = if ($languageId -eq 1) { 'es.h' } else { 'en.h' }
+$inputs = Get-ChildItem -LiteralPath (Join-Path $projectRoot 'src'), (Join-Path $projectRoot 'cfg') -Recurse -File |
+    Where-Object { $_.Extension -in '.c', '.h', '.s', '.cfg' -and $_.Name -ne $otherCatalog } |
+    Sort-Object FullName
+$fingerprint = ($inputs | Get-FileHash | ForEach-Object Hash) -join ''
+$fingerprint += (Get-FileHash -LiteralPath $cl65).Hash
+$sha = [Security.Cryptography.SHA256]::Create()
+try {
+    $digest = $sha.ComputeHash([Text.Encoding]::ASCII.GetBytes($fingerprint))
+} finally {
+    $sha.Dispose()
+}
+$tag = [BitConverter]::ToString($digest, 0, 4).Replace('-', '')
+
+& $cl65 -t c128 -O @localeFlags -D "CMDOS_BUILD_TAG=0x${tag}UL" -D "SHELL_IMAGE_SIZE=$shellSize" -C (Join-Path $projectRoot 'cfg\cmdos.cfg') -m $map -o $program `
     (Join-Path $projectRoot 'src\runtime\cmdos-crt0.s') $source `
     (Join-Path $projectRoot 'src\kernel\cmdosk-dispatch.c') `
     (Join-Path $projectRoot 'src\kernel\cmdosk-tui.c') `
     (Join-Path $projectRoot 'src\kernel\cmdosk-picker.c') `
     (Join-Path $projectRoot 'src\kernel\cmdosk-menu.c') `
     (Join-Path $projectRoot 'src\kernel\cmdosk-disk.c') `
+    (Join-Path $projectRoot 'src\kernel\cmdosk-directory.c') `
     (Join-Path $projectRoot 'src\kernel\cmdosk-copy.c') `
     (Join-Path $projectRoot 'src\kernel\cmdosk-swap.c') `
     (Join-Path $projectRoot 'src\kernel\cmdosk-sessions.c') `
@@ -37,8 +74,10 @@ $cl65 = Join-Path $Cc65Bin 'cl65.exe'
     (Join-Path $projectRoot 'src\kernel\cmdosk-keyboard.s') `
     (Join-Path $projectRoot 'src\kernel\bank1-gate.s') `
     (Join-Path $projectRoot 'src\kernel\reu.s') `
+    (Join-Path $projectRoot 'src\kernel\reu-volume.c') `
     (Join-Path $projectRoot 'src\kernel\vdc-probe.s')
 if ($LASTEXITCODE -ne 0) { throw "CC65 no pudo compilar CMD-OS." }
+
 
 # Extract the segment table; LOADADDR is the PRG file prefix, not a RAM segment.
 $mapText = [IO.File]::ReadAllText($map)
@@ -60,31 +99,41 @@ $memoryRows = foreach ($segment in $segments) {
     }
 }
 if ($residentEnd -lt 0x73FF) {
-    $memoryRows += '    {{ "RAM libre para CMD-OS", 0x{0:X4}, 0x73FF, 1 }},' -f ($residentEnd + 1)
+    $memoryRows += '    {{ TXT_MEM_KERNEL_FREE, 0x{0:X4}, 0x73FF, 1 }},' -f ($residentEnd + 1)
 }
-$memoryRows += '    { "VIC-II: respaldo area comun", 0x0400, 0x05F6, 0 },',
-    '    { "Area CMDP (reserva)", 0x7400, 0xB3FF, 0 },',
-    '    { "Pila C CMDP (reserva)", 0xB400, 0xB7FF, 0 },',
-    '    { "Pila C CMD-OS (reserva)", 0xB800, 0xBFFF, 0 },'
+$memoryRows += '    { TXT_MEM_VIC_BACKUP, 0x0400, 0x05F6, 0 },',
+    '    { TXT_MEM_SHELL_WINDOW, 0x7400, 0xB3FF, 0 },',
+    '    { TXT_MEM_FREE, 0xB400, 0xB7FF, 1 },',
+    '    { TXT_MEM_KERNEL_STACK, 0xB800, 0xBFFF, 0 },'
 Set-Content -LiteralPath $memoryInclude -Value $memoryRows -Encoding Ascii
+
+function Get-AppRamSize([string] $Labels, [int] $LoadAddress) {
+    $match = [regex]::Match([IO.File]::ReadAllText($Labels),
+        '(?m)^al ([0-9A-Fa-f]+) \.__APP_STACK_TOP__\s*$')
+    if (-not $match.Success) { throw "Falta __APP_STACK_TOP__ en $Labels." }
+    return [Convert]::ToInt32($match.Groups[1].Value, 16) - $LoadAddress
+}
 
 foreach ($app in 'hello', 'mem', 'copy', 'help') {
     $appSource = Join-Path $projectRoot "src\apps\$app.c"
     $appRaw = Join-Path $buildDir "$app.raw"
     $appCmd = Join-Path $buildDir "$app.cmd"
-    & $cl65 -t c128 -O -I $buildDir -C $appCfg -o $appRaw $appSource $appCrt0
+    $labels = Join-Path $buildDir "$app.lbl"
+    & $cl65 -t c128 -O @localeFlags -I $buildDir -C $appCfg -Ln $labels -o $appRaw $appSource $appCrt0
     if ($LASTEXITCODE -ne 0) { throw "CC65 no pudo compilar la aplicacion $app." }
 
     & (Join-Path $projectRoot 'tools\make-cmd-program.ps1') `
-        -InputFile $appRaw -OutputFile $appCmd -Bank BANK0
+        -InputFile $appRaw -OutputFile $appCmd -Bank BANK0 -RamSize (Get-AppRamSize $labels 0x7400) -LanguageId $languageId
 }
 
 $editRaw = Join-Path $buildDir 'edit.raw'
 $editCmd = Join-Path $buildDir 'edit.cmd'
-& $cl65 -t c128 -O -C $bank1Cfg -o $editRaw (Join-Path $projectRoot 'src\apps\edit.c') $bank1Crt0
+$editLabels = Join-Path $buildDir 'edit.lbl'
+& $cl65 -t c128 -O @localeFlags -C $bank1Cfg -Ln $editLabels -o $editRaw (Join-Path $projectRoot 'src\apps\edit.c') $bank1Crt0
 if ($LASTEXITCODE -ne 0) { throw 'CC65 no pudo compilar EDIT.' }
 & (Join-Path $projectRoot 'tools\make-cmd-program.ps1') `
-    -InputFile $editRaw -OutputFile $editCmd -Bank BANK1 -LoadAddress 0x1000
+    -InputFile $editRaw -OutputFile $editCmd -Bank BANK1 -LoadAddress 0x1000 `
+    -RamSize (Get-AppRamSize $editLabels 0x1000) -LanguageId $languageId
 
 & $cl65 -t c128 -C (Join-Path $projectRoot 'cfg\cmdos-boot-sector.cfg') -o $bootSector `
     (Join-Path $projectRoot 'src\runtime\cmdos-boot-sector.s')
@@ -94,6 +143,7 @@ if (Test-Path $disk) { Remove-Item -LiteralPath $disk -Force }
 $c1541 = Join-Path $viceBin 'c1541.exe'
 & $c1541 -format 'cmd-os,co' d71 $disk `
     -write $program boot `
+    -write $shellImage shell `
     -write (Join-Path $buildDir 'hello.cmd') hello.cmd `
     -write (Join-Path $buildDir 'mem.cmd') mem.cmd `
     -write (Join-Path $buildDir 'copy.cmd') copy.cmd `
