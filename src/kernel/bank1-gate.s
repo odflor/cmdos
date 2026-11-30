@@ -217,10 +217,11 @@ run:
         sta MMU_CR
         jsr gate+(entry-_krnl_bank1_gate)
 return_shell:
-        sta return_a
-        stx return_x
+        tay
         lda #MMU_CFG_CC65
         sta MMU_CR
+        sty return_a
+        stx return_x
         ldx #zpspace-1
 restore_shell:
         lda shell_zp,x

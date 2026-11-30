@@ -11,6 +11,36 @@
 #define KRNL_ABI_VERSION 1
 #define KRNL_BUFFER_SIZE 128
 
+/* CONSOLE_WRITE: count bytes from data, style nonzero for raw PETSCII.
+ * CONSOLE_POSITION: style 0 queries x/y, 1 moves, 2 sets cursor from x.
+ * DIR_OPEN/NEXT/CLOSE: y selects unit on open; NEXT returns result
+ * 0 for entry, 2 for end, otherwise an error. style is the type;
+ * data contains the name, followed by a little-endian size at byte 17.
+ * DIR_OPEN returns count bytes of raw IEC header in data, or REU slots in count.
+ * At end of M:, data[17..18] is the allocated block count and data[19..20]
+ * is the total data block count (512 bytes per block).
+ * SHELL_STATE returns drive in y and signed exit status in data[0..1].
+ * SHELL_ACTION queues x for execution once the interpreter has returned.
+ * RUN uses y for device, style for flags, and two strings in data
+ * (name at 0 and argument tail at 17). */
+enum cmdosk_shell_operation {
+    KRNL_CONSOLE_WRITE = 0x27, KRNL_CONSOLE_POSITION = 0x28,
+    KRNL_SHELL_KEY = 0x32,
+    KRNL_DIR_OPEN = 0x48, KRNL_DIR_NEXT, KRNL_DIR_CLOSE,
+    KRNL_SHELL_STATE = 0x61, KRNL_SHELL_ACTION, KRNL_SHELL_DRIVE,
+    KRNL_SHELL_FORMAT
+};
+enum cmdosk_shell_action {
+    KRNL_SHELL_RUN = 1, KRNL_SHELL_SESSIONS, KRNL_SHELL_EXIT
+};
+#define KRNL_RUN_IMPLICIT 1
+#define KRNL_RUN_QUIET_STATUS 2
+#define KRNL_SHELL_ARGUMENT_OFFSET 17
+#define KRNL_SHELL_ARGUMENT_SIZE 80
+#define KRNL_DIR_END 2
+#define KRNL_SWAP_TYPE 0x80
+
+
 /* Byte-oriented ABI. No pointers into an application's bank cross the gate. */
 #define KRNL_REQUEST (*(struct cmdosk_request*)0x0F70)
 struct cmdosk_request {
@@ -64,20 +94,6 @@ enum cmdosk_copy_result {
  * NUL-terminated PETSCII label per item. Result is the 1-based item
  * index across all groups, or zero on cancel or invalid input.
  * The kernel clears the menu footprint on exit. The caller repaints it. */
-extern unsigned char reu_detected, reu_slots;
-extern unsigned char mounted;
-
 /* KRNL_ARGS returns the NUL-terminated PETSCII argument tail in data. */
-extern const char* cmdp_arguments;
-
-void krnl_tui_reset(void);
-void krnl_service_dispatch(void);
-unsigned char krnl_disk_send_command(unsigned char device, const char* command);
-void krnl_keyboard_editor_keys(unsigned char enable);
-#define KRNL_BANK1_COMMON_SAVE_SIZE 0x1F7
-void krnl_bank1_prepare(unsigned char device);
-void krnl_bank1_finish(void);
-void krnl_bank1_store(unsigned int address);
-int krnl_bank1_run(unsigned int address);
 
 #endif
