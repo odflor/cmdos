@@ -53,6 +53,7 @@ void krnl_bank1_finish(void)
 {
     unsigned char* const common = (unsigned char*)0x0E00;
 
+    krnl_directory_close();
     krnl_disk_finish();
     MMU_RAM = saved_ram;
     memcpy(common, VIC_COMMON_SAVE, KRNL_BANK1_COMMON_SAVE_SIZE);

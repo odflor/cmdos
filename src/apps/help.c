@@ -1,54 +1,76 @@
+#include "../locale/locale.h"
 #include <conio.h>
+
+static const char* const pages[] = {
+    TXT_HELP_01
+    TXT_HELP_02
+    TXT_HELP_03
+    TXT_HELP_04
+    TXT_HELP_05
+    TXT_HELP_06
+    TXT_HELP_07
+    TXT_HELP_08
+    TXT_HELP_09
+    TXT_HELP_10
+    TXT_HELP_11
+    TXT_HELP_12
+    TXT_HELP_13
+    TXT_HELP_14
+    TXT_HELP_15
+    TXT_HELP_16,
+
+    "Command-OS - EDIT\r\n\r\n"
+    TXT_HELP_18
+    TXT_HELP_19
+    TXT_HELP_20
+    TXT_HELP_21
+    TXT_HELP_22
+    "\r\n"
+    TXT_HELP_24
+    TXT_HELP_25
+    TXT_HELP_26
+    TXT_HELP_27
+    TXT_HELP_28
+    TXT_HELP_29
+    TXT_HELP_30
+    TXT_HELP_31
+    "\r\n"
+    TXT_HELP_33
+    TXT_HELP_34,
+
+    TXT_HELP_35
+    TXT_HELP_36
+    TXT_HELP_37
+    TXT_HELP_38
+    TXT_HELP_39
+    TXT_HELP_40
+    TXT_HELP_41
+    TXT_HELP_42
+    "\r\n"
+    TXT_HELP_44
+    TXT_HELP_45
+    TXT_HELP_46
+    TXT_HELP_47
+    TXT_HELP_48
+    TXT_HELP_49
+    TXT_HELP_50
+    TXT_HELP_51
+    TXT_HELP_52
+};
 
 int main(void)
 {
-    cputs("\r\nCommand-OS - HELP\r\n\r\n"
-          "A: B: C: D:      Selecciona la unidad IEC 8, 9, 10 u 11.\r\n"
-          "M:               Selecciona el volumen en la REU si esta montado.\r\n"
-          "FORMAT M: [/F]   Inicializa M:. /F permite reformatear. Pide confirmacion.\r\n"
-          "DIR              Lista archivos, tipos, tamanos y espacio de la unidad.\r\n"
-          "RUN nombre [args] Ejecuta un CMDP de la unidad activa con sus argumentos.\r\n"
-          "nombre [args]     Ejecuta el CMDP sin escribir RUN. La extension .cmd es\r\n"
-          "                 opcional. Ejemplo: edit\r\n"
-          "COPY origen destino  Copia PRG, SEQ o USR sin reemplazar el destino.\r\n"
-          "                 Indique las dos unidades: COPY A:edit.cmd M:edit.cmd\r\n"
-          "DEL nombre       Borra el archivo indicado en la unidad activa.\r\n"
-          "STATUS           Muestra el ultimo codigo devuelto por un programa.\r\n"
-          "VER              Muestra la version de CMD-OS.\r\n"
-          "EXIT             Avisa si hay sesiones suspendidas antes de apagar.\r\n"
-          "HELP             Muestra los comandos. Tambien funciona la tecla HELP.\r\n"
-          "\r\n"
-          "Aplicaciones incluidas: hello (demostracion), mem (mapa de memoria)\r\n"
-          "y edit [archivo] (abre un SEQ o prepara un documento nuevo).\r\n"
-          "Los nombres distinguen mayusculas y minusculas y se escriben sin espacios.\r\n"
-          "\r\nEnter: editor y sesiones    Esc: volver");
-    for (;;) {
-        unsigned char key = cgetc();
-        if (key == CH_ESC) {
-            cputs("\r\n");
-            return 0;
-        }
-        if (key == CH_ENTER) break;
-    }
+    unsigned char page, key;
 
-    clrscr();
-    cputs("Command-OS - EDITOR Y SESIONES\r\n\r\n"
-          "EDIT [archivo]   Abre un SEQ o propone ese nombre al guardar.\r\n"
-          "Sin extension, EDIT agrega .txt. Los documentos se guardan como SEQ.\r\n"
-          "F1 Abre          Enter sin nombre muestra el selector de archivos.\r\n"
-          "F2 Inicio        F3 Guardar        F4 Fin        F7 Menu\r\n"
-          "Guardar como     Se elige desde el menu Archivo.\r\n"
-          "\r\n"
-          "Alt+Tab          Abre el menu de sesiones con M: montado.\r\n"
-          "Ctrl+Y           En VICE, si el anfitrion captura Alt+Tab.\r\n"
-          "Interprete       Suspende EDIT y vuelve a la consola.\r\n"
-          "Reanudar         Selecciona una sesion con las flechas y pulsa Enter.\r\n"
-          "Descartar        Libera una sesion suspendida despues de confirmar.\r\n"
-          "Esc              Cierra el menu y vuelve a la pantalla activa.\r\n"
-          "\r\n"
-          "Cierra los canales de disco antes de cambiar de sesion.\r\n"
-          "Si la REU conserva sus datos al reiniciar, se pueden reanudar sesiones.\r\n"
-          "\r\nPulsa una tecla para volver.\r\n");
-    cgetc();
+    for (page = 0; page < sizeof(pages) / sizeof(pages[0]); ++page) {
+        clrscr();
+        cputs(pages[page]);
+        cputs(page == 2 ? TXT_HELP_53 : TXT_HELP_54);
+        do {
+            key = cgetc();
+            if (key == CH_ESC) return 0;
+        } while (key != CH_ENTER);
+    }
+    cputs("\r\n");
     return 0;
 }

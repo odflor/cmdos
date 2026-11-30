@@ -1,4 +1,6 @@
+#include "../locale/locale.h"
 #include <conio.h>
+#include "../kernel/cmdosk-memory.h"
 
 struct segment {
     const char* name;
@@ -12,10 +14,9 @@ static const struct segment bank0[] = {
 };
 
 static const struct segment bank1[] = {
-    { "RAM comun durante la ejecucion", 0x0000, 0x0FFF, 0 },
-    { "Area CMDP (codigo, datos y BSS)", 0x1000, 0x33FF, 0 },
-    { "Pila C CMDP (reserva)", 0x3400, 0x37FF, 0 },
-    { "Libre para datos (bufer de EDIT)", 0x3800, 0xBFFF, 1 }
+    { TXT_MEM_COMMON, 0x0000, 0x0FFF, 0 },
+    { TXT_MEM_CMDP, CMDP_BANK1_START, CMDP_BANK1_END - 1, 0 },
+    { TXT_MEM_FREE, CMDP_BANK1_END, 0xBFFF, 1 }
 };
 
 static void put_address(unsigned int address)
@@ -58,7 +59,7 @@ static void show_bank(const char* title, const struct segment* segments,
     unsigned int free = 0;
 
     cputs(title);
-    cputs("Inicio   Fin       KiB     Segmento (fin inclusivo)\r\n");
+    cputs(TXT_MEM_COLUMNS);
     for (index = 0; index < count; ++index) {
         unsigned int bytes = segments[index].end - segments[index].start + 1;
 
@@ -76,9 +77,9 @@ static void show_bank(const char* title, const struct segment* segments,
         cputs(segments[index].name);
         cputs("\r\n");
     }
-    cputs("Total asignado: ");
+    cputs(TXT_MEM_ASSIGNED);
     put_size(assigned);
-    cputs(" KiB  RAM libre sin asignar: ");
+    cputs(TXT_MEM_FREE_TOTAL);
     put_size(free);
     cputs(" KiB\r\n");
 }
@@ -87,10 +88,10 @@ static void show_bank(const char* title, const struct segment* segments,
 
 int main(void)
 {
-    show_bank("\r\nCMD-OS: mapa de memoria del banco 0\r\n",
+    show_bank(TXT_MEM_BANK0,
               bank0, sizeof(bank0) / sizeof(bank0[0]));
-    cputs("Color VIC-II: $D800-$D823, 36 celdas de 4 bits (18 bytes).\r\n");
-    show_bank("CMD-OS: mapa de memoria del banco 1\r\n",
+    cputs(TXT_MEM_COLOR);
+    show_bank(TXT_MEM_BANK1,
               bank1, sizeof(bank1) / sizeof(bank1[0]));
     KRNL_REQUEST.operation = KRNL_REU_STATUS;
     ((void (*)(void))0x0E00)();
@@ -98,7 +99,7 @@ int main(void)
         cprintf("REU: %u KiB\r\n", KRNL_REQUEST.result == KRNL_REU_16MIB ? 16384u :
                 (unsigned int)KRNL_REQUEST.result << 6);
     } else {
-        cputs("REU: no detectada o sin capacidad suficiente\r\n");
+        cputs(TXT_MEM_REU_ABSENT);
     }
     return 0;
 }

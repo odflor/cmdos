@@ -1,0 +1,249 @@
+#include <string.h>
+#include "cmdosk-internal.h"
+#include "reu.h"
+
+#define END_OF_CHAIN 0xffffu
+#define REU_STATUS (*(volatile unsigned char*)0xDF00)
+
+extern unsigned char reu_offset[3];
+extern unsigned int reu_length;
+extern void* reu_buffer;
+void __fastcall__ krnl_reu_transfer(unsigned char command);
+
+/* 32 bytes per directory record. Metadata is followed by the data blocks. */
+typedef struct {
+    char name[16];
+    unsigned int size;
+    unsigned char type;
+    unsigned int first;
+} Record;
+
+static Record record;
+static unsigned int total_blocks, first_data, next_free, fat_base;
+static unsigned int cursor_block;
+static unsigned char cursor_slot, cursor_index;
+static const unsigned char signature[] = {0x43, 0x4d, 0x4f, 0x53, 3};
+char reu_dir_name[17];
+unsigned char reu_dir_type;
+unsigned int reu_dir_size;
+
+static unsigned char dma(unsigned int address, unsigned char bank, void* data,
+                         unsigned int size, unsigned char command)
+{
+    unsigned char status;
+    reu_offset[0] = (unsigned char)address;
+    reu_offset[1] = address >> 8;
+    reu_offset[2] = bank;
+    reu_buffer = data;
+    reu_length = size;
+    status = REU_STATUS;
+    krnl_reu_transfer(command);
+    return (REU_STATUS & 0x60) == 0x40;
+}
+
+static unsigned char block_dma(unsigned int block, unsigned int offset,
+                               void* data, unsigned int size, unsigned char command)
+{
+    return dma((block << 9) + offset, block >> 7, data, size, command);
+}
+
+static unsigned char directory_dma(unsigned char slot, unsigned char command)
+{
+    return dma((unsigned int)slot << 5, 0,
+               &record, sizeof(record), command);
+}
+
+static unsigned char valid_block(unsigned int block)
+{
+    return block >= first_data && block < total_blocks;
+}
+
+static unsigned int link(unsigned int block)
+{
+    unsigned int value, address = fat_base + (block << 1);
+    if (!dma(address, address < fat_base, &value, sizeof(value), 0x91))
+        return END_OF_CHAIN;
+    return value;
+}
+
+static unsigned char set_link(unsigned int block, unsigned int value)
+{
+    unsigned int address = fat_base + (block << 1);
+    return dma(address, address < fat_base, &value, sizeof(value), 0x90);
+}
+
+static unsigned int allocate(void)
+{
+    unsigned int block, start;
+    block = start = next_free;
+    do {
+        if (!link(block)) {
+            if (!set_link(block, END_OF_CHAIN)) return 0;
+            next_free = block + 1 == total_blocks ? first_data : block + 1;
+            return block;
+        }
+        if (++block == total_blocks) block = first_data;
+    } while (block != start);
+    return 0;
+}
+
+void __fastcall__ krnl_reu_dir_read(unsigned char slot)
+{
+    if (!directory_dma(slot + 1, 0x91)) memset(&record, 0, sizeof(record));
+    memcpy(reu_dir_name, record.name, 16);
+    reu_dir_name[16] = 0;
+    reu_dir_size = record.size;
+    reu_dir_type = record.type;
+}
+
+unsigned char krnl_reu_find(const char* name)
+{
+    unsigned char slot;
+    for (slot = 0; slot < reu_slots; ++slot) {
+        krnl_reu_dir_read(slot);
+        if (!strcmp(name, reu_dir_name)) return slot + 1;
+    }
+    return 0;
+}
+
+unsigned char krnl_reu_delete(unsigned char slot)
+{
+    unsigned int block, next;
+    cursor_slot = 0;
+    if (!directory_dma(slot, 0x91)) return 0;
+    block = record.first;
+    memset(&record, 0, sizeof(record));
+    if (!directory_dma(slot, 0x90)) return 0;
+    while (valid_block(block)) {
+        next = link(block);
+        if (!set_link(block, 0)) return 0;
+        next_free = block;
+        block = next;
+    }
+    return 1;
+}
+
+unsigned char krnl_reu_rename(unsigned char slot, const char* name)
+{
+    if (!directory_dma(slot, 0x91)) return 0;
+    strncpy(record.name, name, sizeof(record.name));
+    return directory_dma(slot, 0x90);
+}
+
+unsigned char krnl_reu_publish(unsigned char slot, const char* name,
+                               unsigned int size, unsigned char type)
+{
+    if (!directory_dma(slot, 0x91)) return 0;
+    strncpy(record.name, name, sizeof(record.name));
+    record.size = size;
+    record.type = type;
+    return directory_dma(slot, 0x90);
+}
+
+static unsigned int find_block(unsigned char slot, unsigned char index, unsigned char write)
+{
+    unsigned int block, next;
+    unsigned char at = 0;
+
+    if (cursor_slot == slot && cursor_index <= index) {
+        block = cursor_block;
+        at = cursor_index;
+    } else {
+        if (!directory_dma(slot, 0x91)) return 0;
+        block = record.first;
+        if (!block && write && !index) {
+            block = allocate();
+            if (!block) return 0;
+            record.first = block;
+            if (!directory_dma(slot, 0x90)) {
+                set_link(block, 0);
+                return 0;
+            }
+        }
+    }
+    if (!valid_block(block)) return 0;
+    while (at < index) {
+        next = link(block);
+        if (next == END_OF_CHAIN && write && at + 1 == index) {
+            next = allocate();
+            if (next && !set_link(block, next)) {
+                set_link(next, 0);
+                return 0;
+            }
+        }
+        if (!valid_block(next)) return 0;
+        ++at;
+        block = next;
+    }
+    cursor_slot = slot;
+    cursor_index = index;
+    cursor_block = block;
+    return block;
+}
+
+unsigned char krnl_reu_file_transfer(unsigned char slot, unsigned int offset,
+                                     void* buffer, unsigned int size, unsigned char command)
+{
+    unsigned char* data = buffer;
+    unsigned int block, within, chunk;
+    while (size) {
+        block = find_block(slot, offset >> 9, command == 0x90);
+        within = offset & (REU_BLOCK_SIZE - 1);
+        chunk = REU_BLOCK_SIZE - within;
+        if (chunk > size) chunk = size;
+        if (!block || !block_dma(block, within, data, chunk, command)) return 0;
+        offset += chunk;
+        data += chunk;
+        size -= chunk;
+    }
+    return 1;
+}
+
+unsigned int krnl_reu_data_blocks(void)
+{
+    return total_blocks - first_data;
+}
+
+unsigned int krnl_reu_used_blocks(void)
+{
+    unsigned char slot;
+    unsigned int used = 0;
+    for (slot = 0; slot < reu_slots; ++slot) {
+        krnl_reu_dir_read(slot);
+        if (*reu_dir_name)
+            used += (reu_dir_size >> 9) + ((reu_dir_size & 511) != 0);
+    }
+    return used;
+}
+
+unsigned char krnl_reu_mount(void)
+{
+    unsigned char header[6], slot;
+    total_blocks = reu_detected == KRNL_REU_16MIB ? 32768u :
+                   (unsigned int)reu_detected << 7;
+    fat_base = ((unsigned int)reu_slots + 1) << 5;
+    first_data = (fat_base >> 9) + (total_blocks >> 8);
+    next_free = first_data;
+    cursor_slot = 0;
+    if (!dma(0, 0, header, sizeof(header), 0x91) ||
+        memcmp(header, signature, sizeof(signature)) || header[5] != reu_detected) return 0;
+    for (slot = 0; slot < reu_slots; ++slot) {
+        if (!directory_dma(slot + 1, 0x91)) return 0;
+        if (!record.name[0] && record.first && !krnl_reu_delete(slot + 1)) return 0;
+    }
+    return 1;
+}
+
+void krnl_reu_format(void)
+{
+    unsigned char header[6], zeros[128];
+    unsigned int block, offset;
+    /* Mount computes geometry even when it finds an unformatted device. */
+    memset(zeros, 0, sizeof(zeros));
+    for (block = 0; block < first_data; ++block)
+        for (offset = 0; offset < REU_BLOCK_SIZE; offset += sizeof(zeros))
+            if (!block_dma(block, offset, zeros, sizeof(zeros), 0x90)) return;
+    memcpy(header, signature, sizeof(signature));
+    header[5] = reu_detected;
+    dma(0, 0, header, sizeof(header), 0x90);
+}

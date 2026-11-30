@@ -13,29 +13,12 @@
 #define FIRST_LFN 4
 #define CHANNELS 2
 typedef struct {
-    unsigned char mode, device, slot, type;
+    unsigned char mode, device, slot, type, failed;
     unsigned int position, size;
     char name[17];
 } Channel;
 
 static Channel channels[CHANNELS];
-
-static void reu_record(unsigned char slot, unsigned char size)
-{
-    reu_buffer = reu_dir_name;
-    reu_length = size;
-    krnl_reu_write_entry(slot - 1);
-}
-
-void krnl_reu_publish(unsigned char slot, const char* name,
-                       unsigned int size, unsigned char type)
-{
-    strncpy(reu_dir_name, name, 16);
-    reu_dir_name[16] = (unsigned char)size;
-    reu_dir_name[17] = (unsigned char)(size >> 8);
-    reu_dir_name[18] = type;
-    reu_record(slot, 19);
-}
 
 static unsigned char reu_disk_command(char* command)
 {
@@ -46,9 +29,7 @@ static unsigned char reu_disk_command(char* command)
     if (command[1] != '0' || command[2] != ':') return 255;
     if (*command == 's') {
         if (!*name || !(slot = krnl_reu_find(name))) return 62;
-        *reu_dir_name = 0;
-        reu_record(slot, 1);
-        return 1;
+        return krnl_reu_delete(slot) ? 1 : KRNL_DISK_ERROR;
     }
     if (*command != 'r' || !(equals = strchr(name, '=')) ||
         equals[1] != '0' || equals[2] != ':' || !equals[3]) return 255;
@@ -56,9 +37,7 @@ static unsigned char reu_disk_command(char* command)
     if (!*name || strlen(name) > 16 || krnl_reu_find(name)) return 63;
     slot = krnl_reu_find(equals + 3);
     if (!slot) return 62;
-    strncpy(reu_dir_name, name, 16);
-    reu_record(slot, 16);
-    return 0;
+    return krnl_reu_rename(slot, name) ? 0 : KRNL_DISK_ERROR;
 }
 
 static unsigned char krnl_disk_status(unsigned char lfn)
@@ -140,7 +119,7 @@ unsigned char krnl_file_open(unsigned char device, const char* name,
                 if (channels[i].mode == 2 && !channels[i].device &&
                     !strcmp(name, channels[i].name)) return 0;
             }
-            for (slot = 1; slot <= reu_slots; ++slot) {
+            for (slot = 1; slot && slot <= reu_slots; ++slot) {
                 krnl_reu_dir_read(slot - 1);
                 if (*reu_dir_name) continue;
                 for (i = 0; i < CHANNELS; ++i) {
@@ -148,7 +127,7 @@ unsigned char krnl_file_open(unsigned char device, const char* name,
                 }
                 if (i == CHANNELS) break;
             }
-            if (slot > reu_slots) return 0;
+            if (!slot || slot > reu_slots) return 0;
             strcpy(ch->name, name);
         } else {
             if (!slot) {
@@ -164,6 +143,7 @@ unsigned char krnl_file_open(unsigned char device, const char* name,
     ch->type = type;
     if (device) ch->size = 0;
     ch->position = 0;
+    ch->failed = 0;
     ch->mode = write ? 2 : 1;
     *result = 0;
     return handle + 1;
@@ -177,7 +157,7 @@ int krnl_file_transfer(unsigned char handle, void* data, unsigned char count,
 
     if (!handle || handle > CHANNELS || count > KRNL_BUFFER_SIZE) return -1;
     ch = &channels[handle - 1];
-    if (ch->mode != (write ? 2 : 1)) return -1;
+    if (ch->mode != (write ? 2 : 1) || ch->failed) return -1;
     if (!count) return 0;
     if (ch->device) {
         if (!write && ch->size) return 0;
@@ -190,16 +170,18 @@ int krnl_file_transfer(unsigned char handle, void* data, unsigned char count,
         return transferred;
     }
     if (write) {
-        if (count > 0xffffu - ch->position) return -1;
+        if (count > 0xffffu - ch->position) {
+            ch->failed = 1;
+            return -1;
+        }
     } else if (count > ch->size - ch->position) {
         count = ch->size - ch->position;
     }
     if (!count) return 0;
-    reu_offset[2] = ch->slot;
-    reu_position = ch->position;
-    reu_buffer = data;
-    reu_length = count;
-    krnl_reu_transfer(write ? 0x90 : 0x91);
+    if (!krnl_reu_file_transfer(ch->slot, ch->position, data, count, write ? 0x90 : 0x91)) {
+        ch->failed = write;
+        return -1;
+    }
     ch->position += count;
     return count;
 }
@@ -220,8 +202,15 @@ unsigned char krnl_file_close(unsigned char handle, unsigned char abort)
         /* CLOSE on secondary 15 also closes the other files on this drive. */
         if (!krnl_iec_in_use(ch->device)) cbm_close(status_lfn);
     } else {
-        if (ch->mode == 2 && !abort)
-            krnl_reu_publish(ch->slot, ch->name, ch->position, ch->type);
+        if (ch->mode == 2) {
+            if (!abort && !ch->failed &&
+                krnl_reu_publish(ch->slot, ch->name, ch->position, ch->type)) {
+                ch->mode = 0;
+                return 0;
+            }
+            krnl_reu_delete(ch->slot);
+            if (!abort) status = KRNL_DISK_ERROR;
+        }
         ch->mode = 0;
     }
     return status;

@@ -1,11 +1,11 @@
 .include "zeropage.inc"
 .export __STARTUP__ : absolute = 1
-.import zerobss, _main
+.import zerobss, _main, __APP_STACK_TOP__
 
 .segment "STARTUP"
-        lda #<$3800
+        lda #<__APP_STACK_TOP__
         sta c_sp
-        lda #>$3800
+        lda #>__APP_STACK_TOP__
         sta c_sp+1
         jsr zerobss
         jmp _main
