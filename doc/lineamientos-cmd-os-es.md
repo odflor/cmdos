@@ -72,8 +72,7 @@ cambia el resaltado. `EDIT` define sus opciones y ejecuta la acción recibida.
 | Rango | Uso |
 | --- | --- |
 | `$0000–$0FFF` | RAM común temporal durante carga y ejecución. El puente empieza en `$0E00` y el buzón en `$0F70`. CMD-OS conserva y restaura la zona de sprites que usa el puente. |
-| `$1000–$8FFF` | Ventana de 32 KiB para el CMDP, incluida su pila y sus datos de trabajo. |
-| `$9000–$BFFF` | RAM sin asignar en el mapa actual. |
+| `$1000–$BFFF` | Ventana de 44 KiB para el CMDP, incluida su pila y sus datos de trabajo. |
 
 Las operaciones de texto están en `$20–$28`, teclado y sesiones en `$30–$32`, archivos y directorios en `$40–$4A`, REU en `$50` y argumentos y control del intérprete en `$60–$64`. Los resultados de `COPY` ocupan `$30–$37` y `$3F`. Los estados DOS de IEC conservan su numeración.
 
@@ -81,7 +80,7 @@ La ABI 1 usa un buzón común con operaciones y un búfer de 128 bytes. El puent
 
 La paleta de `src/kernel/cmdosk-abi.h` usa texto cian sobre negro y amarillo para menús y cuadros de diálogo. F7 abre Archivo, Edición y Ayuda. HELP y **Ayuda → Ayuda** muestran los atajos en un recuadro amarillo. **Acerca de** debe mostrar siempre el nombre del programa y debajo «Hecho por Crazy Retro Boy».
 
-`EDIT` ofrece F1/F3 para abrir y guardar, F2/F4 para inicio y fin del documento, F6/F8 para inicio y fin de la fila y Ctrl+U/Ctrl+D para cambiar de página. Tab inserta cuatro espacios. F5 marca el inicio de la selección, las teclas de movimiento la extienden y Esc la cancela. Ctrl+C, Ctrl+X y Ctrl+V usan un portapapeles de 512 bytes. La capacidad del documento es de 19 KiB.
+`EDIT` ofrece F1/F3 para abrir y guardar, F2/F4 para inicio y fin del documento, F6/F8 para inicio y fin de la fila y Ctrl+U/Ctrl+D para cambiar de página. Tab inserta cuatro espacios. F5 marca el inicio de la selección. El texto entre la marca y el cursor se muestra en video inverso y el resaltado se actualiza al mover el cursor. Esc cancela la selección. Ctrl+C, Ctrl+X y Ctrl+V usan un portapapeles de 512 bytes. La capacidad del documento es de 31 KiB. Los menús muestran los atajos de sus opciones. Copiar, Cortar y Pegar usan la abreviatura `C+` para `Ctrl+`, explicada al pie de la pantalla. Guardar como se elige desde Archivo.
 
 ### API de disco multicanal
 
@@ -102,7 +101,7 @@ Los nombres de archivo distinguen mayúsculas de minúsculas. CMD-OS usa minúsc
 
 Hasta nuevo aviso, en todo CMD-OS, Enter con el nombre vacío abre el selector de la unidad activa, filtrado al tipo que corresponda a la operación. Las flechas arriba y abajo recorren la lista y Enter elige el archivo. Esc cancela desde el campo de nombre, el selector o un diálogo de confirmación. Un nombre ya escrito o sugerido se acepta con Enter. El editor utiliza el servicio común `KRNL_TUI_PICK_FILE` con el filtro SEQ. Al elegir un archivo distinto del actual como destino de guardado, el editor pide confirmar su reemplazo.
 
-El editor lee archivos SEQ de la unidad activa, acepta finales CR, LF o CRLF y guarda en PETSCII con final CR. El límite de 19 KiB corresponde al documento una vez normalizados los saltos de línea. El diálogo de guardado propone el nombre actual. Al recibir un nombre por parámetro o en los diálogos de apertura y guardado, `EDIT` agrega `.txt` si el nombre carece de extensión. El nombre completo debe caber en 16 caracteres. Las extensiones explícitas y los nombres elegidos en el selector se conservan. Para reemplazarlo, el editor escribe y cierra `cmdos-edit.tmp`, conserva el original como `cmdos-edit.bak` durante el cambio de nombre y limpia el respaldo después de confirmar la operación. La unidad debe tener espacio para el temporal. El editor redibuja solo los caracteres que cambiaron y, en las ediciones que conservan el ajuste de línea, evita recorrer todo el documento visible.
+El editor lee archivos SEQ de la unidad activa, acepta finales CR, LF o CRLF y guarda en PETSCII con final CR. El límite de 31 KiB corresponde al documento una vez normalizados los saltos de línea. El diálogo de guardado propone el nombre actual. Al recibir un nombre por parámetro o en los diálogos de apertura y guardado, `EDIT` agrega `.txt` si el nombre carece de extensión. El nombre completo debe caber en 16 caracteres. Las extensiones explícitas y los nombres elegidos en el selector se conservan. Para reemplazarlo, el editor escribe y cierra `cmdos-edit.tmp`, conserva el original como `cmdos-edit.bak` durante el cambio de nombre y limpia el respaldo después de confirmar la operación. La unidad debe tener espacio para el temporal. El editor redibuja solo los caracteres que cambiaron y, en las ediciones que conservan el ajuste de línea, evita recorrer todo el documento visible.
 
 ## Aplicaciones externas
 
@@ -122,12 +121,11 @@ El runtime de la aplicación (`src/runtime/cmdos-app-crt0.s`) selecciona el mapa
 | --- | --- |
 | `$0002–$001B` | Reserva del enlazador para la página cero de CC65. El runtime guarda y restaura los bytes de trabajo de CC65. |
 | Desde `$1C01` hasta el fin de la BSS | Área residente de CMD-OS. El final se calcula en cada compilación. |
-| Fin de CMD-OS hasta `$73FF` | Margen para el crecimiento del kernel. |
-| `$7400–$B3FF` | Ventana de 16 KiB para un CMDP o el intérprete, incluidas su pila y su memoria de trabajo. |
-| `$B400–$B7FF` | RAM libre sin asignar. |
+| Fin de CMD-OS hasta `$72FF` | Margen para el crecimiento del kernel. |
+| `$7300–$B7FF` | Ventana de 17,25 KiB para un CMDP o el intérprete, incluidas su pila y su memoria de trabajo. |
 | `$B800–$BFFF` | Reserva de la pila de C del kernel. |
 
-El enlazador aplica los límites exclusivos `$B400` y `$9000` para Bank 0 y Bank 1. El runtime ubica la pila tras la BSS. El build toma `__APP_STACK_TOP__` de las etiquetas del enlazador para calcular la reserva declarada en RAM. `MEM` muestra los segmentos de `boot.map` y las ventanas de ambos bancos.
+El enlazador aplica los límites exclusivos `$B800` y `$C000` para Bank 0 y Bank 1. El runtime ubica la pila tras la BSS. El build toma `__APP_STACK_TOP__` de las etiquetas del enlazador para calcular la reserva declarada en RAM. `MEM` muestra los segmentos de `boot.map` y las ventanas de ambos bancos.
 
 En Bank 1 se mantiene la misma idea de área temporal. Lo que cambia es el banco en que viven el código y los datos de la aplicación. El intercambio con el kernel debe especificar a qué banco pertenece cada búfer, ya que una misma dirección puede referirse a RAM distinta al cambiar el mapa. La reserva para `M:` deberá formar parte del mismo presupuesto de memoria para preservar su contenido entre ejecuciones.
 
@@ -135,8 +133,8 @@ En Bank 1 se mantiene la misma idea de área temporal. Lo que cambia es el banco
 
 El arranque informa la VRAM del VDC y la capacidad de la REU. `M:` usa el formato v3, con directorio, tabla de asignación y bloques encadenados de 512 bytes. Los archivos y las sesiones comparten la misma asignación. Un archivo puede tener hasta 65.535 bytes. `DIR` muestra los tamaños lógicos y los totales de espacio asignado y libre. Las REU de 128 KiB y 16 MiB tienen 126,5 KiB y 16.312 KiB útiles, respectivamente. El volumen anterior se inicializa con `FORMAT M:`.
 
-El kernel puede crecer hasta `$73FF`. Los CMDP Bank 0 enlazados para
-una dirección anterior deben recompilarse para `$7400`. CMD-OS usa `$0400–$05F6`
+El kernel puede crecer hasta `$72FF`. Los CMDP Bank 0 enlazados para
+una dirección anterior deben recompilarse para `$7300`. CMD-OS usa `$0400–$05F6`
 del VIC-II para respaldar el área común y 36 celdas de 4 bits en
 `$D800–$D823` para respaldar 18 bytes de las teclas de función. `MEM` calcula el margen para ampliar CMD-OS a partir del mapa de la compilación actual. La RAM de color se informa por separado.
 
@@ -151,11 +149,11 @@ Comparar la firma como bytes fijos. Los literales de caracteres de CC65 para C12
 | `00–03` | Firma | Bytes `43 4D 44 50` (`CMDP`). |
 | `04` | Versión del formato | `01`. |
 | `05` | Bancos | `01` para Bank 0, `02` para Bank 1 y `03` para ambos. `03` se ejecuta en Bank 0. |
-| `06–07` | Dirección de carga | `$7400` para Bank 0 y `$1000` para Bank 1. |
+| `06–07` | Dirección de carga | `$7300` para Bank 0 y `$1000` para Bank 1. |
 | `08–09` | Desplazamiento de entrada | Relativo a la dirección de carga. El empaquetador escribe cero. El cargador exige que esté dentro del contenido. |
 | `0A–0B` | Tamaño del ejecutable en disco | Cantidad de bytes que se leen y se copian a partir de la dirección de carga. |
 | `0C` | Versión de API solicitada | El cargador exige `1` en ambos bancos. Recompilar los CMDP al cambiar la interfaz durante el desarrollo. |
-| `0D–0E` | Reserva total en RAM | Bytes contiguos desde la dirección de carga, incluidos código, datos, BSS, pila y memoria de trabajo. Debe cubrir el ejecutable y caber en los 16 KiB de Bank 0 o 32 KiB de Bank 1. |
+| `0D–0E` | Reserva total en RAM | Bytes contiguos desde la dirección de carga, incluidos código, datos, BSS, pila y memoria de trabajo. Debe cubrir el ejecutable y caber en los 17,25 KiB de Bank 0 o 44 KiB de Bank 1. |
 | `0F` | Idioma del CMDP | `0` neutral, `1` inglés, `2` español. El cargador exige el idioma activo o neutral. |
 
 La pila de C usa `$0400` bytes por defecto dentro de la ventana declarada. El swap copia y restaura el rango declarado de Bank 1. Los ejecutables con cabeceras anteriores se recompilan y las sesiones con el formato anterior de `.swp` quedan incompatibles.
@@ -176,7 +174,7 @@ La pila de C usa `$0400` bytes por defecto dentro de la ventana declarada. El sw
 3. Se detectó un solapamiento entre la ventana CMDP inicial y la pila de C del intérprete. Al probar `mem.cmd` en VICE también se encontró que la primera reserva de pila de la aplicación quedaba bajo ROM con el mapa activo de CC65. El mapa actual coloca las dos pilas en RAM visible, en reservas distintas.
 4. Se incorporó `mem.cmd`, generado a partir del mapa de enlace de `boot.prg`. Muestra los rangos inclusivos, el tamaño en KiB de cada segmento, el total asignado y la RAM libre sin asignar dentro del mapa de CMD-OS.
 5. Se corrigió la cabecera de `DIR` para mostrar el nombre, el ID y el tipo DOS. En VICE se verificó `"cmd-os" co 2a`, junto con el listado de archivos.
-6. Se amplió el área CMDP a 24 KiB (`$5000–$AFFF`). Se recompilaron `hello.cmd` y `mem.cmd` para la nueva dirección. La pila CMDP quedó en `$B000–$B7FF` y la del intérprete en `$B800–$BFFF`. En VICE ambas aplicaciones se ejecutaron y volvieron al prompt. El último listado revisado mostró 36,32 KiB asignados y 4,70 KiB libres para ampliar CMD-OS (`$3D32–$4FFF`). Estas cifras se recalculan en cada compilación.
+6. Se amplió el área CMDP a 24 KiB (`$5000–$AFFF`). Se recompilaron `hello.cmd` y `mem.cmd` para la nueva dirección. La pila CMDP quedó en `$B000–$B7FF` y la del intérprete en `$B800–$BFFF`. En VICE ambas aplicaciones se ejecutaron y volvieron al prompt. El último listado revisado mostró 36,44 KiB asignados y 4,70 KiB libres para ampliar CMD-OS (`$3D32–$4FFF`). Estas cifras se recalculan en cada compilación.
 7. Se añadió `edit.cmd` como primer programa de Bank 1, junto con el puente MMU y los servicios TUI residentes. En VICE se abrió un SEQ de 33.792 bytes, se añadió un carácter al final y se verificaron los 33.793 bytes de la copia guardada. Al salir, el intérprete retomó el control y `dir` mostró ambos archivos.
 8. Se adoptó el color de texto del arranque de BASIC 7.0 en el VDC, se agregaron bordes simples y menús desplegables, y se movió el nombre del documento a la barra de estado. El guardado propone el nombre actual y usa un temporal y un respaldo al reemplazar un archivo. Se redujo el redibujado al editar.
 9. Se amplió el área de edición a las 80 columnas del VDC y a 21 filas visibles, desde la primera fila debajo del menú. Las líneas largas se ajustan visualmente a la siguiente fila sin agregar un salto al archivo.
@@ -191,6 +189,8 @@ La pila de C usa `$0400` bytes por defecto dentro de la ventana declarada. El sw
 16. Se incorporaron patrones y opciones a `COPY`, `REN`, `DEL` y `DIR`. Se verificaron en VICE los atajos de edición y navegación, el portapapeles, los cuadros de Ayuda y Acerca de, y las tres pantallas de `HELP`.
 
 17. Se incorporaron las ediciones inglesa y española. En VICE se verificaron el arranque, el formateo de M:, HELP y la ayuda de EDIT en ambas. También se verificaron el rechazo de un CMDP del otro idioma y la reanudación de EDIT en la edición inglesa.
+
+18. Se amplió la ventana de Bank 1 a 44 KiB y la de Bank 0 a 17,25 KiB, con inicio alineado a página en `$7300`. Se recompilaron ambas ediciones. En VICE se abrió y reanudó un documento de 31 KiB, se comprobó el nuevo mapa de Bank 0 en `MEM` y se verificó el video inverso de la selección de `EDIT`.
 
 ## Idiomas de CMD-OS
 

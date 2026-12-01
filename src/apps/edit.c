@@ -5,7 +5,7 @@
 #include <string.h>
 #include "../kernel/cmdosk-abi.h"
 
-#define CAPACITY (19u * 1024u)
+#define CAPACITY (31u * 1024u)
 #define CLIPBOARD_SIZE 512
 #define NO_SELECTION 0xffffu
 #define COLUMNS KRNL_TUI_WIDTH
@@ -36,6 +36,7 @@ static unsigned char dirty;
 static unsigned char fast_edit, edit_y;
 static unsigned int edit_row, edit_end;
 static char screen[24][COLUMNS + 2];
+static unsigned char marked_from[24], marked_to[24];
 static char filename[FILENAME_MAX + 1];
 static unsigned char document[CAPACITY];
 static unsigned char clipboard[CLIPBOARD_SIZE];
@@ -235,14 +236,36 @@ static void paste(void)
 static void render_line(unsigned int row, unsigned int end, unsigned char y)
 {
     char line[COLUMNS + 1];
-    unsigned char i = 0, value;
+    unsigned int first, last;
+    unsigned char left = 0, right = 0, i = 0, value;
+    char* cached = screen[y];
 
+    if (selection != NO_SELECTION) {
+        first = selection < head ? selection : head;
+        last = selection < head ? head : selection;
+        if (first < last && first < end && last > row) {
+            left = first > row ? first - row : 0;
+            right = (last < end ? last : end) - row;
+        }
+    }
     while (row < end) {
         value = byte_at(row++);
         line[i++] = printable(value) ? value : '.';
     }
     line[i] = 0;
-    draw_row(0, y, COLUMNS, KRNL_TUI_TEXT, line);
+    if (!right && !marked_to[y]) {
+        draw_row(0, y, COLUMNS, KRNL_TUI_TEXT, line);
+    } else if (!cached[CACHE_VALID] || left != marked_from[y] ||
+               right != marked_to[y] || strcmp(cached, line)) {
+        if (left) draw(0, y, left, KRNL_TUI_TEXT, line);
+        if (right) draw(left, y, right - left, KRNL_TUI_TEXT | REVERSE, line + left);
+        if (right < COLUMNS)
+            draw(right, y, COLUMNS - right, KRNL_TUI_TEXT, line + right);
+        strcpy(cached, line);
+        cached[CACHE_VALID] = 1;
+        marked_from[y] = left;
+        marked_to[y] = right;
+    }
 }
 
 static void render_document(void)
@@ -598,6 +621,8 @@ static unsigned char menu(void)
     };
     unsigned char row;
 
+    draw(0, 23, 79, KRNL_TUI_TEXT, TXT_EDIT_MENU_KEYS);
+    screen[23][CACHE_VALID] = 0;
     KRNL_REQUEST.y = 1;
     KRNL_REQUEST.style = 22;
     KRNL_REQUEST.count = sizeof(definition);
@@ -696,7 +721,8 @@ int main(void)
             case CH_CURS_DOWN: vertical(1); break;
             case CH_DEL:
                 if (head) {
-                    fast_edit = screen[DOCUMENT_TOP][CACHE_VALID] &&
+                    fast_edit = selection == NO_SELECTION &&
+                                    screen[DOCUMENT_TOP][CACHE_VALID] &&
                                 head > edit_row && edit_end - edit_row < COLUMNS;
                     --head;
                     selection = NO_SELECTION;
@@ -706,7 +732,8 @@ int main(void)
             default:
                 if (value == CH_ENTER || value == 10 || printable(value)) {
                     if (head < tail) {
-                        fast_edit = screen[DOCUMENT_TOP][CACHE_VALID] &&
+                        fast_edit = selection == NO_SELECTION &&
+                                    screen[DOCUMENT_TOP][CACHE_VALID] &&
                                     value != CH_ENTER && value != 10 &&
                                     edit_end - edit_row < COLUMNS - 1;
                         document[head++] = value == 10 ? CH_ENTER : value;

@@ -15,8 +15,7 @@ static const struct segment bank0[] = {
 
 static const struct segment bank1[] = {
     { TXT_MEM_COMMON, 0x0000, 0x0FFF, 0 },
-    { TXT_MEM_CMDP, CMDP_BANK1_START, CMDP_BANK1_END - 1, 0 },
-    { TXT_MEM_FREE, CMDP_BANK1_END, 0xBFFF, 1 }
+    { TXT_MEM_CMDP, CMDP_BANK1_START, CMDP_BANK1_END - 1, 0 }
 };
 
 static void put_address(unsigned int address)

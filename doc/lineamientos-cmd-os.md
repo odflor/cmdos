@@ -61,8 +61,7 @@ Development uses ABI 1. Rebuild the kernel, shell, and CMDPs together whenever t
 | Range | Use |
 | --- | --- |
 | `$0000–$0FFF` | Temporary common RAM during loading and execution. The gateway begins at `$0E00`, and the mailbox begins at `$0F70`. CMD-OS saves and restores the sprite area used by the gateway. |
-| `$1000–$8FFF` | 32 KiB CMDP window including stack and working data. |
-| `$9000–$BFFF` | Unassigned RAM in the current map. |
+| `$1000–$BFFF` | 44 KiB CMDP window including stack and working data. |
 
 Operation codes cover text (`$20–$28`), keyboard and sessions (`$30–$32`), files and directories (`$40–$4A`), REU status (`$50`), and arguments and shell control (`$60–$64`). COPY return codes use `$30–$37` and `$3F`. IEC DOS status codes keep their numbering.
 
@@ -70,7 +69,7 @@ ABI 1 uses a common mailbox with a 128-byte buffer. The gateway saves the cc65 z
 
 The palette in `src/kernel/cmdosk-abi.h` uses cyan on black and yellow for menus and dialogs. F7 opens the File, Edit, and Help menus. HELP or **Help → Help** opens the shortcut guide in a yellow popup. Every About dialog must show the program name followed by the credit “Made by Crazy Retro Boy” in the active language.
 
-EDIT uses F1/F3 for open/save, F2/F4 for document start/end, F6/F8 for screen line start/end, and Ctrl+U/Ctrl+D for page up/down. Tab inserts four spaces. F5 marks the selection start, movement extends it, and Esc cancels it. Ctrl+C, Ctrl+X, and Ctrl+V use a 512-byte clipboard. The document limit is 19 KiB.
+EDIT uses F1/F3 for open/save, F2/F4 for document start/end, F6/F8 for screen line start/end, and Ctrl+U/Ctrl+D for page up/down. Tab inserts four spaces. F5 sets the selection mark. Text between the mark and the cursor appears in reverse video, and the highlight updates as the cursor moves. Esc clears the selection. Ctrl+C, Ctrl+X, and Ctrl+V use a 512-byte clipboard. The document limit is 31 KiB. Menu entries show their keyboard shortcuts. Copy, Cut, and Paste use `C+` for `Ctrl+`, as the footer explains. Save as is available from the File menu.
 
 ### Multichannel disk API
 
@@ -91,7 +90,7 @@ Filenames are case-sensitive. CMD-OS generates lowercase names and keeps the cas
 
 Enter in an empty filename field opens the active drive's picker with the relevant type. Up and Down move through the list, Enter selects, and Esc cancels from the name field, picker, or confirmation dialog. Enter accepts a typed or suggested name. EDIT uses `KRNL_TUI_PICK_FILE` with the SEQ filter and asks before replacing an existing file whose name differs from the current document.
 
-EDIT reads CR, LF, and CRLF and saves PETSCII SEQ with CR line endings. The 19 KiB limit applies after newline normalization. EDIT suggests the current name on save and appends `.txt` to extensionless arguments and manually entered names. Explicit extensions and names chosen in the picker are preserved. When replacing a file, EDIT writes and closes `cmdos-edit.tmp`, keeps the original as `cmdos-edit.bak` during the rename, and removes the backup after success. The destination needs free space for the temporary file. EDIT redraws changed characters and avoids traversing the whole visible document when an edit preserves line wrapping.
+EDIT reads CR, LF, and CRLF and saves PETSCII SEQ with CR line endings. The 31 KiB limit applies after newline normalization. EDIT suggests the current name on save and appends `.txt` to extensionless arguments and manually entered names. Explicit extensions and names chosen in the picker are preserved. When replacing a file, EDIT writes and closes `cmdos-edit.tmp`, keeps the original as `cmdos-edit.bak` during the rename, and removes the backup after success. The destination needs free space for the temporary file. EDIT redraws changed characters and avoids traversing the whole visible document when an edit preserves line wrapping.
 
 ## External applications
 
@@ -109,18 +108,17 @@ The startup in `src/runtime/cmdos-app-crt0.s` selects the Bank 0 cc65 memory map
 | --- | --- |
 | `$0002–$001B` | cc65 zero-page workspace, saved and restored by the runtime. |
 | `$1C01` through the end of BSS | Resident kernel. The end is calculated at build time. |
-| Kernel end through `$73FF` | Space available for kernel growth. |
-| `$7400–$B3FF` | 16 KiB window for a CMDP or the shell, including stack and workspace. |
-| `$B400–$B7FF` | Unassigned RAM. |
+| Kernel end through `$72FF` | Space available for kernel growth. |
+| `$7300–$B7FF` | 17.25 KiB window for a CMDP or the shell, including stack and workspace. |
 | `$B800–$BFFF` | Kernel C stack. |
 
-The linker uses exclusive limits of `$B400` and `$9000` for Bank 0 and Bank 1. The runtime places the C stack after BSS. The build reads `__APP_STACK_TOP__` from the linker labels to calculate the declared RAM size. MEM uses `boot.map` to show the resident segments, available space, and both application windows. For any resources shared across banks, identify the buffer's bank because the same C address can refer to different RAM after an MMU change.
+The linker uses exclusive limits of `$B800` and `$C000` for Bank 0 and Bank 1. The runtime places the C stack after BSS. The build reads `__APP_STACK_TOP__` from the linker labels to calculate the declared RAM size. MEM uses `boot.map` to show the resident segments, available space, and both application windows. For any resources shared across banks, identify the buffer's bank because the same C address can refer to different RAM after an MMU change.
 
 ### M: volume format
 
 At startup, CMD-OS reports VDC VRAM and REU capacity. `M:` uses format v3, with a directory, allocation table, and chained 512-byte blocks. Files and snapshots share that space. A file can hold up to 65,535 bytes. DIR reports file sizes and allocated/free totals. A 128 KiB REU provides 126.5 KiB usable, and a 16 MiB REU provides 16,312 KiB. Use `FORMAT M:` to initialize a volume with the previous format.
 
-Bank 0 CMDPs linked for earlier addresses must be rebuilt for `$7400`. CMD-OS uses VIC-II memory at `$0400–$05F6` to back up the common area. It saves 18 bytes of function-key data in 36 four-bit color cells at `$D800–$D823`. MEM reports color RAM separately.
+Bank 0 CMDPs linked for earlier addresses must be rebuilt for `$7300`. CMD-OS uses VIC-II memory at `$0400–$05F6` to back up the common area. It saves 18 bytes of function-key data in 36 four-bit color cells at `$D800–$D823`. MEM reports color RAM separately.
 
 ### CMDP v1 header
 
@@ -131,11 +129,11 @@ The 16-byte header is followed by the raw executable. Two-byte fields are little
 | `00–03` | Magic | Bytes `43 4D 44 50` (`CMDP`). |
 | `04` | Format version | `01`. |
 | `05` | Banks | `01` for Bank 0, `02` for Bank 1, and `03` for both. `03` runs in Bank 0. |
-| `06–07` | Load address | `$7400` for Bank 0 and `$1000` for Bank 1. |
+| `06–07` | Load address | `$7300` for Bank 0 and `$1000` for Bank 1. |
 | `08–09` | Entry offset | Added to the load address. The packer writes zero. The loader requires it to be within the payload. |
 | `0A–0B` | On-disk payload size | Number of bytes to load. |
 | `0C` | Required ABI | `01` in both banks. |
-| `0D–0E` | Total RAM size | Contiguous bytes from the load address for code, data, BSS, stack, and workspace. Must cover the payload and fit the 16 KiB Bank 0 or 32 KiB Bank 1 window. |
+| `0D–0E` | Total RAM size | Contiguous bytes from the load address for code, data, BSS, stack, and workspace. Must cover the payload and fit the 17.25 KiB Bank 0 or 44 KiB Bank 1 window. |
 | `0F` | CMDP language | `0` neutral, `1` English, `2` Spanish. The loader accepts the active language and neutral CMDPs. |
 
 The default C stack uses `$0400` bytes within the declared window. Swap records and restores the declared Bank 1 range. Rebuild executables with older headers. Snapshots from the previous swap format are incompatible.
@@ -155,7 +153,7 @@ The default C stack uses `$0400` bytes within the declared window. Swap records 
 3. VICE exposed a CMDP window overlapping the shell's C stack and an initial stack reservation under ROM. The stacks moved to separate ranges in visible RAM.
 4. MEM began reporting inclusive addresses, segment sizes, assigned space, and free RAM using the BOOT linker map.
 5. DIR began showing the disk name, ID, and DOS type. VICE showed `"cmd-os" co 2a` and the file list.
-6. The early Bank 0 CMDP window grew to 24 KiB (`$5000–$AFFF`), with stacks at `$B000–$B7FF` and `$B800–$BFFF`. HELLO and MEM returned to the prompt in VICE. That build had 36.32 KiB assigned and 4.70 KiB available for growth (`$3D32–$4FFF`).
+6. The early Bank 0 CMDP window grew to 24 KiB (`$5000–$AFFF`), with stacks at `$B000–$B7FF` and `$B800–$BFFF`. HELLO and MEM returned to the prompt in VICE. That build had 36.44 KiB assigned and 4.70 KiB available for growth (`$3D32–$4FFF`).
 7. EDIT became the first Bank 1 CMDP using the MMU gateway and resident TUI. In VICE, it opened a 33,792-byte SEQ, appended a character, and saved a verified 33,793-byte copy. Exit returned to the shell.
 8. EDIT adopted the BASIC 7.0 VDC colors, single-line borders, dropdown menus, and the filename in the status bar. Replacement saves gained temporary and backup files, and editing drew fewer characters per update.
 9. EDIT expanded to 80 columns and 21 visible rows. Long lines wrap on screen without adding line breaks to the file.
@@ -168,6 +166,8 @@ The default C stack uses `$0400` bytes within the declared window. Swap records 
 16. COPY, REN, DEL, and DIR gained patterns and options. VICE verified editing and navigation shortcuts, clipboard operations, Help and About dialogs, and all three HELP pages.
 
 17. English and Spanish editions were added. VICE verified boot, M: formatting, HELP, and EDIT help in both editions. It also verified rejection of a CMDP from the other language and EDIT session recovery in the English edition.
+
+18. The Bank 1 window grew to 44 KiB and the Bank 0 window to 17.25 KiB, with a page-aligned start at `$7300`. Both editions were rebuilt. VICE verified opening and resuming a 31 KiB document, the new Bank 0 map in MEM, and reverse-video selection in EDIT.
 
 ## CMD-OS languages
 

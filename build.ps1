@@ -91,19 +91,18 @@ $memoryRows = foreach ($segment in $segments) {
     $name, $start, $end, $size = $segment.Groups[1..4].Value
     if ($name -ne 'LOADADDR' -and $size -ne '000000') {
         $endAddress = [Convert]::ToInt32($end, 16)
-        if ($endAddress -ge 0x7400) {
+        if ($endAddress -ge 0x7300) {
             throw "El segmento $name de CMD-OS invade la zona reservada para aplicaciones."
         }
         $residentEnd = [Math]::Max($residentEnd, $endAddress)
         '    {{ "{0}", 0x{1}, 0x{2}, 0 }},' -f $name, $start, $end
     }
 }
-if ($residentEnd -lt 0x73FF) {
-    $memoryRows += '    {{ TXT_MEM_KERNEL_FREE, 0x{0:X4}, 0x73FF, 1 }},' -f ($residentEnd + 1)
+if ($residentEnd -lt 0x72FF) {
+    $memoryRows += '    {{ TXT_MEM_KERNEL_FREE, 0x{0:X4}, 0x72FF, 1 }},' -f ($residentEnd + 1)
 }
 $memoryRows += '    { TXT_MEM_VIC_BACKUP, 0x0400, 0x05F6, 0 },',
-    '    { TXT_MEM_SHELL_WINDOW, 0x7400, 0xB3FF, 0 },',
-    '    { TXT_MEM_FREE, 0xB400, 0xB7FF, 1 },',
+    '    { TXT_MEM_SHELL_WINDOW, 0x7300, 0xB7FF, 0 },',
     '    { TXT_MEM_KERNEL_STACK, 0xB800, 0xBFFF, 0 },'
 Set-Content -LiteralPath $memoryInclude -Value $memoryRows -Encoding Ascii
 
@@ -123,7 +122,7 @@ foreach ($app in 'hello', 'mem', 'copy', 'help') {
     if ($LASTEXITCODE -ne 0) { throw "CC65 no pudo compilar la aplicacion $app." }
 
     & (Join-Path $projectRoot 'tools\make-cmd-program.ps1') `
-        -InputFile $appRaw -OutputFile $appCmd -Bank BANK0 -RamSize (Get-AppRamSize $labels 0x7400) -LanguageId $languageId
+        -InputFile $appRaw -OutputFile $appCmd -Bank BANK0 -RamSize (Get-AppRamSize $labels 0x7300) -LanguageId $languageId
 }
 
 $editRaw = Join-Path $buildDir 'edit.raw'

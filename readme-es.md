@@ -33,7 +33,7 @@ Los nombres de archivo distinguen mayúsculas y minúsculas. Admiten hasta 16 ca
 
 ### Editar documentos
 
-`EDIT` abre un documento vacío. `EDIT notas` abre `notas.txt` en la unidad activa. El editor agrega `.txt` a los nombres sin extensión, y conserva las extensiones explícitas. Los documentos siguen siendo archivos SEQ. Si el archivo aún no existe, inicia un documento vacío y propone ese nombre al guardar. El editor admite documentos de hasta 19 KiB en IEC o en `M:`.
+`EDIT` abre un documento vacío. `EDIT notas` abre `notas.txt` en la unidad activa. El editor agrega `.txt` a los nombres sin extensión, y conserva las extensiones explícitas. Los documentos siguen siendo archivos SEQ. Si el archivo aún no existe, inicia un documento vacío y propone ese nombre al guardar. El editor admite documentos de hasta 31 KiB en IEC o en `M:`.
 
 - **F1** abre un archivo. En el diálogo de apertura, Enter con el nombre vacío muestra el selector de archivos SEQ.
 - **F3** guarda. **F7** abre los menús Archivo, Edición y Ayuda. **HELP** o **Ayuda → Ayuda** abre el recuadro amarillo. **Ayuda → Acerca de** muestra el nombre del programa y «Hecho por Crazy Retro Boy».
@@ -50,7 +50,7 @@ Con `M:` montado, pulsá **Alt+Tab** desde el editor o la consola. En VICE, usá
 
 El kernel reside en **Bank 0**. El intérprete es un binario separado, `shell`, que procesa la línea de comandos y pide servicios por la ABI 1. El kernel conserva la unidad activa y el último código de salida. `src/apps/` contiene el intérprete y las aplicaciones. `src/kernel/` contiene el despacho de servicios, la consola, los archivos y las sesiones.
 
-- **Carga de aplicaciones.** Bank 0 presta 16 KiB en `$7400–$B3FF` a un CMDP o al intérprete. El kernel recarga el intérprete desde la unidad 8 después de un CMDP de Bank 0. Bank 1 presta 32 KiB en `$1000–$8FFF`. Cada CMDP reparte su ventana entre código, datos y pila y declara en su cabecera v1 la RAM que necesita y los bytes que se cargan desde el disco.
+- **Carga de aplicaciones.** Bank 0 presta 17,25 KiB en `$7300–$B7FF` a un CMDP o al intérprete. El kernel recarga el intérprete desde la unidad 8 después de un CMDP de Bank 0. Bank 1 presta 44 KiB en `$1000–$BFFF`. Cada CMDP reparte su ventana entre código, datos y pila y declara en su cabecera v1 la RAM que necesita y los bytes que se cargan desde el disco.
 - **ABI 1.** Los CMDP invocan servicios mediante la puerta en `$0E00` y el buzón en `$0F70`, con un búfer de 128 bytes. El puente conserva el contexto de Bank 1, cambia el mapa de la MMU para atender el servicio y restaura el mapa de la aplicación. El contrato en C está en [`src/kernel/cmdosk-abi.h`](src/kernel/cmdosk-abi.h).
 - **Disco.** El kernel ofrece dos canales simultáneos compartidos entre IEC y la REU. Cada apertura devuelve un identificador para leer, escribir y cerrar. `EDIT` usa esos servicios mediante el buzón y `COPY` usa las mismas rutinas dentro del kernel.
 - **Sesiones.** El kernel guarda el rango declarado por el CMDP de Bank 1 y su contexto en un `.swp`. Verifica la integridad antes de restaurar y libera los bloques tras reanudar.

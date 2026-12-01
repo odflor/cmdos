@@ -28,7 +28,7 @@ Filenames are case-sensitive and can contain up to 16 PETSCII characters. Use le
 
 ### Editing documents
 
-`EDIT` opens a blank document. `EDIT notes` opens `notes.txt` on the active drive. The editor adds `.txt` when you omit the extension and keeps any extension you provide. If the file does not exist, the editor starts a blank document and suggests that name when you save. It supports SEQ documents of up to 19 KiB on IEC drives or `M:`.
+`EDIT` opens a blank document. `EDIT notes` opens `notes.txt` on the active drive. The editor adds `.txt` when you omit the extension and keeps any extension you provide. If the file does not exist, the editor starts a blank document and suggests that name when you save. It supports SEQ documents of up to 31 KiB on IEC drives or `M:`.
 
 - **F1** opens a file. Enter in an empty filename field opens the SEQ file picker.
 - **F3** saves. **F7** opens the File, Edit, and Help menus. **HELP** or **Help → Help** opens a yellow help window. **Help → About** shows the program name and the credit “Made by Crazy Retro Boy”.
@@ -45,7 +45,7 @@ With `M:` mounted, press **Alt+Tab** from the editor or shell. Use **Ctrl+Y** in
 
 The kernel resides in **Bank 0**. The separate `shell` binary parses commands and requests services through ABI 1. The kernel keeps the active drive and the last exit code. `src/apps/` contains the shell and applications. `src/kernel/` contains the service dispatcher, console, file services, and session manager.
 
-- **Application loading.** Bank 0 provides a 16 KiB window at `$7400–$B3FF` for either a CMDP or the shell. The kernel reloads the shell from device 8 after running a Bank 0 CMDP. Bank 1 provides 32 KiB at `$1000–$8FFF`. Each CMDP divides its window among code, data, and stack and declares its total RAM requirement and on-disk payload size in its v1 header.
+- **Application loading.** Bank 0 provides a 17.25 KiB window at `$7300–$B7FF` for either a CMDP or the shell. The kernel reloads the shell from device 8 after running a Bank 0 CMDP. Bank 1 provides 44 KiB at `$1000–$BFFF`. Each CMDP divides its window among code, data, and stack and declares its total RAM requirement and on-disk payload size in its v1 header.
 - **ABI 1.** CMDPs call services through a gateway at `$0E00` and a mailbox at `$0F70` with a 128-byte buffer. The gateway saves the Bank 1 context, switches the MMU map to service the call, and restores the application's map. See the [C interface](src/kernel/cmdosk-abi.h).
 - **Disk I/O.** The kernel provides two concurrent channels shared by IEC and the REU. An open operation returns a handle for reads, writes, and close. `EDIT` uses the mailbox, and `COPY` uses the same file services inside the kernel.
 - **Sessions.** The kernel saves the Bank 1 range declared by the CMDP and its execution context in a `.swp` file. It verifies the snapshot before restoring it and frees its blocks after resuming.
