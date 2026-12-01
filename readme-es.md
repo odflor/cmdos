@@ -84,3 +84,5 @@ El build genera `build/cmd-os.d71` con el sector de arranque, `boot`, `shell` y 
 Command-OS parte de una idea sencilla. Queremos que el Commodore 128 sea cómodo de usar para trabajar con archivos, escribir texto y probar aplicaciones propias. La consola mantiene las tareas habituales cerca y el kernel resuelve una sola vez las operaciones que varias aplicaciones necesitan, como abrir un archivo o mostrar un menú.
 
 La memoria disponible, las unidades IEC y el VDC forman parte del diseño cotidiano. Una expansión como la REU agrega posibilidades concretas, como retomar un documento sin guardar, y la consola sigue siendo utilizable en un C128 sin esa expansión. Si querés entender una rutina o probar otra forma de resolverla, podés empezar por los ejemplos y seguir el código hasta el servicio que usa.
+
+Este proyecto se desarrolló con asistencia de Codex.

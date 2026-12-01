@@ -79,3 +79,5 @@ The build creates `build/cmd-os.d71` with the boot sector, `boot`, `shell`, and 
 Command-OS makes the Commodore 128 a comfortable machine for working with files, writing text, and trying your own applications. The shell keeps common tasks within reach, and the kernel implements shared operations such as opening a file or displaying a menu.
 
 The available RAM, IEC drives, and the VDC shape the design. A REU makes features such as resuming an unsaved document possible, while the shell remains usable on a C128 without an expansion. If you want to understand a routine or try a different approach, start with the examples and follow their code to the services they use.
+
+This project was developed with assistance from Codex.
