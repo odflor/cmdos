@@ -330,16 +330,17 @@ static void render(void)
     call(KRNL_TUI_CURSOR);
 }
 
-static void popup(const char* title, const char* message, const char* keys)
+static void popup(const char* title, const char* message, const char* keys, unsigned char input)
 {
     unsigned char row;
 
-    for (row = 8; row <= 15; ++row) {
+    for (row = 8; row <= (input ? 15 : 13); ++row) {
         screen[row][CACHE_VALID] = 0;
     }
     strcpy((char*)KRNL_REQUEST.data, title);
     strcpy((char*)KRNL_REQUEST.data + 50, message);
     strcpy((char*)KRNL_REQUEST.data + 100, keys);
+    KRNL_REQUEST.x = input * 2;
     call(KRNL_TUI_DIALOG);
 }
 
@@ -358,19 +359,19 @@ static void show_help(unsigned char about)
     unsigned char row;
 
     if (about) {
-        popup(" EDIT - Command-OS", TXT_ABOUT_CREDIT, TXT_RETURN_KEY);
+        popup(" EDIT - Command-OS", TXT_ABOUT_CREDIT, TXT_RETURN_KEY, 0);
     } else {
         KRNL_REQUEST.x = 10;
         KRNL_REQUEST.y = 5;
         KRNL_REQUEST.count = 60;
-        KRNL_REQUEST.data[0] = 14;
+        KRNL_REQUEST.data[0] = 13;
         strcpy((char*)KRNL_REQUEST.data + 1, TXT_EDIT_HELP_TITLE);
         strcpy((char*)KRNL_REQUEST.data + 61, TXT_RETURN_KEY);
         call(KRNL_TUI_BOX);
         for (row = 0; row < sizeof(lines) / sizeof(lines[0]); ++row) {
-            draw(11, row + 8, 58, KRNL_TUI_POPUP, lines[row]);
+            draw(11, row + 7, 58, KRNL_TUI_POPUP, lines[row]);
         }
-        for (row = 5; row <= 18; ++row) screen[row][CACHE_VALID] = 0;
+        for (row = 5; row <= 17; ++row) screen[row][CACHE_VALID] = 0;
     }
     key();
 }
@@ -382,7 +383,7 @@ static unsigned char discard(void)
     if (!dirty) {
         return 1;
     }
-    popup(TXT_EDIT_UNSAVED, TXT_EDIT_DISCARD, TXT_YES_NO_KEYS);
+    popup(TXT_EDIT_UNSAVED, TXT_EDIT_DISCARD, TXT_YES_NO_KEYS, 0);
     answer = key();
     return answer == CMDOS_YES_LOWER || answer == CMDOS_YES_UPPER;
 }
@@ -394,7 +395,7 @@ static unsigned char browse_name(char* name)
     render();
     KRNL_REQUEST.style = CBM_T_SEQ;
     call(KRNL_TUI_PICK_FILE);
-    for (row = 4; row <= 18; ++row) {
+    for (row = 4; row <= 17; ++row) {
         screen[row][CACHE_VALID] = 0;
     }
     if (KRNL_REQUEST.result != KRNL_PICK_SELECTED) {
@@ -426,7 +427,7 @@ static unsigned char ask_name(const char* title, char* name, const char* suggest
     strcpy(name, suggestion);
     count = strlen(name);
     suggested = count != 0;
-    popup(title, TXT_EDIT_PICK_TIP, TXT_NAME_KEYS);
+    popup(title, TXT_EDIT_PICK_TIP, TXT_NAME_KEYS, 1);
     for (;;) {
         draw(17, 12, FILENAME_MAX + 1, KRNL_TUI_POPUP | REVERSE, name);
         KRNL_REQUEST.x = 17 + count;
@@ -439,7 +440,7 @@ static unsigned char ask_name(const char* title, char* name, const char* suggest
         if (value == CH_ENTER || value == 10) {
             if (!count) return browse_name(name);
             if (suggested || complete_name(name)) return 1;
-            popup(title, TXT_EDIT_NAME_TIP, TXT_NAME_KEYS);
+            popup(title, TXT_EDIT_NAME_TIP, TXT_NAME_KEYS, 1);
         }
         if (value == CH_DEL && count) {
             name[--count] = 0;
@@ -551,7 +552,7 @@ static void save_document(unsigned char save_as)
     }
     replace = strcmp(name, filename) == 0;
     if (result == 2 && !replace) {
-        popup(TXT_EDIT_REPLACE, TXT_EDIT_REPLACE_ASK, TXT_YES_NO_KEYS);
+        popup(TXT_EDIT_REPLACE, TXT_EDIT_REPLACE_ASK, TXT_YES_NO_KEYS, 0);
         result = key();
         if (result != CMDOS_YES_LOWER && result != CMDOS_YES_UPPER) {
             return;
@@ -612,23 +613,39 @@ static unsigned char menu(void)
 {
     static const unsigned char definition[] =
         "\x03"
-        "\x00\x05" TXT_EDIT_MENU_FILE
-        "\x0a\x05" TXT_EDIT_MENU_EDIT
+        "\x00\x06" TXT_EDIT_MENU_FILE
+        "\x0a\x07" TXT_EDIT_MENU_EDIT
         "\x14\x02" TXT_EDIT_MENU_HELP;
     static const unsigned char actions[] = {
-        0, MENU_NEW, CH_F1, CH_F3, MENU_SAVE_AS, MENU_EXIT,
-        CH_F5, KEY_COPY, KEY_CUT, KEY_PASTE, CH_DEL, MENU_HELP, MENU_ABOUT
+        0, MENU_NEW, CH_F1, CH_F3, MENU_SAVE_AS, 0, MENU_EXIT,
+        CH_F5, 0, KEY_COPY, KEY_CUT, KEY_PASTE, 0, CH_DEL, MENU_HELP, MENU_ABOUT
     };
     unsigned char row;
 
-    draw(0, 23, 79, KRNL_TUI_TEXT, TXT_EDIT_MENU_KEYS);
-    screen[23][CACHE_VALID] = 0;
+#if CMDOS_LANGUAGE_ID == 2
+    _Static_assert(sizeof(definition) > KRNL_BUFFER_SIZE, "EDIT menu must use two chunks");
+    _Static_assert(sizeof(definition) <= 2 * KRNL_BUFFER_SIZE, "EDIT menu must fit two chunks");
+#else
+    _Static_assert(sizeof(definition) <= KRNL_BUFFER_SIZE, "EDIT menu must fit one chunk");
+#endif
     KRNL_REQUEST.y = 1;
     KRNL_REQUEST.style = 22;
+#if CMDOS_LANGUAGE_ID == 2
+    KRNL_REQUEST.x = 1;
+    KRNL_REQUEST.count = KRNL_BUFFER_SIZE;
+    memcpy(KRNL_REQUEST.data, definition, KRNL_BUFFER_SIZE);
+    call(KRNL_TUI_MENU_CHUNK);
+    KRNL_REQUEST.x = 0;
+    KRNL_REQUEST.count = sizeof(definition) - KRNL_BUFFER_SIZE;
+    memcpy(KRNL_REQUEST.data, definition + KRNL_BUFFER_SIZE, KRNL_REQUEST.count);
+    call(KRNL_TUI_MENU_CHUNK);
+    KRNL_REQUEST.count = 0;
+#else
     KRNL_REQUEST.count = sizeof(definition);
     memcpy(KRNL_REQUEST.data, definition, sizeof(definition));
+#endif
     call(KRNL_TUI_MENU);
-    for (row = 1; row <= 11; ++row) {
+    for (row = 1; row <= 9; ++row) {
         screen[row][CACHE_VALID] = 0;
     }
     return KRNL_REQUEST.result < sizeof(actions) ? actions[KRNL_REQUEST.result] : 0;

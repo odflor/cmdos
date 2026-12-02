@@ -20,10 +20,12 @@ void krnl_service_dispatch(void);
 unsigned char krnl_disk_send_command(unsigned char device, const char* command);
 void krnl_tui_text_span(unsigned char x, unsigned char y, unsigned char width,
                    unsigned char style, const unsigned char* text);
+/* A null title draws a plain frame for a menu. */
 void krnl_tui_box(unsigned char x, unsigned char y, unsigned char width,
              unsigned char height, const char* title, const char* keys);
 void krnl_tui_pick_file(void);
 void krnl_tui_menu(const char* title);
+void krnl_tui_menu_chunk(void);
 void krnl_disk_dispatch(void);
 void krnl_directory_dispatch(void);
 void krnl_directory_close(void);

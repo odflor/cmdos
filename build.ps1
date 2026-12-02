@@ -63,7 +63,7 @@ try {
 }
 $tag = [BitConverter]::ToString($digest, 0, 4).Replace('-', '')
 
-& $cl65 -t c128 -O @localeFlags -D "CMDOS_BUILD_TAG=0x${tag}UL" -D "SHELL_IMAGE_SIZE=$shellSize" -C (Join-Path $projectRoot 'cfg\cmdos.cfg') -m $map -o $program `
+& $cl65 -t c128 -Or @localeFlags -D "CMDOS_BUILD_TAG=0x${tag}UL" -D "SHELL_IMAGE_SIZE=$shellSize" -C (Join-Path $projectRoot 'cfg\cmdos.cfg') -m $map -o $program `
     (Join-Path $projectRoot 'src\runtime\cmdos-crt0.s') $source `
     (Join-Path $projectRoot 'src\kernel\cmdosk-dispatch.c') `
     (Join-Path $projectRoot 'src\kernel\cmdosk-tui.c') `

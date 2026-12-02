@@ -48,9 +48,9 @@ void krnl_service_dispatch(void)
             }
             break;
         case KRNL_TUI_DIALOG:
-            krnl_tui_box(15, 8, 50, 8, (const char*)KRNL_REQUEST.data,
+            krnl_tui_box(15, 8, 50, 6 + (KRNL_REQUEST.x & 2), (const char*)KRNL_REQUEST.data,
                          (const char*)KRNL_REQUEST.data + 100);
-            krnl_tui_text_span(16, 11, 48, KRNL_TUI_POPUP, KRNL_REQUEST.data + 50);
+            krnl_tui_text_span(16, 10, 48, KRNL_TUI_POPUP, KRNL_REQUEST.data + 50);
             break;
         case KRNL_TUI_BOX:
             if (KRNL_REQUEST.count >= 3 && KRNL_REQUEST.data[0] >= 6 &&
@@ -72,8 +72,11 @@ void krnl_service_dispatch(void)
                 KRNL_REQUEST.count = KRNL_SESSION_RESUMED;
             }
             break;
+        case KRNL_TUI_MENU_CHUNK:
+            krnl_tui_menu_chunk();
+            break;
         case KRNL_TUI_MENU:
-            krnl_tui_menu(" Menu");
+            krnl_tui_menu(0);
             break;
         case KRNL_TUI_CURSOR:
             gotoxy(KRNL_REQUEST.x, KRNL_REQUEST.y);

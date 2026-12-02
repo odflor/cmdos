@@ -10,9 +10,10 @@
 
 #define BOOT_LFN 3
 #define BOOT_CHUNK 256u
-#define BAR_X 25
+#define BAR_X ((KRNL_TUI_WIDTH - BAR_WIDTH) / 2)
 #define BAR_Y 21
-#define BAR_WIDTH 30
+#define BAR_WIDTH 78
+#define BAR_COLOR_WIDTH 3
 #define PETSCII_LOWER_HALF 0xA2
 #define KERNAL_IO_STATUS (*(volatile unsigned char*)0x90)
 
@@ -61,17 +62,23 @@ static void boot_tick(void)
         COLOR_GREEN, COLOR_LIGHTGREEN, COLOR_CYAN, COLOR_LIGHTBLUE, COLOR_BLUE,
         COLOR_PURPLE, COLOR_GRAY1, COLOR_GRAY2, COLOR_GRAY3, COLOR_WHITE
     };
-    unsigned char i, x;
+    unsigned char i, x, cell;
 
     x = phase ? phase - 1 : BAR_WIDTH - 1;
     textcolor(COLOR_GRAY2);
     chlinexy(BAR_X + x, BAR_Y, 1);
     revers(1);
     x = phase;
+    gotoxy(BAR_X + x, BAR_Y);
     for (i = 0; i < sizeof(colors); ++i) {
         textcolor(colors[i]);
-        cputcxy(BAR_X + x, BAR_Y, ' ');
-        if (++x == BAR_WIDTH) x = 0;
+        for (cell = 0; cell < BAR_COLOR_WIDTH; ++cell) {
+            cputc(' ');
+            if (++x == BAR_WIDTH) {
+                x = 0;
+                gotoxy(BAR_X, BAR_Y);
+            }
+        }
     }
     revers(0);
     if (++phase == BAR_WIDTH) phase = 0;

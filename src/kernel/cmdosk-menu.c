@@ -1,46 +1,87 @@
 #include "../locale/locale.h"
 #include <conio.h>
+#include <string.h>
 #include "cmdosk-internal.h"
 
 #define MAX_GROUPS 8
+#define MAX_ROWS 22
+
+static unsigned char menu_payload[KRNL_MENU_MAX_SIZE];
+static unsigned int menu_size;
+
+void krnl_tui_menu_chunk(void)
+{
+    unsigned char count = KRNL_REQUEST.count;
+
+    if (KRNL_REQUEST.x) menu_size = 0;
+    if ((!menu_size && !KRNL_REQUEST.x) || !count || count > KRNL_BUFFER_SIZE ||
+        count > KRNL_MENU_MAX_SIZE - menu_size) {
+        menu_size = 0;
+        return;
+    }
+    memcpy(menu_payload + menu_size, KRNL_REQUEST.data, count);
+    menu_size += count;
+    KRNL_REQUEST.result = 1;
+}
 
 typedef struct {
-    const unsigned char* labels;
-    unsigned char x, count, first_item;
+    const unsigned char** rows;
+    unsigned char x, count, first_item, inset, height;
 } MenuGroup;
 
-static void draw_item(const MenuGroup* group, unsigned char row,
-                      unsigned char selected)
+static const unsigned char* item_label(const MenuGroup* group, unsigned char row)
 {
-    const unsigned char* label = group->labels;
-    unsigned char i = row;
+    return group->rows[row];
+}
 
-    while (i--) while (*label++) {}
-    krnl_tui_text_span(group->x + 1, KRNL_REQUEST.y + row + 3, KRNL_REQUEST.style - 2,
-                  selected ? KRNL_TUI_POPUP | 0x80 : KRNL_TUI_POPUP, label);
+static void draw_item(const MenuGroup* group, unsigned char row, unsigned char selected)
+{
+    const unsigned char* label = item_label(group, row);
+    unsigned char y = KRNL_REQUEST.y + row + 1 + group->inset;
+
+    if (*label) {
+        krnl_tui_text_span(group->x + 1, y, KRNL_REQUEST.style - 2,
+                          selected ? KRNL_TUI_POPUP | 0x80 : KRNL_TUI_POPUP, label);
+    } else {
+        gotoxy(group->x, y);
+        textcolor(KRNL_TUI_POPUP);
+        cputc(0xAB); /* PETSCII left junction */
+        chline(KRNL_REQUEST.style - 2);
+        cputc(0xB3); /* PETSCII right junction */
+    }
 }
 
 static void erase_group(const MenuGroup* group)
 {
     unsigned char row;
 
-    for (row = 0; row < group->count + 6; ++row)
-        krnl_tui_text_span(group->x, KRNL_REQUEST.y + row, KRNL_REQUEST.style,
-                      KRNL_TUI_TEXT, (const unsigned char*)"");
+    textcolor(KRNL_TUI_TEXT);
+    for (row = 0; row < group->height; ++row)
+        cclearxy(group->x, KRNL_REQUEST.y + row, KRNL_REQUEST.style);
 }
 
 void krnl_tui_menu(const char* title)
 {
     MenuGroup groups[MAX_GROUPS];
-    MenuGroup* menu;
-    const unsigned char* next = KRNL_REQUEST.data;
-    const unsigned char* end = next + KRNL_REQUEST.count;
+    register MenuGroup* menu;
+    static const unsigned char* labels[1 + MAX_GROUPS * MAX_ROWS];
+    register const unsigned char* next;
+    const unsigned char* end;
+    unsigned int size = KRNL_REQUEST.count;
     unsigned char group_count, item, first = 1;
-    unsigned char index, selected, previous, key;
+    register unsigned char index, selected;
+    unsigned char previous, key;
 
-    if (!KRNL_REQUEST.count || KRNL_REQUEST.count > KRNL_BUFFER_SIZE ||
+    next = KRNL_REQUEST.data;
+    if (!size && !title) {
+        next = menu_payload;
+        size = menu_size;
+        menu_size = 0;
+    } else if (size > KRNL_BUFFER_SIZE) return;
+    if (!size ||
         KRNL_REQUEST.y >= 24 || KRNL_REQUEST.style < 3 ||
         KRNL_REQUEST.style > KRNL_TUI_WIDTH) return;
+    end = next + size;
     group_count = *next++;
     if (!group_count || group_count > MAX_GROUPS) return;
 
@@ -50,10 +91,13 @@ void krnl_tui_menu(const char* title)
         menu->x = *next++;
         menu->count = *next++;
         menu->first_item = first;
-        menu->labels = next;
-        if (!menu->count || menu->x > KRNL_TUI_WIDTH - KRNL_REQUEST.style ||
-            menu->count + 6 > 24 - KRNL_REQUEST.y) return;
+        menu->rows = labels + first;
+        menu->inset = title ? 2 : 0;
+        menu->height = menu->count + (title ? 6 : 2);
+        if (!menu->count || next == end || !*next || menu->count > MAX_ROWS || menu->x > KRNL_TUI_WIDTH - KRNL_REQUEST.style ||
+            menu->height > 24 - KRNL_REQUEST.y) return;
         for (item = 0; item < menu->count; ++item) {
+            labels[first + item] = next;
             while (next < end && *next) ++next;
             if (next == end) return;
             ++next;
@@ -66,13 +110,13 @@ void krnl_tui_menu(const char* title)
     for (;;) {
         menu = &groups[index];
         selected = 0;
-        krnl_tui_box(menu->x, KRNL_REQUEST.y, KRNL_REQUEST.style, menu->count + 6, title,
-                     TXT_MENU_KEYS);
+        krnl_tui_box(menu->x, KRNL_REQUEST.y, KRNL_REQUEST.style, menu->height, title,
+                     title ? TXT_PICK_KEYS : "");
         for (item = 0; item < menu->count; ++item) draw_item(menu, item, item == selected);
 
         for (;;) {
             key = cgetc();
-            if (key == CH_ENTER || key == 10 || key == CH_ESC || key == CH_F7) {
+            if (key == CH_ENTER || key == 10 || key == CH_ESC) {
                 if (key == CH_ENTER || key == 10)
                     KRNL_REQUEST.result = menu->first_item + selected;
                 erase_group(menu);
@@ -85,8 +129,13 @@ void krnl_tui_menu(const char* title)
                 break;
             }
             previous = selected;
-            if (key == CH_CURS_UP) selected = selected ? selected - 1 : menu->count - 1;
-            else if (key == CH_CURS_DOWN && ++selected == menu->count) selected = 0;
+            if (key == CH_CURS_UP) {
+                do { selected = selected ? selected - 1 : menu->count - 1; }
+                while (!*item_label(menu, selected));
+            } else if (key == CH_CURS_DOWN) {
+                do { if (++selected == menu->count) selected = 0; }
+                while (!*item_label(menu, selected));
+            }
             if (selected != previous) {
                 draw_item(menu, previous, 0);
                 draw_item(menu, selected, 1);

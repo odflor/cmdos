@@ -10,6 +10,7 @@
 #define KRNL_TUI_WIDTH 80
 #define KRNL_ABI_VERSION 1
 #define KRNL_BUFFER_SIZE 128
+#define KRNL_MENU_MAX_SIZE 1024
 
 /* CONSOLE_WRITE: count bytes from data, style nonzero for raw PETSCII.
  * CONSOLE_POSITION: style 0 queries x/y, 1 moves, 2 sets cursor from x.
@@ -52,10 +53,11 @@ enum cmdosk_operation {
     KRNL_TUI_CLEAR       = 0x20,
     KRNL_TUI_DRAW        = 0x21,
     KRNL_TUI_CURSOR      = 0x22,
-    KRNL_TUI_DIALOG      = 0x23, /* title at 0, message at 50, keys at 100 */
+    KRNL_TUI_DIALOG      = 0x23, /* Bit 1 of x reserves two input rows. Title at 0, message at 50, keys at 100. */
     KRNL_TUI_BOX         = 0x24, /* x/y, count = width, data = height, title at 1, keys at 61 */
     KRNL_TUI_PICK_FILE   = 0x25,
     KRNL_TUI_MENU        = 0x26,
+    KRNL_TUI_MENU_CHUNK  = 0x29,
     KRNL_KEY_READ        = 0x30,
     KRNL_SESSION_KEY     = 0x31,
     KRNL_DISK_READ_OPEN  = 0x40,
@@ -89,7 +91,11 @@ enum cmdosk_copy_result {
     KRNL_COPY_UNSUPPORTED = 0x3F
 };
 
-/* KRNL_TUI_MENU: y is top row, style is outer width, count is payload size.
+/* KRNL_TUI_MENU: empty labels draw rules and are skipped by the cursor.
+ * MENU_CHUNK appends count bytes from data. Set x to 1 on the first
+ * chunk and 0 thereafter. Result 1 accepts the chunk, 0 discards the upload.
+ * MENU uses y as top row and style as outer width. Count 0 consumes the
+ * uploaded definition. A positive count uses data directly.
  * Payload: group count, then for each group x, item count, and a
  * NUL-terminated PETSCII label per item. Result is the 1-based item
  * index across all groups, or zero on cancel or invalid input.

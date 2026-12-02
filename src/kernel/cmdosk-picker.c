@@ -56,7 +56,7 @@ void krnl_tui_pick_file(void)
     const unsigned char* text;
 
     KRNL_REQUEST.result = 0;
-    krnl_tui_box(21, 4, 38, 15, TXT_PICK_TITLE, TXT_PICK_KEYS);
+    krnl_tui_box(21, 4, 38, 14, TXT_PICK_TITLE, TXT_PICK_KEYS);
     for (;;) {
         if (!loaded) {
             count = read_page(skip, names);
@@ -74,7 +74,7 @@ void krnl_tui_pick_file(void)
             } else if (count == 0 && row == 0) {
                 text = (const unsigned char*)TXT_PICK_EMPTY;
             }
-            krnl_tui_text_span(22, 7 + row, 36, KRNL_TUI_POPUP | ((count && count != 255 && row == selected) ? 0x80 : 0), text);
+            krnl_tui_text_span(22, 6 + row, 36, KRNL_TUI_POPUP | ((count && count != 255 && row == selected) ? 0x80 : 0), text);
         }
         key = cgetc();
         if (key == 27) {

@@ -33,7 +33,7 @@ static void progress_update(unsigned int bytes)
 {
     unsigned char cells = bytes / progress_step;
     if (cells <= progress_cells) return;
-    textcolor(COLOR_LIGHTGREEN);
+    textcolor(COLOR_LIGHTBLUE);
     revers(1);
     cclearxy(PROGRESS_X + progress_cells, PROGRESS_Y, cells - progress_cells);
     revers(0);

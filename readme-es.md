@@ -44,22 +44,23 @@ Los nombres de archivo distinguen mayúsculas y minúsculas. Admiten hasta 16 ca
 
 `M:` asigna bloques de 512 bytes a los archivos y las sesiones. Una REU de 128 KiB ofrece 126,5 KiB útiles y una de 16 MiB ofrece 16.312 KiB útiles. Cada archivo admite hasta 65.535 bytes. `DIR` indica el tamaño de cada archivo y el espacio asignado y libre. Si el volumen todavía usa el formato anterior, inicializalo con `FORMAT M:`.
 
-Con `M:` montado, pulsá **Alt+Tab** desde el editor o la consola. En VICE, usá **Ctrl+Y** si el sistema anfitrión captura el atajo. Desde el editor podés elegir el intérprete u otra sesión suspendida. Desde la consola podés reanudar una sesión o elegir **Descartar** y confirmar su eliminación. **Esc** vuelve a la pantalla activa. El cambio de sesión requiere que los canales de disco estén cerrados. Si la REU conserva su contenido al reiniciar, Command-OS anuncia las sesiones compatibles con el idioma y la compilación en uso.
+Con `M:` montado, pulsá **Alt+Tab** desde el editor o la consola para abrir **Intercambiar sesión**. En VICE, usá **Ctrl+Y** si el sistema anfitrión captura el atajo. Desde el editor podés elegir el intérprete u otra sesión suspendida. Desde la consola podés reanudar una sesión o elegir **Descartar** y confirmar su eliminación. Los cuadros de sesiones muestran las teclas disponibles en el pie. Al guardar o recuperar una sesión aparece una barra de progreso azul claro. **Esc** vuelve a la pantalla activa. El cambio de sesión requiere que los canales de disco estén cerrados. Si la REU conserva su contenido al reiniciar, Command-OS anuncia las sesiones compatibles con el idioma y la compilación en uso.
 
 ## 3. Estructura interna para desarrolladores
 
-El kernel reside en **Bank 0**. El intérprete es un binario separado, `shell`, que procesa la línea de comandos y pide servicios por la ABI 1. El kernel conserva la unidad activa y el último código de salida. `src/apps/` contiene el intérprete y las aplicaciones. `src/kernel/` contiene el despacho de servicios, la consola, los archivos y las sesiones.
+El kernel comienza en `$1400` del **banco 0**. El intérprete es un binario separado, `shell`, que procesa la línea de comandos y pide servicios por la ABI 1. El kernel conserva la unidad activa y el último código de salida. `src/apps/` contiene el intérprete y las aplicaciones. `src/kernel/` contiene el despacho de servicios, la consola, los archivos y las sesiones.
 
 - **Carga de aplicaciones.** Bank 0 presta 17,25 KiB en `$7300–$B7FF` a un CMDP o al intérprete. El kernel recarga el intérprete desde la unidad 8 después de un CMDP de Bank 0. Bank 1 presta 44 KiB en `$1000–$BFFF`. Cada CMDP reparte su ventana entre código, datos y pila y declara en su cabecera v1 la RAM que necesita y los bytes que se cargan desde el disco.
 - **ABI 1.** Los CMDP invocan servicios mediante la puerta en `$0E00` y el buzón en `$0F70`, con un búfer de 128 bytes. El puente conserva el contexto de Bank 1, cambia el mapa de la MMU para atender el servicio y restaura el mapa de la aplicación. El contrato en C está en [`src/kernel/cmdosk-abi.h`](src/kernel/cmdosk-abi.h).
+- **Menús.** EDIT muestra los atajos en español e inglés. Las aplicaciones pueden enviar definiciones de hasta 1024 bytes en fragmentos de hasta 128 bytes.
 - **Disco.** El kernel ofrece dos canales simultáneos compartidos entre IEC y la REU. Cada apertura devuelve un identificador para leer, escribir y cerrar. `EDIT` usa esos servicios mediante el buzón y `COPY` usa las mismas rutinas dentro del kernel.
 - **Sesiones.** El kernel guarda el rango declarado por el CMDP de Bank 1 y su contexto en un `.swp`. Verifica la integridad antes de restaurar y libera los bloques tras reanudar.
 
-Durante el desarrollo se mantiene una sola ABI. Recompilá el kernel y los CMDP juntos al cambiar el contrato y actualizá las copias de aplicaciones que hayas guardado en `M:`. El [documento de lineamientos](doc/lineamientos-cmd-os-es.md) detalla el mapa, los campos del buzón y el formato CMDP. La carpeta [`examples/`](examples/) reúne proyectos y material de referencia en código fuente, programas, imágenes de disco y archivos comprimidos.
+Durante el desarrollo se mantiene una sola ABI. Recompilá el kernel, el intérprete y los CMDP juntos al cambiar el contrato y actualizá las copias de aplicaciones que hayas guardado en `M:`. El [documento de lineamientos](doc/lineamientos-cmd-os-es.md) detalla el mapa, los campos del buzón y el formato CMDP. La carpeta [`examples/`](examples/) reúne proyectos y material de referencia en código fuente, programas, imágenes de disco y archivos comprimidos.
 
 ## 4. Herramientas, configuración y compilación
 
-Los scripts del repositorio se ejecutan en PowerShell sobre Windows. Para compilar y probar se usan estas herramientas.
+Los scripts del repositorio se ejecutan en PowerShell sobre Windows. También podés invocar directamente `build.cmd`, `run-vice.cmd` y `run-vice-es.cmd` desde PowerShell. Para compilar y probar se usan estas herramientas.
 
 1. Descargá y extraé **cc65** con sus bibliotecas para Commodore 128. La carpeta `bin` debe contener `cl65.exe`, que coordina la compilación, el ensamblado y el enlace. [Proyecto cc65](https://cc65.github.io/)
 2. Descargá y extraé **VICE para Windows**. Su carpeta `bin` debe contener `c1541.exe`, que empaqueta la imagen D71, y `x128.exe`, que emula el Commodore 128. Los ejemplos de ruta siguientes usan la instalación de VICE 3.9. [Descargas oficiales de VICE](https://vice-emu.sourceforge.io/#download)
@@ -77,7 +78,7 @@ Los comandos anteriores usan la edición inglesa. Agregá `-Language es` a ambos
 para compilar y ejecutar la edición española. Cada D71 contiene solo los textos
 de su idioma.
 
-El build genera `build/cmd-os.d71` con el sector de arranque, `boot`, `shell` y los CMDP `hello.cmd`, `mem.cmd`, `copy.cmd`, `help.cmd` y `edit.cmd`. También deja los binarios intermedios y el mapa de enlace `build/boot.map`. El lanzador abre la imagen principal en la 1571 del dispositivo 8 y configura el emulador con 80 columnas, 16 KiB de VRAM y 16 MiB de REU por defecto. Usá `-ReuSize 128`, `-ReuSize 256` o `-ReuSize 512` para probar los tamaños estándar. Para probar el arranque, ejecutá `DIR`, `HELP`, `MEM` y `EDIT` en la consola.
+El build genera `build/cmd-os.d71` con el sector de arranque, `boot`, `kernel`, `shell` y los CMDP `hello.cmd`, `mem.cmd`, `copy.cmd`, `help.cmd` y `edit.cmd`. También deja los binarios intermedios y el mapa de enlace `build/boot.map`. El lanzador abre la imagen principal en la 1571 del dispositivo 8 y configura el emulador con 80 columnas, 16 KiB de VRAM y 16 MiB de REU por defecto. Usá `-ReuSize 128`, `-ReuSize 256` o `-ReuSize 512` para probar los tamaños estándar. Para probar el arranque, ejecutá `DIR`, `HELP`, `MEM` y `EDIT` en la consola.
 
 ## 5. Filosofía de Command-OS
 

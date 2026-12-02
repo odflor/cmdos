@@ -34,8 +34,8 @@ static void swap_error(const char* reason)
 {
     const unsigned char x = 15, width = 50;
 
-    krnl_tui_box(x, 9, width, 7, TXT_SESSION_ERROR, TXT_RETURN_KEY);
-    krnl_tui_text_span(x + 1, 12, width - 2, KRNL_TUI_POPUP,
+    krnl_tui_box(x, 9, width, 6, TXT_SESSION_ERROR, TXT_RETURN_KEY);
+    krnl_tui_text_span(x + 1, 11, width - 2, KRNL_TUI_POPUP,
                   (const unsigned char*)reason);
     cgetc();
 }
@@ -95,7 +95,7 @@ static unsigned int choose_session(unsigned char from_app, unsigned char discard
     KRNL_REQUEST.y = (24 - count - 6) / 2;
     KRNL_REQUEST.style = MENU_WIDTH;
     KRNL_REQUEST.result = 0;
-    krnl_tui_menu(discard ? TXT_SESSION_DISCARD_TITLE : TXT_SESSION_MENU_TITLE);
+    krnl_tui_menu(discard ? TXT_SESSION_DISCARD_TITLE : TXT_SESSION_SWITCH_TITLE);
     if (!KRNL_REQUEST.result || KRNL_REQUEST.result > count) return SESSION_CANCEL;
     return targets[KRNL_REQUEST.result - 1];
 }
@@ -117,9 +117,7 @@ static unsigned int select_session(unsigned char from_app)
     if (slot != SESSION_DISCARD) return slot;
     slot = choose_session(0, 1);
     if (slot < reu_slots && session_entry(slot)) {
-        krnl_tui_box(MENU_X, 10, MENU_WIDTH, 7, TXT_SESSION_DISCARD, TXT_YES_NO_KEYS);
-        krnl_tui_text_span(MENU_X + 1, 13, MENU_WIDTH - 2, KRNL_TUI_POPUP,
-                          (const unsigned char*)TXT_SESSION_ASK_DISCARD);
+        krnl_tui_box(MENU_X, 10, MENU_WIDTH, 5, TXT_SESSION_ASK_DISCARD, TXT_YES_NO_KEYS);
         if (confirm()) remove_session(slot);
     }
     return SESSION_CANCEL;

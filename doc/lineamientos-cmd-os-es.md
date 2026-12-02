@@ -30,7 +30,7 @@ Al cancelar el menú de sesiones con Esc, el intérprete conserva el texto en ed
 ## Plataforma y arranque del prototipo actual
 
 - Desarrollar para Commodore 128 en modo nativo, con CC65 (`-t c128`), C para el intérprete y ca65 para el arranque de aplicaciones. La consola usa el VDC de 80 columnas y las rutinas de pantalla, teclado y disco de CC65/KERNAL.
-- El artefacto principal es `build/cmd-os.d71` para la 1571 del dispositivo 8. `build.ps1` empaqueta `boot`, `kernel`, `shell`, `hello.cmd`, `mem.cmd`, `copy.cmd`, `help.cmd` y `edit.cmd` con `c1541`. `tools/make-boot-sector.ps1` instala y reserva la pista 1, sector 0. El sector carga `BOOT` mediante el KERNAL y salta a `$A800`. `BOOT` muestra en el VDC un logo cian centrado con caracteres PETSCII de medio bloque y una barra animada de 15 colores en la línea 22. Carga `KERNEL` en `$1C01`. El kernel invoca al cargador para leer el primer `SHELL` sin interrumpir la animación. El arranque prescinde de BASIC 7.0.
+- El artefacto principal es `build/cmd-os.d71` para la 1571 del dispositivo 8. `build.ps1` empaqueta `boot`, `kernel`, `shell`, `hello.cmd`, `mem.cmd`, `copy.cmd`, `help.cmd` y `edit.cmd` con `c1541`. `tools/make-boot-sector.ps1` instala y reserva la pista 1, sector 0. El sector carga `BOOT` mediante el KERNAL y salta a `$A800`. `BOOT` muestra en el VDC un logo cian centrado con caracteres PETSCII de medio bloque y una barra centrada de 78 caracteres en la línea 22, con 15 colores que avanzan en tramos de tres caracteres. Carga `KERNEL` en `$1400`. El kernel invoca al cargador para leer el primer `SHELL` sin interrumpir la animación. El arranque prescinde de BASIC 7.0.
 - La MMU deja visible la RAM en `$4000–$BFFF` y conserva el KERNAL, el editor de pantalla y la E/S. CMD-OS selecciona el VDC de 80 columnas, desactiva la salida de 40 columnas y activa el modo de 2 MHz.
 - `run-vice.ps1` monta la imagen con `x128`. El parámetro `-ReuSize` selecciona la capacidad de la REU virtual en KiB. El valor predeterminado es 16384. Los scripts apuntan a rutas de CC65 y VICE en `D:`. `boot.cmd` es otro lanzador de VICE con rutas absolutas y un disco adicional en el dispositivo 9.
 
@@ -71,6 +71,8 @@ los grupos y las opciones al kernel y recibe la opción elegida o cero si
 el operador cancela. El kernel actualiza las filas afectadas cuando
 cambia el resaltado. `EDIT` define sus opciones y ejecuta la acción recibida.
 
+Las definiciones de hasta 128 bytes caben directamente en el buzón. Para definiciones de hasta 1024 bytes, enviar fragmentos de hasta 128 bytes con `KRNL_TUI_MENU_CHUNK`, con `x` igual a 1 en el primer fragmento y 0 en los siguientes. Verificar que cada envío devuelva 1 y abrir el menú con `KRNL_TUI_MENU` y `count = 0`. El búfer temporal reside en la BSS del kernel de banco 0. Cada grupo debe caber en pantalla.
+
 ### Bank 1 y la API TUI
 
 | Rango | Uso |
@@ -84,9 +86,11 @@ La ABI 1 usa un buzón común con operaciones y un búfer de 128 bytes. El puent
 
 La paleta de `src/kernel/cmdosk-abi.h` usa texto cian sobre negro y amarillo para menús y cuadros de diálogo. F7 abre Archivo, Edición y Ayuda. HELP y **Ayuda → Ayuda** muestran los atajos en un recuadro amarillo. **Acerca de** debe mostrar siempre el nombre del programa y debajo «Hecho por Crazy Retro Boy».
 
-Las ventanas emergentes comparten un marco amarillo con un título en video reverso en la primera fila interior y un separador PETSCII unido a ambos bordes. Si la ventana admite teclas, muestra las disponibles en un pie en video normal, debajo de un segundo separador. Las ventanas de progreso del swap muestran la barra durante el guardado y la carga, sin pie.
+En todo menú, una raya horizontal unida a ambos bordes laterales debe separar la opción **Salir** de las demás opciones.
 
-`EDIT` ofrece F1/F3 para abrir y guardar, F2/F4 para inicio y fin del documento, F6/F8 para inicio y fin de la fila y Ctrl+U/Ctrl+D para cambiar de página. Tab inserta cuatro espacios. F5 marca el inicio de la selección. El texto entre la marca y el cursor se muestra en video inverso y el resaltado se actualiza al mover el cursor. Esc cancela la selección. Ctrl+C, Ctrl+X y Ctrl+V usan un portapapeles de 512 bytes. La capacidad del documento es de 31 KiB. Los menús muestran los atajos de sus opciones. Copiar, Cortar y Pegar usan la abreviatura `C+` para `Ctrl+`, explicada al pie de la pantalla. Guardar como se elige desde Archivo.
+Los menús muestran sus opciones dentro de un marco amarillo. Los cuadros de diálogo tienen marco amarillo y título en video reverso a todo el ancho de la primera fila interior. Cuando admiten teclas, las muestran en un pie en video normal con una fila en blanco encima. Los selectores **Intercambiar sesión** y **Descartar sesión** dejan también una fila en blanco entre el título y la lista. Los cuadros de guardado y carga del swap muestran una barra azul claro una fila en blanco por debajo del título.
+
+`EDIT` ofrece F1/F3 para abrir y guardar, F2/F4 para inicio y fin del documento, F6/F8 para inicio y fin de la fila y Ctrl+U/Ctrl+D para cambiar de página. Tab inserta cuatro espacios. F5 marca el inicio de la selección. El texto entre la marca y el cursor se muestra en video inverso y el resaltado se actualiza al mover el cursor. Esc cancela la selección. Ctrl+C, Ctrl+X y Ctrl+V usan un portapapeles de 512 bytes. La capacidad del documento es de 31 KiB. Los menús muestran los atajos de sus opciones. Copiar, Cortar y Pegar muestran `Ctrl+C`, `Ctrl+X` y `Ctrl+V` en ambos idiomas. Dos líneas PETSCII conectadas a ambos bordes delimitan esas opciones en el menú Edición. Guardar como se elige desde Archivo.
 
 ### API de disco multicanal
 
@@ -126,7 +130,7 @@ El runtime de la aplicación (`src/runtime/cmdos-app-crt0.s`) selecciona el mapa
 | Rango | Uso o reserva actual |
 | --- | --- |
 | `$0002–$001B` | Reserva del enlazador para la página cero de CC65. El runtime guarda y restaura los bytes de trabajo de CC65. |
-| Desde `$1C01` hasta el fin de la BSS | Área residente de CMD-OS. El final se calcula en cada compilación. |
+| Desde `$1400` hasta el fin de la BSS | Área residente de CMD-OS, incluido el búfer de menús de 1 KiB en la BSS. El final se calcula en cada compilación. |
 | Fin de CMD-OS hasta `$72FF` | Margen para el crecimiento del kernel. |
 | `$7300–$B7FF` | Ventana de 17,25 KiB para un CMDP o el intérprete, incluidas su pila y su memoria de trabajo. |
 | `$B800–$BFFF` | Reserva de la pila de C del kernel. |

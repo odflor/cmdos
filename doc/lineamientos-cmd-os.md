@@ -26,7 +26,7 @@ Canceling the session menu with Esc preserves the command line and cursor positi
 ## Platform and boot
 
 - Build for the Commodore 128 in native mode with cc65 (`-t c128`). The shell uses C, and application startups use ca65. The 80-column VDC console uses cc65 and KERNAL routines for screen, keyboard, and disk access.
-- `build.ps1` uses `c1541` to package `boot`, `kernel`, `shell`, `hello.cmd`, `mem.cmd`, `copy.cmd`, `help.cmd`, and `edit.cmd` into `build/cmd-os.d71` for a 1571 at device 8. `tools/make-boot-sector.ps1` installs and reserves track 1, sector 0. The sector loads `BOOT` through the KERNAL and jumps to `$A800`. `BOOT` displays a centered cyan logo in PETSCII half-block characters and an animated 15-color bar on line 22. It loads `KERNEL` at `$1C01`. The kernel calls the loader to read the initial `SHELL` while the bar continues to move. This sequence bypasses BASIC 7.0.
+- `build.ps1` uses `c1541` to package `boot`, `kernel`, `shell`, `hello.cmd`, `mem.cmd`, `copy.cmd`, `help.cmd`, and `edit.cmd` into `build/cmd-os.d71` for a 1571 at device 8. `tools/make-boot-sector.ps1` installs and reserves track 1, sector 0. The sector loads `BOOT` through the KERNAL and jumps to `$A800`. `BOOT` displays a centered cyan logo in PETSCII half-block characters and a centered 78-character bar on line 22 with 15 colors moving in runs of three characters. It loads `KERNEL` at `$1400`. The kernel calls the loader to read the initial `SHELL` while the bar continues to move. This sequence bypasses BASIC 7.0.
 - The MMU exposes RAM at `$4000–$BFFF` and keeps the KERNAL, screen editor, and I/O visible. CMD-OS selects the VDC, disables the 40-column display, and enables 2 MHz mode.
 - `run-vice.ps1` launches `x128`. `-ReuSize` sets the emulated REU size in KiB, with a default of 16384. The scripts use cc65 and VICE paths on `D:`. `boot.cmd` is an alternative launcher that can attach an extra disk at device 9.
 
@@ -58,7 +58,7 @@ The **kernel resides in Bank 0** and loads the independent `shell` binary from d
 
 One CMDP runs at a time. Bank 0 CMDPs share the shell's window, so the kernel reloads the shell after they finish. Bank 1 CMDPs leave the shell binary in Bank 0. Each application divides its window among code, data, BSS, stack, and workspace. Lending resources across banks remains pending.
 
-Development uses ABI 1. Rebuild the kernel, shell, and CMDPs together whenever the interface changes. The kernel modules handle dispatch, text UI, file selection, I/O, copying, menus, and sessions. With `KRNL_TUI_MENU`, the application supplies groups and items. The kernel returns the item index or zero on cancel and updates affected rows when the highlight changes. EDIT performs the selected action.
+Development uses ABI 1. Rebuild the kernel, shell, and CMDPs together whenever the interface changes. The kernel modules handle dispatch, text UI, file selection, I/O, copying, menus, and sessions. With `KRNL_TUI_MENU`, the application supplies groups and items. Definitions up to 128 bytes fit directly in the mailbox. For definitions up to 1024 bytes, send chunks of at most 128 bytes using `KRNL_TUI_MENU_CHUNK`, setting `x` to 1 on the first chunk and 0 on subsequent chunks. Check for result 1 after each chunk and open the staged menu with `KRNL_TUI_MENU` and `count = 0`. The staging buffer is in the Bank 0 kernel BSS. Each group must fit on screen. The kernel returns the item index or zero on cancel and updates affected rows when the highlight changes. EDIT performs the selected action.
 
 ### Bank 1 and the TUI API
 
@@ -73,9 +73,11 @@ ABI 1 uses a common mailbox with a 128-byte buffer. The gateway saves the cc65 z
 
 The palette in `src/kernel/cmdosk-abi.h` uses cyan on black and yellow for menus and dialogs. F7 opens the File, Edit, and Help menus. HELP or **Help → Help** opens the shortcut guide in a yellow popup. Every About dialog must show the program name followed by the credit “Made by Crazy Retro Boy” in the active language.
 
-Popups share a yellow frame with a reverse-video title on the first interior row and a PETSCII divider joined to both side borders. When a popup accepts keys, it lists them in a normal-video footer below a second divider. Swap save and load windows show a progress bar and omit the footer.
+In every menu, a horizontal rule joined to both side borders must separate **Exit** from the other options.
 
-EDIT uses F1/F3 for open/save, F2/F4 for document start/end, F6/F8 for screen line start/end, and Ctrl+U/Ctrl+D for page up/down. Tab inserts four spaces. F5 sets the selection mark. Text between the mark and the cursor appears in reverse video, and the highlight updates as the cursor moves. Esc clears the selection. Ctrl+C, Ctrl+X, and Ctrl+V use a 512-byte clipboard. The document limit is 31 KiB. Menu entries show their keyboard shortcuts. Copy, Cut, and Paste use `C+` for `Ctrl+`, as the footer explains. Save as is available from the File menu.
+Menus display their options in a yellow frame. Dialogs have a yellow frame and a full-width reverse-video title on the first interior row. Interactive dialogs show their keys in a normal-video footer with a blank row above it. The **Switch session** and **Discard session** selectors also leave a blank row between the title and the list. Swap save and load dialogs show a light-blue progress bar one blank row below the title.
+
+EDIT uses F1/F3 for open/save, F2/F4 for document start/end, F6/F8 for screen line start/end, and Ctrl+U/Ctrl+D for page up/down. Tab inserts four spaces. F5 sets the selection mark. Text between the mark and the cursor appears in reverse video, and the highlight updates as the cursor moves. Esc clears the selection. Ctrl+C, Ctrl+X, and Ctrl+V use a 512-byte clipboard. The document limit is 31 KiB. Menu entries show their keyboard shortcuts. Copy, Cut, and Paste display `Ctrl+C`, `Ctrl+X`, and `Ctrl+V` in both languages. Two PETSCII rules joined to the side borders delimit those options in the Edit menu. Save as is available from the File menu.
 
 ### Multichannel disk API
 
@@ -113,7 +115,7 @@ The startup in `src/runtime/cmdos-app-crt0.s` selects the Bank 0 cc65 memory map
 | Range | Current allocation |
 | --- | --- |
 | `$0002–$001B` | cc65 zero-page workspace, saved and restored by the runtime. |
-| `$1C01` through the end of BSS | Resident kernel. The end is calculated at build time. |
+| `$1400` through the end of BSS | Resident kernel, including the 1 KiB menu buffer in BSS. The end is calculated at build time. |
 | Kernel end through `$72FF` | Space available for kernel growth. |
 | `$7300–$B7FF` | 17.25 KiB window for a CMDP or the shell, including stack and workspace. |
 | `$B800–$BFFF` | Kernel C stack. |

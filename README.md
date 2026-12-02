@@ -39,14 +39,15 @@ Filenames are case-sensitive and can contain up to 16 PETSCII characters. Use le
 
 `M:` allocates 512-byte blocks for files and sessions. A 128 KiB REU provides 126.5 KiB of usable space, while a 16 MiB REU provides 16,312 KiB. Each file can hold up to 65,535 bytes. `DIR` shows each file's size along with allocated and free space. Run `FORMAT M:` to initialize a volume that uses the previous format.
 
-With `M:` mounted, press **Alt+Tab** from the editor or shell. Use **Ctrl+Y** in VICE if the host captures Alt+Tab. From the editor, you can choose **Shell** or another suspended session. From the shell, you can resume a session or select **Discard** and confirm its removal. **Esc** returns to the active screen. Close open disk channels before switching sessions. If the REU retains its contents across a restart, Command-OS announces sessions compatible with the running build and language.
+With `M:` mounted, press **Alt+Tab** from the editor or shell to open **Switch session**. Use **Ctrl+Y** in VICE if the host captures Alt+Tab. From the editor, you can choose **Shell** or another suspended session. From the shell, you can resume a session or select **Discard** and confirm its removal. The session dialogs show the available keys in their footers. A light-blue progress bar appears while saving or restoring a session. **Esc** returns to the active screen. Close open disk channels before switching sessions. If the REU retains its contents across a restart, Command-OS announces sessions compatible with the running build and language.
 
 ## 3. Architecture for developers
 
-The kernel resides in **Bank 0**. The separate `shell` binary parses commands and requests services through ABI 1. The kernel keeps the active drive and the last exit code. `src/apps/` contains the shell and applications. `src/kernel/` contains the service dispatcher, console, file services, and session manager.
+The kernel starts at `$1400` in **Bank 0**. The separate `shell` binary parses commands and requests services through ABI 1. The kernel keeps the active drive and the last exit code. `src/apps/` contains the shell and applications. `src/kernel/` contains the service dispatcher, console, file services, and session manager.
 
 - **Application loading.** Bank 0 provides a 17.25 KiB window at `$7300–$B7FF` for either a CMDP or the shell. The kernel reloads the shell from device 8 after running a Bank 0 CMDP. Bank 1 provides 44 KiB at `$1000–$BFFF`. Each CMDP divides its window among code, data, and stack and declares its total RAM requirement and on-disk payload size in its v1 header.
 - **ABI 1.** CMDPs call services through a gateway at `$0E00` and a mailbox at `$0F70` with a 128-byte buffer. The gateway saves the Bank 1 context, switches the MMU map to service the call, and restores the application's map. See the [C interface](src/kernel/cmdosk-abi.h).
+- **Menus.** EDIT displays shortcuts in English and Spanish. Applications can send definitions of up to 1024 bytes in chunks of up to 128 bytes.
 - **Disk I/O.** The kernel provides two concurrent channels shared by IEC and the REU. An open operation returns a handle for reads, writes, and close. `EDIT` uses the mailbox, and `COPY` uses the same file services inside the kernel.
 - **Sessions.** The kernel saves the Bank 1 range declared by the CMDP and its execution context in a `.swp` file. It verifies the snapshot before restoring it and frees its blocks after resuming.
 
@@ -54,7 +55,7 @@ Development uses a single ABI. When the contract changes, rebuild the kernel, sh
 
 ## 4. Building and running
 
-The build scripts run in PowerShell on Windows.
+The build scripts run in PowerShell on Windows. The `build.cmd`, `run-vice.cmd`, and `run-vice-es.cmd` launchers can also be called directly from PowerShell.
 
 1. Install **cc65** with the Commodore 128 libraries. Its `bin` directory must contain `cl65.exe`. [cc65 project](https://cc65.github.io/)
 2. Install **VICE for Windows**. Its `bin` directory must contain `c1541.exe` for packaging the D71 and `x128.exe` for emulating the C128. The example below uses VICE 3.9. [Official VICE downloads](https://vice-emu.sourceforge.io/#download)
@@ -72,7 +73,7 @@ The default commands build and launch the English edition. Pass `-Language es`
 to both scripts to build and launch the Spanish edition at
 `build/cmd-os-es.d71`. Each D71 contains only its own language.
 
-The build creates `build/cmd-os.d71` with the boot sector, `boot`, `shell`, and the CMDPs `hello.cmd`, `mem.cmd`, `copy.cmd`, `help.cmd`, and `edit.cmd`. Intermediate files and the linker map `build/boot.map` also go in `build/`. The launcher attaches the image to a 1571 at device 8 and configures 80 columns, 16 KiB of VRAM, and a 16 MiB REU by default. Use `-ReuSize 128`, `-ReuSize 256`, or `-ReuSize 512` to test standard REU sizes. Try `DIR`, `HELP`, `MEM`, and `EDIT` at the prompt.
+The build creates `build/cmd-os.d71` with the boot sector, `boot`, `kernel`, `shell`, and the CMDPs `hello.cmd`, `mem.cmd`, `copy.cmd`, `help.cmd`, and `edit.cmd`. Intermediate files and the linker map `build/boot.map` also go in `build/`. The launcher attaches the image to a 1571 at device 8 and configures 80 columns, 16 KiB of VRAM, and a 16 MiB REU by default. Use `-ReuSize 128`, `-ReuSize 256`, or `-ReuSize 512` to test standard REU sizes. Try `DIR`, `HELP`, `MEM`, and `EDIT` at the prompt.
 
 ## 5. Project philosophy
 
