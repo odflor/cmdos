@@ -1,3 +1,4 @@
+#include "../locale/locale.h"
 #include <conio.h>
 #include "cmdosk-internal.h"
 
@@ -15,7 +16,7 @@ static void draw_item(const MenuGroup* group, unsigned char row,
     unsigned char i = row;
 
     while (i--) while (*label++) {}
-    krnl_tui_text_span(group->x + 1, KRNL_REQUEST.y + row + 1, KRNL_REQUEST.style - 2,
+    krnl_tui_text_span(group->x + 1, KRNL_REQUEST.y + row + 3, KRNL_REQUEST.style - 2,
                   selected ? KRNL_TUI_POPUP | 0x80 : KRNL_TUI_POPUP, label);
 }
 
@@ -23,12 +24,12 @@ static void erase_group(const MenuGroup* group)
 {
     unsigned char row;
 
-    for (row = 0; row < group->count + 2; ++row)
+    for (row = 0; row < group->count + 6; ++row)
         krnl_tui_text_span(group->x, KRNL_REQUEST.y + row, KRNL_REQUEST.style,
                       KRNL_TUI_TEXT, (const unsigned char*)"");
 }
 
-void krnl_tui_menu(void)
+void krnl_tui_menu(const char* title)
 {
     MenuGroup groups[MAX_GROUPS];
     MenuGroup* menu;
@@ -51,7 +52,7 @@ void krnl_tui_menu(void)
         menu->first_item = first;
         menu->labels = next;
         if (!menu->count || menu->x > KRNL_TUI_WIDTH - KRNL_REQUEST.style ||
-            menu->count + 2 > 24 - KRNL_REQUEST.y) return;
+            menu->count + 6 > 24 - KRNL_REQUEST.y) return;
         for (item = 0; item < menu->count; ++item) {
             while (next < end && *next) ++next;
             if (next == end) return;
@@ -65,7 +66,8 @@ void krnl_tui_menu(void)
     for (;;) {
         menu = &groups[index];
         selected = 0;
-        krnl_tui_box(menu->x, KRNL_REQUEST.y, KRNL_REQUEST.style, menu->count + 2, KRNL_TUI_POPUP);
+        krnl_tui_box(menu->x, KRNL_REQUEST.y, KRNL_REQUEST.style, menu->count + 6, title,
+                     TXT_MENU_KEYS);
         for (item = 0; item < menu->count; ++item) draw_item(menu, item, item == selected);
 
         for (;;) {

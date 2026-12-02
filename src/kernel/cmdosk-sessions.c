@@ -30,24 +30,13 @@ unsigned char krnl_session_hotkey(unsigned char key)
     return key == CTRL_Y || (key == C128_TAB && (SHIFT_FLAGS & C128_ALT));
 }
 
-static void swap_message(const char* message)
-{
-    krnl_tui_box(MENU_X, 10, MENU_WIDTH, 3, KRNL_TUI_POPUP);
-    krnl_tui_text_span(MENU_X + 1, 11, MENU_WIDTH - 2, KRNL_TUI_POPUP,
-                  (const unsigned char*)message);
-}
-
 static void swap_error(const char* reason)
 {
     const unsigned char x = 15, width = 50;
 
-    krnl_tui_box(x, 9, width, 5, KRNL_TUI_POPUP);
-    krnl_tui_text_span(x + 1, 10, width - 2, KRNL_TUI_POPUP | 0x80,
-                  (const unsigned char*)TXT_SESSION_ERROR);
-    krnl_tui_text_span(x + 1, 11, width - 2, KRNL_TUI_POPUP,
-                  (const unsigned char*)reason);
+    krnl_tui_box(x, 9, width, 7, TXT_SESSION_ERROR, TXT_RETURN_KEY);
     krnl_tui_text_span(x + 1, 12, width - 2, KRNL_TUI_POPUP,
-                  (const unsigned char*)TXT_RETURN_KEY);
+                  (const unsigned char*)reason);
     cgetc();
 }
 
@@ -103,10 +92,10 @@ static unsigned int choose_session(unsigned char from_app, unsigned char discard
     KRNL_REQUEST.data[1] = MENU_X;
     KRNL_REQUEST.data[2] = count;
     KRNL_REQUEST.count = (unsigned char)(label - (char*)KRNL_REQUEST.data);
-    KRNL_REQUEST.y = (24 - count - 2) / 2;
+    KRNL_REQUEST.y = (24 - count - 6) / 2;
     KRNL_REQUEST.style = MENU_WIDTH;
     KRNL_REQUEST.result = 0;
-    krnl_tui_menu();
+    krnl_tui_menu(discard ? TXT_SESSION_DISCARD_TITLE : TXT_SESSION_MENU_TITLE);
     if (!KRNL_REQUEST.result || KRNL_REQUEST.result > count) return SESSION_CANCEL;
     return targets[KRNL_REQUEST.result - 1];
 }
@@ -128,7 +117,9 @@ static unsigned int select_session(unsigned char from_app)
     if (slot != SESSION_DISCARD) return slot;
     slot = choose_session(0, 1);
     if (slot < reu_slots && session_entry(slot)) {
-        swap_message(TXT_SESSION_ASK_DISCARD);
+        krnl_tui_box(MENU_X, 10, MENU_WIDTH, 7, TXT_SESSION_DISCARD, TXT_YES_NO_KEYS);
+        krnl_tui_text_span(MENU_X + 1, 13, MENU_WIDTH - 2, KRNL_TUI_POPUP,
+                          (const unsigned char*)TXT_SESSION_ASK_DISCARD);
         if (confirm()) remove_session(slot);
     }
     return SESSION_CANCEL;
@@ -183,7 +174,7 @@ void krnl_session_suspend(void)
     for (i = 0; i < 16; ++i) {
         name[6] = digits[i];
         if (!krnl_reu_find(name)) {
-            swap_message(TXT_SESSION_SAVING);
+            krnl_tui_box(MENU_X, 10, MENU_WIDTH, 5, TXT_SESSION_SAVING, "");
             krnl_bank1_capture_context();
             cmdosk_context[KRNL_CONTEXT_DEVICE] = KRNL_REQUEST.device;
             if (!krnl_swap_save(name, cmdosk_context, KRNL_CONTEXT_SIZE, active_ram_size)) {
@@ -206,7 +197,7 @@ static void resume_session(unsigned int slot)
     krnl_reu_dir_read(slot);
     if (!*reu_dir_name || reu_dir_type != KRNL_SWAP_TYPE) return;
     strcpy(name, reu_dir_name);
-    swap_message(TXT_SESSION_LOADING);
+    krnl_tui_box(MENU_X, 10, MENU_WIDTH, 5, TXT_SESSION_LOADING, "");
 
     krnl_bank1_prepare(8);
     if (krnl_swap_restore(name, cmdosk_context, KRNL_CONTEXT_SIZE, &active_ram_size) ||
@@ -233,11 +224,15 @@ static void resume_session(unsigned int slot)
     krnl_tui_reset();
 }
 
-void krnl_session_menu(void)
+unsigned char krnl_session_menu(void)
 {
-    if (session_disk_busy()) return;
-    if (mounted) resume_session(select_session(0));
-    else cputs(TXT_SESSION_NOT_MOUNTED);
+    if (session_disk_busy()) return 0;
+    if (!mounted) {
+        swap_error(TXT_SESSION_NOT_MOUNTED);
+        return 0;
+    }
+    pending_target = select_session(0);
+    return pending_target < reu_slots;
 }
 
 void krnl_session_switch_pending(void)

@@ -14,6 +14,8 @@ Measure BOOT loading and file reads through RUN and EDIT separately on drives th
 
 The kernel opens a centered session menu with Alt+Tab from the shell or the main EDIT keyboard loop. Ctrl+Y is an alternative in VICE. The menu lists suspended sessions and offers **Shell** from EDIT. Esc returns to the active context. The swap starts when you select a destination.
 
+Canceling the session menu with Esc preserves the command line and cursor position in the shell. **Discard** opens a picker with its own title and asks for confirmation before deleting the selected session.
+
 - Suspension requires a compatible REU with `M:` mounted. The kernel displays the reason if the volume is unavailable.
 - The session manager shows progress and transfers data using REU DMA. Each `.swp` uses as many 512-byte blocks as it needs. The manager frees them after a successful resume. If saving fails, the current application can continue.
 - A snapshot records the declared RAM size, that many bytes from `$1000` in Bank 1, and the execution context. The context includes the cc65 zero page, CPU stack, MMU map, and application drive. The manager verifies the CRC before restoring. EDIT redraws the screen after resuming.
@@ -27,6 +29,8 @@ The kernel opens a centered session menu with Alt+Tab from the shell or the main
 - `build.ps1` uses `c1541` to package `boot`, `kernel`, `shell`, `hello.cmd`, `mem.cmd`, `copy.cmd`, `help.cmd`, and `edit.cmd` into `build/cmd-os.d71` for a 1571 at device 8. `tools/make-boot-sector.ps1` installs and reserves track 1, sector 0. The sector loads `BOOT` through the KERNAL and jumps to `$A800`. `BOOT` displays a centered cyan logo in PETSCII half-block characters and an animated 15-color bar on line 22. It loads `KERNEL` at `$1C01`. The kernel calls the loader to read the initial `SHELL` while the bar continues to move. This sequence bypasses BASIC 7.0.
 - The MMU exposes RAM at `$4000–$BFFF` and keeps the KERNAL, screen editor, and I/O visible. CMD-OS selects the VDC, disables the 40-column display, and enables 2 MHz mode.
 - `run-vice.ps1` launches `x128`. `-ReuSize` sets the emulated REU size in KiB, with a default of 16384. The scripts use cc65 and VICE paths on `D:`. `boot.cmd` is an alternative launcher that can attach an extra disk at device 9.
+
+On Windows, run `build.cmd`, `run-vice.cmd`, `run-vice-es.cmd`, `bajar-cambios.cmd`, and `subir-cambios.cmd` from PowerShell. Each launcher invokes its companion script with `-NoProfile -ExecutionPolicy Bypass` for that process.
 
 ## Shell and disks
 
@@ -68,6 +72,8 @@ Operation codes cover text (`$20–$28`), keyboard and sessions (`$30–$32`), f
 ABI 1 uses a common mailbox with a 128-byte buffer. The gateway saves the cc65 zero page and switches to Bank 0 to serve calls from Bank 1. Those services run on the kernel's C stack, with IRQs enabled during the service. The gateway restores the CMDP context and map on return. Services cover screen clearing, text spans, cursor placement, key input, dialogs, and file open, transfer, and close.
 
 The palette in `src/kernel/cmdosk-abi.h` uses cyan on black and yellow for menus and dialogs. F7 opens the File, Edit, and Help menus. HELP or **Help → Help** opens the shortcut guide in a yellow popup. Every About dialog must show the program name followed by the credit “Made by Crazy Retro Boy” in the active language.
+
+Popups share a yellow frame with a reverse-video title on the first interior row and a PETSCII divider joined to both side borders. When a popup accepts keys, it lists them in a normal-video footer below a second divider. Swap save and load windows show a progress bar and omit the footer.
 
 EDIT uses F1/F3 for open/save, F2/F4 for document start/end, F6/F8 for screen line start/end, and Ctrl+U/Ctrl+D for page up/down. Tab inserts four spaces. F5 sets the selection mark. Text between the mark and the cursor appears in reverse video, and the highlight updates as the cursor moves. Esc clears the selection. Ctrl+C, Ctrl+X, and Ctrl+V use a 512-byte clipboard. The document limit is 31 KiB. Menu entries show their keyboard shortcuts. Copy, Cut, and Paste use `C+` for `Ctrl+`, as the footer explains. Save as is available from the File menu.
 

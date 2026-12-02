@@ -18,6 +18,8 @@ VICE. El menú ofrece las sesiones suspendidas y, desde `EDIT`, la opción
 **Interprete**. Esc vuelve al contexto activo. El intercambio comienza al
 seleccionar un destino.
 
+Al cancelar el menú de sesiones con Esc, el intérprete conserva el texto en edición y la posición del cursor. **Descartar** abre un selector con título propio y solicita confirmación antes de eliminar la sesión.
+
 - `M:` es un volumen privado del kernel. La suspensión requiere una REU compatible y un volumen montado. Si falta el volumen, el kernel muestra el motivo en un diálogo.
 - El intercambio muestra su progreso y usa DMA de la REU. Cada `.swp` ocupa bloques de 512 bytes que el gestor libera al reanudar. Si falla el guardado, se puede volver a la aplicación activa.
 - El archivo guarda la longitud declarada por el CMDP, los bytes de Bank 1 desde `$1000` hasta cubrir esa longitud y el contexto de ejecución. El contexto incluye la página cero de CC65, la pila del procesador, el mapa MMU y la unidad de la aplicación. El gestor verifica el CRC antes de restaurar y `EDIT` repinta la pantalla completa al reanudar.
@@ -31,6 +33,8 @@ seleccionar un destino.
 - El artefacto principal es `build/cmd-os.d71` para la 1571 del dispositivo 8. `build.ps1` empaqueta `boot`, `kernel`, `shell`, `hello.cmd`, `mem.cmd`, `copy.cmd`, `help.cmd` y `edit.cmd` con `c1541`. `tools/make-boot-sector.ps1` instala y reserva la pista 1, sector 0. El sector carga `BOOT` mediante el KERNAL y salta a `$A800`. `BOOT` muestra en el VDC un logo cian centrado con caracteres PETSCII de medio bloque y una barra animada de 15 colores en la línea 22. Carga `KERNEL` en `$1C01`. El kernel invoca al cargador para leer el primer `SHELL` sin interrumpir la animación. El arranque prescinde de BASIC 7.0.
 - La MMU deja visible la RAM en `$4000–$BFFF` y conserva el KERNAL, el editor de pantalla y la E/S. CMD-OS selecciona el VDC de 80 columnas, desactiva la salida de 40 columnas y activa el modo de 2 MHz.
 - `run-vice.ps1` monta la imagen con `x128`. El parámetro `-ReuSize` selecciona la capacidad de la REU virtual en KiB. El valor predeterminado es 16384. Los scripts apuntan a rutas de CC65 y VICE en `D:`. `boot.cmd` es otro lanzador de VICE con rutas absolutas y un disco adicional en el dispositivo 9.
+
+En Windows, los lanzadores `build.cmd`, `run-vice.cmd`, `run-vice-es.cmd`, `bajar-cambios.cmd` y `subir-cambios.cmd` se pueden invocar desde PowerShell. Llaman al script correspondiente con `-NoProfile -ExecutionPolicy Bypass` para ese proceso.
 
 ## Consola y discos
 
@@ -79,6 +83,8 @@ Las operaciones de texto están en `$20–$28`, teclado y sesiones en `$30–$32
 La ABI 1 usa un buzón común con operaciones y un búfer de 128 bytes. El puente preserva la página cero de CC65 y cambia al mapa de Bank 0 antes de ejecutar un servicio. Los servicios invocados desde Bank 1 usan la pila de C del kernel. Al volver, el puente restaura el contexto del CMDP y su mapa. La puerta ofrece limpiar, pintar un tramo de texto, posicionar el cursor, leer una tecla, dibujar un diálogo y abrir, transferir y cerrar archivos de la unidad indicada en cada apertura. Las IRQ se habilitan dentro del servicio de Bank 0.
 
 La paleta de `src/kernel/cmdosk-abi.h` usa texto cian sobre negro y amarillo para menús y cuadros de diálogo. F7 abre Archivo, Edición y Ayuda. HELP y **Ayuda → Ayuda** muestran los atajos en un recuadro amarillo. **Acerca de** debe mostrar siempre el nombre del programa y debajo «Hecho por Crazy Retro Boy».
+
+Las ventanas emergentes comparten un marco amarillo con un título en video reverso en la primera fila interior y un separador PETSCII unido a ambos bordes. Si la ventana admite teclas, muestra las disponibles en un pie en video normal, debajo de un segundo separador. Las ventanas de progreso del swap muestran la barra durante el guardado y la carga, sin pie.
 
 `EDIT` ofrece F1/F3 para abrir y guardar, F2/F4 para inicio y fin del documento, F6/F8 para inicio y fin de la fila y Ctrl+U/Ctrl+D para cambiar de página. Tab inserta cuatro espacios. F5 marca el inicio de la selección. El texto entre la marca y el cursor se muestra en video inverso y el resaltado se actualiza al mover el cursor. Esc cancela la selección. Ctrl+C, Ctrl+X y Ctrl+V usan un portapapeles de 512 bytes. La capacidad del documento es de 31 KiB. Los menús muestran los atajos de sus opciones. Copiar, Cortar y Pegar usan la abreviatura `C+` para `Ctrl+`, explicada al pie de la pantalla. Guardar como se elige desde Archivo.
 

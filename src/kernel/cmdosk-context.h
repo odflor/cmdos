@@ -12,7 +12,7 @@ int krnl_bank1_resume(void);
 unsigned char krnl_session_hotkey(unsigned char key);
 void krnl_session_suspend(void);
 void krnl_session_set_ram_size(unsigned int size);
-void krnl_session_menu(void);
+unsigned char krnl_session_menu(void);
 void krnl_session_switch_pending(void);
 
 void krnl_session_boot_notice(void);

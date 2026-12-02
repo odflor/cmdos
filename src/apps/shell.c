@@ -339,13 +339,30 @@ static void prompt(void)
 
 static unsigned char read_command(void)
 {
-    unsigned char length = 0, key, x, y;
+    unsigned char length = 0, key, x, y, saved_x, saved_y;
 
     cursor_state(1);
     for (;;) {
+        KRNL_REQUEST.style = 0;
+        call(KRNL_CONSOLE_POSITION);
+        saved_x = KRNL_REQUEST.x;
+        saved_y = KRNL_REQUEST.y;
         call(KRNL_SHELL_KEY);
         key = KRNL_REQUEST.result;
         if (KRNL_REQUEST.count) {
+            if (KRNL_REQUEST.count == 1) {
+                if (length) {
+                    position(saved_x >= length ? saved_x - length
+                                               : KRNL_TUI_WIDTH + saved_x - length,
+                             saved_y - (saved_x < length));
+                    command_line[length] = 0;
+                    cputs(command_line);
+                }
+                position(saved_x, saved_y);
+                cursor_state(1);
+                continue;
+            }
+            position(saved_x, saved_y);
             cputs("\r\n");
             cursor_state(0);
             KRNL_REQUEST.x = KRNL_SHELL_SESSIONS;

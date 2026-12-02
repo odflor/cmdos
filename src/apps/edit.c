@@ -330,15 +330,16 @@ static void render(void)
     call(KRNL_TUI_CURSOR);
 }
 
-static void popup(const char* title, const char* message)
+static void popup(const char* title, const char* message, const char* keys)
 {
     unsigned char row;
 
-    for (row = 8; row <= 12; ++row) {
+    for (row = 8; row <= 15; ++row) {
         screen[row][CACHE_VALID] = 0;
     }
     strcpy((char*)KRNL_REQUEST.data, title);
     strcpy((char*)KRNL_REQUEST.data + 50, message);
+    strcpy((char*)KRNL_REQUEST.data + 100, keys);
     call(KRNL_TUI_DIALOG);
 }
 
@@ -357,20 +358,19 @@ static void show_help(unsigned char about)
     unsigned char row;
 
     if (about) {
-        popup(" EDIT - Command-OS", TXT_ABOUT_CREDIT);
+        popup(" EDIT - Command-OS", TXT_ABOUT_CREDIT, TXT_RETURN_KEY);
     } else {
         KRNL_REQUEST.x = 10;
         KRNL_REQUEST.y = 5;
         KRNL_REQUEST.count = 60;
-        KRNL_REQUEST.data[0] = 13;
-        KRNL_REQUEST.style = KRNL_TUI_POPUP;
+        KRNL_REQUEST.data[0] = 14;
+        strcpy((char*)KRNL_REQUEST.data + 1, TXT_EDIT_HELP_TITLE);
+        strcpy((char*)KRNL_REQUEST.data + 61, TXT_RETURN_KEY);
         call(KRNL_TUI_BOX);
-        draw(11, 6, 58, KRNL_TUI_POPUP | REVERSE, TXT_EDIT_HELP_TITLE);
         for (row = 0; row < sizeof(lines) / sizeof(lines[0]); ++row) {
-            draw(11, row + 7, 58, KRNL_TUI_POPUP, lines[row]);
+            draw(11, row + 8, 58, KRNL_TUI_POPUP, lines[row]);
         }
-        draw(11, 16, 58, KRNL_TUI_POPUP, TXT_EDIT_HELP_CLOSE);
-        for (row = 5; row <= 17; ++row) screen[row][CACHE_VALID] = 0;
+        for (row = 5; row <= 18; ++row) screen[row][CACHE_VALID] = 0;
     }
     key();
 }
@@ -382,7 +382,7 @@ static unsigned char discard(void)
     if (!dirty) {
         return 1;
     }
-    popup(TXT_EDIT_UNSAVED, TXT_EDIT_DISCARD);
+    popup(TXT_EDIT_UNSAVED, TXT_EDIT_DISCARD, TXT_YES_NO_KEYS);
     answer = key();
     return answer == CMDOS_YES_LOWER || answer == CMDOS_YES_UPPER;
 }
@@ -394,7 +394,7 @@ static unsigned char browse_name(char* name)
     render();
     KRNL_REQUEST.style = CBM_T_SEQ;
     call(KRNL_TUI_PICK_FILE);
-    for (row = 4; row <= 17; ++row) {
+    for (row = 4; row <= 18; ++row) {
         screen[row][CACHE_VALID] = 0;
     }
     if (KRNL_REQUEST.result != KRNL_PICK_SELECTED) {
@@ -426,11 +426,11 @@ static unsigned char ask_name(const char* title, char* name, const char* suggest
     strcpy(name, suggestion);
     count = strlen(name);
     suggested = count != 0;
-    popup(title, TXT_EDIT_PICK_TIP);
+    popup(title, TXT_EDIT_PICK_TIP, TXT_NAME_KEYS);
     for (;;) {
-        draw(17, 11, FILENAME_MAX + 1, KRNL_TUI_POPUP | REVERSE, name);
+        draw(17, 12, FILENAME_MAX + 1, KRNL_TUI_POPUP | REVERSE, name);
         KRNL_REQUEST.x = 17 + count;
-        KRNL_REQUEST.y = 11;
+        KRNL_REQUEST.y = 12;
         call(KRNL_TUI_CURSOR);
         value = key();
         if (value == ESCAPE) {
@@ -439,7 +439,7 @@ static unsigned char ask_name(const char* title, char* name, const char* suggest
         if (value == CH_ENTER || value == 10) {
             if (!count) return browse_name(name);
             if (suggested || complete_name(name)) return 1;
-            popup(title, TXT_EDIT_NAME_TIP);
+            popup(title, TXT_EDIT_NAME_TIP, TXT_NAME_KEYS);
         }
         if (value == CH_DEL && count) {
             name[--count] = 0;
@@ -551,7 +551,7 @@ static void save_document(unsigned char save_as)
     }
     replace = strcmp(name, filename) == 0;
     if (result == 2 && !replace) {
-        popup(TXT_EDIT_REPLACE, TXT_EDIT_REPLACE_ASK);
+        popup(TXT_EDIT_REPLACE, TXT_EDIT_REPLACE_ASK, TXT_YES_NO_KEYS);
         result = key();
         if (result != CMDOS_YES_LOWER && result != CMDOS_YES_UPPER) {
             return;
@@ -628,7 +628,7 @@ static unsigned char menu(void)
     KRNL_REQUEST.count = sizeof(definition);
     memcpy(KRNL_REQUEST.data, definition, sizeof(definition));
     call(KRNL_TUI_MENU);
-    for (row = 1; row <= 7; ++row) {
+    for (row = 1; row <= 11; ++row) {
         screen[row][CACHE_VALID] = 0;
     }
     return KRNL_REQUEST.result < sizeof(actions) ? actions[KRNL_REQUEST.result] : 0;

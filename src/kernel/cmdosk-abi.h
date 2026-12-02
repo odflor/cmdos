@@ -52,8 +52,8 @@ enum cmdosk_operation {
     KRNL_TUI_CLEAR       = 0x20,
     KRNL_TUI_DRAW        = 0x21,
     KRNL_TUI_CURSOR      = 0x22,
-    KRNL_TUI_DIALOG      = 0x23,
-    KRNL_TUI_BOX         = 0x24,
+    KRNL_TUI_DIALOG      = 0x23, /* title at 0, message at 50, keys at 100 */
+    KRNL_TUI_BOX         = 0x24, /* x/y, count = width, data = height, title at 1, keys at 61 */
     KRNL_TUI_PICK_FILE   = 0x25,
     KRNL_TUI_MENU        = 0x26,
     KRNL_KEY_READ        = 0x30,

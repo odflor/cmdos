@@ -285,7 +285,9 @@ unsigned char krnl_shell_dispatch(void)
             break;
         case KRNL_SHELL_KEY:
             KRNL_REQUEST.result = cgetc();
-            KRNL_REQUEST.count = krnl_session_hotkey(KRNL_REQUEST.result);
+            KRNL_REQUEST.count = 0;
+            if (krnl_session_hotkey(KRNL_REQUEST.result))
+                KRNL_REQUEST.count = 1 + krnl_session_menu();
             break;
         case KRNL_SHELL_ACTION:
             if (KRNL_REQUEST.x == KRNL_SHELL_RUN) {
@@ -363,7 +365,7 @@ void main(void)
             if (!(shell_run_flags & KRNL_RUN_QUIET_STATUS)) last_exit_code = result;
             cmdp_arguments = "";
         } else if (shell_action == KRNL_SHELL_SESSIONS) {
-            krnl_session_menu();
+            krnl_session_switch_pending();
         } else if (shell_action == KRNL_SHELL_EXIT && krnl_session_confirm_exit()) {
             cputs(TXT_POWER_OFF);
             for (;;) cgetc();
