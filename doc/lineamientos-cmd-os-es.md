@@ -28,7 +28,7 @@ seleccionar un destino.
 ## Plataforma y arranque del prototipo actual
 
 - Desarrollar para Commodore 128 en modo nativo, con CC65 (`-t c128`), C para el intérprete y ca65 para el arranque de aplicaciones. La consola usa el VDC de 80 columnas y las rutinas de pantalla, teclado y disco de CC65/KERNAL.
-- El artefacto principal es `build/cmd-os.d71` para la 1571 del dispositivo 8. `build.ps1` empaqueta `boot`, `shell`, `hello.cmd`, `mem.cmd`, `copy.cmd`, `help.cmd` y `edit.cmd` con `c1541`. `tools/make-boot-sector.ps1` instala y reserva la pista 1, sector 0. El sector carga `BOOT` mediante el KERNAL y salta a `$1C01`. El runtime inicializa las pilas y la BSS sin pasar por BASIC 7.0.
+- El artefacto principal es `build/cmd-os.d71` para la 1571 del dispositivo 8. `build.ps1` empaqueta `boot`, `kernel`, `shell`, `hello.cmd`, `mem.cmd`, `copy.cmd`, `help.cmd` y `edit.cmd` con `c1541`. `tools/make-boot-sector.ps1` instala y reserva la pista 1, sector 0. El sector carga `BOOT` mediante el KERNAL y salta a `$A800`. `BOOT` muestra en el VDC un logo cian centrado con caracteres PETSCII de medio bloque y una barra animada de 15 colores en la línea 22. Carga `KERNEL` en `$1C01`. El kernel invoca al cargador para leer el primer `SHELL` sin interrumpir la animación. El arranque prescinde de BASIC 7.0.
 - La MMU deja visible la RAM en `$4000–$BFFF` y conserva el KERNAL, el editor de pantalla y la E/S. CMD-OS selecciona el VDC de 80 columnas, desactiva la salida de 40 columnas y activa el modo de 2 MHz.
 - `run-vice.ps1` monta la imagen con `x128`. El parámetro `-ReuSize` selecciona la capacidad de la REU virtual en KiB. El valor predeterminado es 16384. Los scripts apuntan a rutas de CC65 y VICE en `D:`. `boot.cmd` es otro lanzador de VICE con rutas absolutas y un disco adicional en el dispositivo 9.
 
@@ -37,7 +37,7 @@ seleccionar un destino.
 | Entrada | Contrato actual |
 | --- | --- |
 | `A:`, `B:`, `C:`, `D:` | Seleccionan los dispositivos IEC 8, 9, 10 y 11. La consola inicia en `CMD-OS A:>`. |
-| `DIR [unidad:][patrón] [/B] [/W] [/P]` | Lista otra unidad sin seleccionarla y admite filtros. `/B` muestra nombres, `/W` columnas y `/P` pagina. En IEC se calculan los KiB a partir de 254 bytes útiles por bloque. |
+| `DIR [unidad:][patrón] [/B] [/W] [/P]` | Lista otra unidad sin seleccionarla y admite filtros. `/B` muestra nombres, `/W` columnas y `/P` pagina. En el listado detallado, IEC y M: comparten columnas de bloques, KiB entre paréntesis y alineados a la derecha, tipo y nombre. IEC calcula 254 bytes útiles por bloque. M: muestra los bloques de 512 bytes asignados y el tamaño real en KiB. |
 | `RUN nombre[.cmd]` | Abre el archivo en la unidad activa y agrega `.cmd` si el nombre carece de punto. El argumento conserva sus caracteres originales. |
 | `nombre[.cmd]` | Si no es un comando interno, busca una coincidencia exacta con el nombre de un archivo `.cmd` en la unidad activa y utiliza el mismo cargador que `RUN`. |
 | `HELP` o tecla HELP | Carga `help.cmd` desde la unidad 8. La aplicación Bank 0 explica los comandos de la consola. |
@@ -192,11 +192,13 @@ La pila de C usa `$0400` bytes por defecto dentro de la ventana declarada. El sw
 
 18. Se amplió la ventana de Bank 1 a 44 KiB y la de Bank 0 a 17,25 KiB, con inicio alineado a página en `$7300`. Se recompilaron ambas ediciones. En VICE se abrió y reanudó un documento de 31 KiB, se comprobó el nuevo mapa de Bank 0 en `MEM` y se verificó el video inverso de la selección de `EDIT`.
 
+18. Se separaron `BOOT`, `KERNEL` y `SHELL`. En VICE se comprobó el logo, el avance de la barra hasta cargar el intérprete y el sondeo de IEC 8–11. El arranque muestra la VRAM de 16 o 64 KB y la REU en KB por debajo de 1 MB o en MB a partir de 1 MB. También se verificó la alineación de `DIR` en IEC y M:.
+
 ## Idiomas de CMD-OS
 
 - Inglés es el idioma predeterminado. Español es la única alternativa.
 - Los catálogos `src/locale/en.h` y `src/locale/es.h` se seleccionan al compilar. CC65 convierte los textos a PETSCII. Cada binario incorpora solo las cadenas que usa del catálogo activo y la D71 contiene solo el conjunto de su idioma. Los comandos y los documentos SEQ conservan su representación.
-- `build.ps1` genera `build/cmd-os.d71` en inglés. Con `-Language es` genera `build/cmd-os-es.d71`. `run-vice.ps1` acepta el mismo parámetro. Para cambiar de idioma, arrancar desde la imagen correspondiente.
+- `build.ps1` genera `build/cmd-os.d71` en inglés. Con `-Language es` genera `build/cmd-os-es.d71`. `run-vice.ps1` acepta el mismo parámetro y `run-vice-es.ps1` abre directamente la edición española. Para cambiar de idioma, arrancar desde la imagen correspondiente.
 - El intérprete empaquetado y los CMDP del sistema declaran su idioma. El cargador acepta CMDP del idioma activo y CMDP neutrales. El gestor de sesiones comprueba también el idioma y la identificación de compilación al reanudar. Un documento SEQ se puede abrir en cualquiera de las dos ediciones.
 
 ## Retomar el proyecto en otra máquina

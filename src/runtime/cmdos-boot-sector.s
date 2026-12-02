@@ -1,4 +1,5 @@
 .include "cbm_kernal.inc"
+.include "c128.inc"
 
 .segment "CODE"
         .byte $43, $42, $4D, 0, 0, 0, 0
@@ -19,7 +20,9 @@
         lda #0
         jsr LOAD
         bcs failed
-        jmp $1C01
+        lda #MMU_CFG_CC65
+        sta MMU_CR
+        jmp $A800
 failed:
         ; Carry reports failure to the C128 autoboot routine.
         rts

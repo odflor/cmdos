@@ -141,7 +141,27 @@ static void directory_error(unsigned char error, const char* action)
     cputs(".\r\n");
 }
 
-static void print_block_size(unsigned long blocks)
+static void print_kib(unsigned long whole, unsigned int fraction,
+                      unsigned char width, unsigned char parentheses)
+{
+    char digits[11];
+    unsigned char length;
+
+    if (fraction == 100) {
+        ++whole;
+        fraction = 0;
+    }
+    ultoa(whole, digits, 10);
+    length = strlen(digits) + 3 + (parentheses ? 2 : 0);
+    while (length++ < width) cputc(' ');
+    if (parentheses) cputc('(');
+    cputs(digits);
+    cputc('.');
+    print_unsigned(fraction, 2, '0');
+    if (parentheses) cputc(')');
+}
+
+static void print_block_size(unsigned long blocks, unsigned char width)
 {
     /* 254 bytes of file data per block. Split blocks * 127 / 512
        so the intermediate products fit in a 16-bit unsigned int. */
@@ -149,15 +169,13 @@ static void print_block_size(unsigned long blocks)
     unsigned long whole = (blocks >> 9) * 127 + (remainder >> 9);
     unsigned int fraction = ((remainder & 511) * 100 + 256) >> 9;
 
-    if (fraction == 100) {
-        ++whole;
-        fraction = 0;
+    if (width) {
+        print_kib(whole, fraction, width, 1);
+    } else {
+        cputs(" (");
+        print_kib(whole, fraction, 0, 0);
+        cputs(" KiB)");
     }
-    cputs(" (");
-    print_unsigned(whole, 0, ' ');
-    cputc('.');
-    print_unsigned(fraction, 2, '0');
-    cputs(" KiB)");
 }
 
 
@@ -166,7 +184,7 @@ static void show_directory(const Path* path, unsigned char bare,
 {
     unsigned char result, type, used = 0, rows = 0, column = 0, padding;
     unsigned char device = path->device;
-    unsigned int size, tenths, free_blocks;
+    unsigned int size, free_blocks;
     unsigned long used_blocks = 0;
     char name[17];
 
@@ -191,6 +209,7 @@ static void show_directory(const Path* path, unsigned char bare,
         call(KRNL_CONSOLE_WRITE);
         cputs("\r\n\r\n");
     }
+    if (!bare && !wide) cputs(TXT_DIR_HEADINGS);
     for (;;) {
         call(KRNL_DIR_NEXT);
         result = KRNL_REQUEST.result;
@@ -229,21 +248,19 @@ static void show_directory(const Path* path, unsigned char bare,
         }
         if (device) {
             used_blocks += size;
-            print_unsigned(size, 5, ' ');
-            print_block_size(size);
-            cputs(" \"");
-            write_text(name, 1);
+            print_unsigned(size, 6, ' ');
+            cputc(' ');
+            print_block_size(size, 10);
         } else {
-            tenths = (size >> 10) * 10 + (((size & 1023) * 10 + 512) >> 10);
-            print_unsigned(tenths / 10, 2, ' ');
-            cputc('.');
-            cputc('0' + tenths % 10);
-            cputs(" KiB \"");
-            cputs(name);
+            print_unsigned((size >> 9) + ((size & 511) != 0), 6, ' ');
+            cputc(' ');
+            print_kib(size >> 10, ((size & 1023) * 25 + 128) >> 8, 10, 1);
         }
-        cputs("\" ");
+        cputs("  ");
         cputs(file_type(type));
-        cputs("\r\n");
+        cputs("   \"");
+        write_text(name, device != 0);
+        cputs("\"\r\n");
     }
     free_blocks = KRNL_REQUEST.data[19] | ((unsigned int)KRNL_REQUEST.data[20] << 8);
     call(KRNL_DIR_CLOSE);
@@ -258,11 +275,11 @@ static void show_directory(const Path* path, unsigned char bare,
         cputs("\r\n");
         print_unsigned(used_blocks, 0, ' ');
         cputs(TXT_BLOCKS_USED);
-        print_block_size(used_blocks);
+        print_block_size(used_blocks, 0);
         cputs("\r\n");
         print_unsigned(size, 0, ' ');
         cputs(TXT_BLOCKS_FREE);
-        print_block_size(size);
+        print_block_size(size, 0);
         cputs("\r\n");
     } else {
         if (used) cputs("\r\n");

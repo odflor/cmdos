@@ -5,7 +5,9 @@
 #define CMDOS_YES_LOWER 's'
 #define CMDOS_YES_UPPER 'S'
 #define TXT_BAD_LANGUAGE "El idioma del CMDP no coincide con esta version.\r\n"
+#define TXT_BOOT_LOAD_ERROR "No se pudo cargar KERNEL de A:. Pulse una tecla."
 #define TXT_DIR_IEC "\r\nDirectorio "
+#define TXT_DIR_HEADINGS " Bloq.        KiB  Tipo  Nombre\r\n"
 
 #define TXT_ERROR_PREFIX "ERROR "
 #define TXT_ERROR_ACTION " al "
@@ -15,10 +17,11 @@
 #define TXT_LOAD_FAILED "Carga incompleta.\r\n"
 #define TXT_BAD_CMDP "CMDP invalido.\r\n"
 #define TXT_BAD_COMMAND "Comando invalido\r\n"
-#define TXT_BOOT_BANNER "Command-OS (cmd-os)\r\nVDC: 80 columnas, "
+#define TXT_BOOT_BANNER "CMD-OS (Command-OS)\r\nVDC: 80 columnas, "
 #define TXT_BOOT_VRAM " de VRAM. CPU: 2 MHz.\r\n"
 #define TXT_REU_DETECTED "REU detectada: "
-#define TXT_BOOT_HELP "\r\nEscriba HELP o pulse la tecla HELP para ayuda.\r\n"
+#define TXT_BOOT_HELP "\r\nEscriba HELP o pulse la tecla HELP para obtener ayuda.\r\n\r\n"
+#define TXT_BOOT_DRIVE_MISSING " no se encuentra.\r\n"
 #define TXT_INSERT_DISK "Inserte el disco de CMD-OS en A: y pulse una tecla.\r\n"
 #define TXT_POWER_OFF "Ya podes apagar.\r\n"
 #define TXT_PICK_TITLE " Seleccionar archivo"

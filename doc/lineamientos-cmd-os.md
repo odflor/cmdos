@@ -24,7 +24,7 @@ The kernel opens a centered session menu with Alt+Tab from the shell or the main
 ## Platform and boot
 
 - Build for the Commodore 128 in native mode with cc65 (`-t c128`). The shell uses C, and application startups use ca65. The 80-column VDC console uses cc65 and KERNAL routines for screen, keyboard, and disk access.
-- `build.ps1` uses `c1541` to package `boot`, `shell`, `hello.cmd`, `mem.cmd`, `copy.cmd`, `help.cmd`, and `edit.cmd` into `build/cmd-os.d71` for a 1571 at device 8. `tools/make-boot-sector.ps1` installs and reserves track 1, sector 0. The sector loads BOOT through the KERNAL and jumps to `$1C01`. The runtime initializes the stacks and BSS without going through BASIC 7.0.
+- `build.ps1` uses `c1541` to package `boot`, `kernel`, `shell`, `hello.cmd`, `mem.cmd`, `copy.cmd`, `help.cmd`, and `edit.cmd` into `build/cmd-os.d71` for a 1571 at device 8. `tools/make-boot-sector.ps1` installs and reserves track 1, sector 0. The sector loads `BOOT` through the KERNAL and jumps to `$A800`. `BOOT` displays a centered cyan logo in PETSCII half-block characters and an animated 15-color bar on line 22. It loads `KERNEL` at `$1C01`. The kernel calls the loader to read the initial `SHELL` while the bar continues to move. This sequence bypasses BASIC 7.0.
 - The MMU exposes RAM at `$4000–$BFFF` and keeps the KERNAL, screen editor, and I/O visible. CMD-OS selects the VDC, disables the 40-column display, and enables 2 MHz mode.
 - `run-vice.ps1` launches `x128`. `-ReuSize` sets the emulated REU size in KiB, with a default of 16384. The scripts use cc65 and VICE paths on `D:`. `boot.cmd` is an alternative launcher that can attach an extra disk at device 9.
 
@@ -33,7 +33,7 @@ The kernel opens a centered session menu with Alt+Tab from the shell or the main
 | Input | Current behavior |
 | --- | --- |
 | `A:`, `B:`, `C:`, `D:` | Select IEC devices 8, 9, 10, and 11. The shell starts at `CMD-OS A:>`. |
-| `DIR [drive:][pattern] [/B] [/W] [/P]` | Lists another drive without selecting it. `/B` shows names, `/W` uses columns, and `/P` pauses between pages. IEC sizes use 254 payload bytes per block. |
+| `DIR [drive:][pattern] [/B] [/W] [/P]` | Lists another drive without selecting it. `/B` shows names, `/W` uses columns, and `/P` pauses between pages. The detailed IEC and M: listings share columns for blocks, right-aligned KiB in parentheses, file type, and name. IEC uses 254 payload bytes per block. M: shows allocated 512-byte blocks and the actual file size in KiB. |
 | `RUN name[.cmd]` | Opens a file on the active drive and appends `.cmd` if the name has no period. The argument tail is preserved. |
 | `name[.cmd]` | Built-in commands take priority. Other names are matched exactly on the active drive and passed to the RUN loader. |
 | `HELP` or the HELP key | Loads the three-page `help.cmd` guide from device 8. |
@@ -169,11 +169,13 @@ The default C stack uses `$0400` bytes within the declared window. Swap records 
 
 18. The Bank 1 window grew to 44 KiB and the Bank 0 window to 17.25 KiB, with a page-aligned start at `$7300`. Both editions were rebuilt. VICE verified opening and resuming a 31 KiB document, the new Bank 0 map in MEM, and reverse-video selection in EDIT.
 
+18. `BOOT`, `KERNEL`, and `SHELL` became separate files. VICE verified the logo, progress animation through shell loading, and probing of IEC devices 8–11. Startup shows 16 or 64 KB of VRAM and reports REU capacity in KB below 1 MB or in MB from 1 MB upward. VICE also verified matching `DIR` column alignment for IEC and M:.
+
 ## CMD-OS languages
 
 - English is the default language. Spanish is the only alternative.
 - The build selects either `src/locale/en.h` or `src/locale/es.h`. cc65 converts strings to PETSCII. Each binary includes only the strings it uses from the selected catalog. Each D71 contains one language. Command names and user SEQ documents retain their existing representations.
-- `build.ps1` creates `build/cmd-os.d71` in English. Pass `-Language es` to create `build/cmd-os-es.d71`. `run-vice.ps1` accepts the same parameter. To change the interface language, boot the corresponding image.
+- `build.ps1` creates `build/cmd-os.d71` in English. Pass `-Language es` to create `build/cmd-os-es.d71`. `run-vice.ps1` accepts the same parameter, and `run-vice-es.ps1` opens the Spanish edition directly. To change the interface language, boot the corresponding image.
 - The packaged shell and system CMDPs declare their language. The loader accepts CMDPs matching the active language and language-neutral CMDPs. The session manager also checks the language and build identifier before resuming. Either edition can open the same SEQ documents.
 
 ## Documentation workflow and continuing on another machine

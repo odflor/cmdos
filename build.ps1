@@ -22,7 +22,8 @@ if (!$ImageName) {
     $ImageName = if ($languageId -eq 1) { 'cmd-os.d71' } else { 'cmd-os-es.d71' }
 }
 $source = Join-Path $projectRoot 'src\cmdos.c'
-$program = Join-Path $buildDir 'boot.prg'
+$program = Join-Path $buildDir 'kernel.prg'
+$boot = Join-Path $buildDir 'boot.prg'
 $shell = Join-Path $buildDir 'shell.raw'
 $shellImage = Join-Path $buildDir 'shell.bin'
 $map = Join-Path $buildDir 'boot.map'
@@ -42,6 +43,9 @@ $cl65 = Join-Path $Cc65Bin 'cl65.exe'
     (Join-Path $projectRoot 'src\apps\shell.c') $appCrt0
 if ($LASTEXITCODE -ne 0) { throw 'CC65 no pudo compilar el interprete.' }
 $shellSize = (Get-Item -LiteralPath $shell).Length
+if ($shellSize -gt (0xA800 - 0x7300)) {
+    throw 'El interprete invade el cargador durante el arranque.'
+}
 [IO.File]::WriteAllBytes($shellImage, [byte[]](@($languageId) + [IO.File]::ReadAllBytes($shell)))
 
 # A persisted session contains executable code and a saved kernel call context.
@@ -78,6 +82,12 @@ $tag = [BitConverter]::ToString($digest, 0, 4).Replace('-', '')
     (Join-Path $projectRoot 'src\kernel\vdc-probe.s')
 if ($LASTEXITCODE -ne 0) { throw "CC65 no pudo compilar CMD-OS." }
 
+$kernelSize = (Get-Item -LiteralPath $program).Length - 2
+& $cl65 -t c128 -O @localeFlags -D "KERNEL_IMAGE_SIZE=$kernelSize" -D "SHELL_IMAGE_SIZE=$shellSize" `
+    -C (Join-Path $projectRoot 'cfg\cmdos-boot.cfg') -o $boot `
+    (Join-Path $projectRoot 'src\runtime\cmdos-boot-crt0.s') `
+    (Join-Path $projectRoot 'src\runtime\cmdos-boot.c')
+if ($LASTEXITCODE -ne 0) { throw 'CC65 no pudo compilar BOOT.' }
 
 # Extract the segment table; LOADADDR is the PRG file prefix, not a RAM segment.
 $mapText = [IO.File]::ReadAllText($map)
@@ -141,7 +151,8 @@ if ($LASTEXITCODE -ne 0) { throw 'CC65 no pudo compilar el sector de autoboot.' 
 if (Test-Path $disk) { Remove-Item -LiteralPath $disk -Force }
 $c1541 = Join-Path $viceBin 'c1541.exe'
 & $c1541 -format 'cmd-os,co' d71 $disk `
-    -write $program boot `
+    -write $boot boot `
+    -write $program kernel `
     -write $shellImage shell `
     -write (Join-Path $buildDir 'hello.cmd') hello.cmd `
     -write (Join-Path $buildDir 'mem.cmd') mem.cmd `

@@ -9,11 +9,10 @@
 #include "kernel/reu.h"
 #include "kernel/filename.h"
 #include "kernel/cmdosk-memory.h"
+#include "runtime/cmdos-boot.h"
 
 #define DIR_LFN      2
 #define PROGRAM_LFN  3
-#define VIC_CONTROL_1 (*(volatile unsigned char*)0xD011)
-#define VIC_CLOCK     (*(volatile unsigned char*)0xD030)
 
 #define CMDP_HEADER_SIZE 16
 #define CMDP_FLAG_BANK0  0x01
@@ -310,6 +309,7 @@ static unsigned char load_shell(void)
 {
     unsigned char language;
     int size;
+
     if (cbm_open(PROGRAM_LFN, 8, CBM_READ, "shell")) return 0;
     size = cbm_read(PROGRAM_LFN, &language, 1);
     if (size == 1 && language == CMDOS_LANGUAGE_ID)
@@ -323,22 +323,20 @@ void main(void)
     int result;
     void (*shell)(void) = (void (*)(void))CMDP_BANK0_START;
 
-    videomode(VIDEOMODE_80COL);
-    /* Blank the VIC-II display explicitly, including during slow IEC cycles. */
-    VIC_CONTROL_1 &= 0x6F;
-    VIC_CLOCK |= 1;
+    while (!CMDOS_BOOT_LOAD_SHELL()) {
+        gotoxy(0, 23);
+        cputs(TXT_INSERT_DISK);
+        cgetc();
+    }
+    shell_loaded = 1;
     krnl_tui_reset();
     cputs(TXT_BOOT_BANNER);
     cputs(krnl_vdc_vram_kib() == 64 ? "64 KB" : "16 KB");
     cputs(TXT_BOOT_VRAM);
-    cputs("A: IEC 8.\r\n");
     reu_detected = krnl_reu_probe();
+    CMDOS_BOOT_STATUS(reu_detected);
     if (reu_detected > 1) {
         reu_slots = reu_detected >= 16 ? 255 : (reu_detected << 4) - 1;
-        cputs(TXT_REU_DETECTED);
-        print_unsigned(reu_detected == KRNL_REU_16MIB ? 16384u :
-                       (unsigned int)reu_detected << 6, 0, ' ');
-        cputs(" KiB.\r\n");
         mounted = krnl_reu_mount();
     }
     krnl_session_boot_notice();

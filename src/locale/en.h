@@ -5,7 +5,9 @@
 #define CMDOS_YES_LOWER 'y'
 #define CMDOS_YES_UPPER 'Y'
 #define TXT_BAD_LANGUAGE "CMDP language does not match this build.\r\n"
+#define TXT_BOOT_LOAD_ERROR "Cannot load KERNEL from A:. Press a key to retry."
 #define TXT_DIR_IEC "\r\nDirectory "
+#define TXT_DIR_HEADINGS "Blocks        KiB  Type  Name\r\n"
 
 #define TXT_ERROR_PREFIX "ERROR "
 #define TXT_ERROR_ACTION " while running "
@@ -15,10 +17,11 @@
 #define TXT_LOAD_FAILED "Incomplete load.\r\n"
 #define TXT_BAD_CMDP "Invalid CMDP.\r\n"
 #define TXT_BAD_COMMAND "Invalid command\r\n"
-#define TXT_BOOT_BANNER "Command-OS (cmd-os)\r\nVDC: 80 columns, "
+#define TXT_BOOT_BANNER "CMD-OS (Command-OS)\r\nVDC: 80 columns, "
 #define TXT_BOOT_VRAM " VRAM. CPU: 2 MHz.\r\n"
 #define TXT_REU_DETECTED "REU detected: "
-#define TXT_BOOT_HELP "\r\nType HELP or press the HELP key.\r\n"
+#define TXT_BOOT_HELP "\r\nType HELP or press HELP key for help.\r\n\r\n"
+#define TXT_BOOT_DRIVE_MISSING " not found.\r\n"
 #define TXT_INSERT_DISK "Insert the CMD-OS disk in A: and press a key.\r\n"
 #define TXT_POWER_OFF "You may now switch off.\r\n"
 #define TXT_PICK_TITLE " Select a file"
