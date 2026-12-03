@@ -230,6 +230,7 @@ static unsigned char iec_file_type(const char* name)
 }
 
 unsigned char reu_detected, reu_slots;
+static unsigned char vdc_vram_kib;
 unsigned char krnl_reu_probe(void);
 unsigned char krnl_vdc_vram_kib(void);
 unsigned char krnl_reu_mount(void);
@@ -267,6 +268,7 @@ unsigned char krnl_shell_dispatch(void)
             KRNL_REQUEST.y = current_drive;
             KRNL_REQUEST.data[0] = (unsigned char)last_exit_code;
             KRNL_REQUEST.data[1] = (unsigned int)last_exit_code >> 8;
+            KRNL_REQUEST.data[2] = vdc_vram_kib;
             KRNL_REQUEST.count = reu_slots;
             KRNL_REQUEST.result = mounted;
             break;
@@ -333,7 +335,8 @@ void main(void)
     shell_loaded = 1;
     krnl_tui_reset();
     cputs(TXT_BOOT_BANNER);
-    cputs(krnl_vdc_vram_kib() == 64 ? "64 KB" : "16 KB");
+    vdc_vram_kib = krnl_vdc_vram_kib();
+    cputs(vdc_vram_kib == 64 ? "64 KB" : "16 KB");
     cputs(TXT_BOOT_VRAM);
     reu_detected = krnl_reu_probe();
     CMDOS_BOOT_STATUS(reu_detected);

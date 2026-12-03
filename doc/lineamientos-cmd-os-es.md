@@ -2,13 +2,13 @@
 
 [English guidelines](lineamientos-cmd-os.md) · [README de trabajo](../readme-es.md)
 
-Documento de continuidad del proyecto. Integra los lineamientos del repositorio con las decisiones de diseño de las conversaciones de trabajo. El intérprete se identifica como **CMD-OS 0.2.0**. Las secciones de arquitectura describen el diseño acordado y los contratos del prototipo se documentan con el código como referencia. El orden de evolución al final es una propuesta.
+Documento de continuidad del proyecto. Integra los lineamientos del repositorio con las decisiones de diseño de las conversaciones de trabajo. El intérprete se identifica como **CMD-OS 0.7.0**. Las secciones de arquitectura describen el diseño acordado y los contratos del prototipo se documentan con el código como referencia. El orden de evolución al final es una propuesta.
 
 ## Diseño acordado para la próxima etapa
 
-### Pruebas pendientes de la 1571
+### Validación en una C128 real
 
-Medir por separado la carga de BOOT y la lectura desde RUN y EDIT en unidades que admitan transferencia rápida.
+Se probó CMD-OS en una C128 real con una 1541 Ultimate II+ emulando una 1571. La prueba de la configuración 1571 se completó satisfactoriamente. Quedan ajustes de asignación de teclas a medida que se reproduzcan los problemas. El swap funciona en hardware real. Queda para más adelante medir y revisar su velocidad con una REU.
 
 ### Volumen privado M: y sesiones de Bank 1
 
@@ -25,12 +25,12 @@ Al cancelar el menú de sesiones con Esc, el intérprete conserva el texto en ed
 - El archivo guarda la longitud declarada por el CMDP, los bytes de Bank 1 desde `$1000` hasta cubrir esa longitud y el contexto de ejecución. El contexto incluye la página cero de CC65, la pila del procesador, el mapa MMU y la unidad de la aplicación. El gestor verifica el CRC antes de restaurar y `EDIT` repinta la pantalla completa al reanudar.
 - El cargador cierra su canal antes de transferir el control al CMDP. El gestor bloquea el cambio de sesión si hay un archivo abierto en `M:` o un canal de disco IEC en la tabla de archivos lógicos del KERNAL.
 - `EXIT` lista las sesiones suspendidas y pide confirmar el apagado. N y Esc vuelven al intérprete. En el menú de sesiones, **Descartar** permite elegir una sesión y liberar sus bloques después de confirmar.
-- Si la REU conserva el volumen al reiniciar, el arranque anuncia las sesiones cuya cabecera coincide con la ABI, el tamaño de contexto, el idioma y el identificador de compilación. La reanudación comprueba además el CRC y el contexto antes de transferir el control. Quedan pendientes las pruebas en hardware real y el controlador para NeoRAM Remix.
+- Si la REU conserva el volumen al reiniciar, el arranque anuncia las sesiones cuya cabecera coincide con la ABI, el tamaño de contexto, el idioma y el identificador de compilación. La reanudación comprueba además el CRC y el contexto antes de transferir el control. El swap ya se probó en hardware real. Quedan por verificar la recuperación tras reiniciar con el contenido de la REU conservado y el controlador para NeoRAM Remix.
 
 ## Plataforma y arranque del prototipo actual
 
 - Desarrollar para Commodore 128 en modo nativo, con CC65 (`-t c128`), C para el intérprete y ca65 para el arranque de aplicaciones. La consola usa el VDC de 80 columnas y las rutinas de pantalla, teclado y disco de CC65/KERNAL.
-- El artefacto principal es `build/cmd-os.d71` para la 1571 del dispositivo 8. `build.ps1` empaqueta `boot`, `kernel`, `shell`, `hello.cmd`, `mem.cmd`, `copy.cmd`, `help.cmd` y `edit.cmd` con `c1541`. `tools/make-boot-sector.ps1` instala y reserva la pista 1, sector 0. El sector carga `BOOT` mediante el KERNAL y salta a `$A800`. `BOOT` muestra en el VDC un logo cian centrado con caracteres PETSCII de medio bloque y una barra centrada de 78 caracteres en la línea 22, con 15 colores que avanzan en tramos de tres caracteres. Carga `KERNEL` en `$1400`. El kernel invoca al cargador para leer el primer `SHELL` sin interrumpir la animación. El arranque prescinde de BASIC 7.0.
+- El artefacto principal es `build/cmd-os.d71` para la 1571 del dispositivo 8. `build.ps1` empaqueta `boot`, `kernel`, `shell`, `hello.cmd`, `mem.cmd`, `copy.cmd`, `help.cmd` y `edit.cmd` con `c1541`. `tools/make-boot-sector.ps1` instala y reserva la pista 1, sector 0. El sector carga `BOOT` mediante el KERNAL y salta a `$A800`. `BOOT` muestra en el VDC un logo cian centrado con caracteres PETSCII de medio bloque y una barra centrada de 78 caracteres en la línea 22, con ocho colores en tramos de tres caracteres, en orden blanco, gris claro, gris oscuro, azul claro, azul oscuro, rojo claro, rojo oscuro y amarillo. Carga `KERNEL` en `$1400`. El kernel invoca al cargador para leer el primer `SHELL` sin interrumpir la animación. El arranque prescinde de BASIC 7.0.
 - La MMU deja visible la RAM en `$4000–$BFFF` y conserva el KERNAL, el editor de pantalla y la E/S. CMD-OS selecciona el VDC de 80 columnas, desactiva la salida de 40 columnas y activa el modo de 2 MHz.
 - `run-vice.ps1` monta la imagen con `x128`. El parámetro `-ReuSize` selecciona la capacidad de la REU virtual en KiB. El valor predeterminado es 16384. Los scripts apuntan a rutas de CC65 y VICE en `D:`. `boot.cmd` es otro lanzador de VICE con rutas absolutas y un disco adicional en el dispositivo 9.
 
@@ -86,6 +86,8 @@ La ABI 1 usa un buzón común con operaciones y un búfer de 128 bytes. El puent
 
 La paleta de `src/kernel/cmdosk-abi.h` usa texto cian sobre negro y amarillo para menús y cuadros de diálogo. F7 abre Archivo, Edición y Ayuda. HELP y **Ayuda → Ayuda** muestran los atajos en un recuadro amarillo. **Acerca de** debe mostrar siempre el nombre del programa y debajo «Hecho por Crazy Retro Boy».
 
+`VER` muestra el logo del arranque junto a la versión, el equipo, CPU, VDC y VRAM, REU y unidad activa. La versión y el logo se definen en `src/runtime/cmdos-branding.h`.
+
 En todo menú, una raya horizontal unida a ambos bordes laterales debe separar la opción **Salir** de las demás opciones.
 
 Los menús muestran sus opciones dentro de un marco amarillo. Los cuadros de diálogo tienen marco amarillo y título en video reverso a todo el ancho de la primera fila interior. Cuando admiten teclas, las muestran en un pie en video normal con una fila en blanco encima. Los selectores **Intercambiar sesión** y **Descartar sesión** dejan también una fila en blanco entre el título y la lista. Los cuadros de guardado y carga del swap muestran una barra azul claro una fila en blanco por debajo del título.
@@ -134,6 +136,8 @@ El runtime de la aplicación (`src/runtime/cmdos-app-crt0.s`) selecciona el mapa
 | Fin de CMD-OS hasta `$72FF` | Margen para el crecimiento del kernel. |
 | `$7300–$B7FF` | Ventana de 17,25 KiB para un CMDP o el intérprete, incluidas su pila y su memoria de trabajo. |
 | `$B800–$BFFF` | Reserva de la pila de C del kernel. |
+
+El diseño prioriza el kernel, el intérprete y los programas y áreas de apoyo en el banco 0. El banco 1 es el espacio principal para las aplicaciones CMDP y su memoria de trabajo. La ventana CMDP del banco 0 aprovecha la RAM disponible. Su ubicación y tamaño actuales pueden cambiar. Cuando un área del banco 0 necesite crecer, se puede reducir o reubicar esa ventana y reasignar el espacio necesario. Si cambia el mapa, actualizar juntos el cargador, las configuraciones de enlace, la salida de MEM y los binarios afectados.
 
 El enlazador aplica los límites exclusivos `$B800` y `$C000` para Bank 0 y Bank 1. El runtime ubica la pila tras la BSS. El build toma `__APP_STACK_TOP__` de las etiquetas del enlazador para calcular la reserva declarada en RAM. `MEM` muestra los segmentos de `boot.map` y las ventanas de ambos bancos.
 
@@ -226,13 +230,12 @@ La imagen D71 y los demás resultados compilados se regeneran con `build.ps1`, p
 .\run-vice.ps1
 ```
 
-Adaptar las rutas a la instalación de cada equipo. La comprobación básica usa `dir`, `run hello`, `run mem` y `run edit`. Escribir en minúsculas los nombres de los archivos tal como figuran en el disco. Quedan pendientes el préstamo de recursos entre bancos, los lotes y las pruebas de recuperación de sesiones en hardware real.
+Adaptar las rutas a la instalación de cada equipo. La comprobación básica usa `dir`, `run hello`, `run mem` y `run edit`. Escribir en minúsculas los nombres de los archivos tal como figuran en el disco. Quedan pendientes el préstamo de recursos entre bancos, los lotes y la prueba de recuperación tras reiniciar con la REU conservada.
 
 ## Orden de evolución propuesto
 
-1. Completar la validación del arranque autónomo desde D71 en hardware real y verificar la apertura y el guardado de archivos SEQ con `EDIT` en la imagen nueva.
-2. Probar en hardware real el intérprete separado, el puente y el editor.
-3. Adaptar las aplicaciones de Bank 0 a los servicios comunes y acordar una ABI para compartir recursos entre bancos.
-4. Probar el uso de la ventana temporal de Bank 0 para recursos de una aplicación Bank 1 y la reutilización de esa misma ventana por una aplicación Bank 0 después del retorno.
-5. Implementar los lotes. Validar una secuencia de comandos externos que conserve el estado del intérprete entre ejecuciones.
-6. Verificar en hardware real la suspensión y reanudación alternada de dos sesiones de `EDIT` con documentos sin guardar. Verificar la recuperación tras reiniciar con la REU conservada y agregar el controlador opcional para NeoRAM Remix.
+1. Corregir las asignaciones de teclas que presenten problemas en la C128 real.
+2. Adaptar las aplicaciones de banco 0 a los servicios comunes y definir cómo prestar y recuperar RAM entre bancos.
+3. Implementar los lotes y conservar su estado entre comandos externos. Revisar cómo evitar recargas repetidas del intérprete al ejecutar CMDP de banco 0 en un bucle.
+4. Verificar la recuperación tras reiniciar con el contenido de la REU conservado. Revisar más adelante la velocidad del swap con REU.
+5. Agregar el controlador opcional para NeoRAM Remix.

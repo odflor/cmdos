@@ -20,7 +20,7 @@
  * DIR_OPEN returns count bytes of raw IEC header in data, or REU slots in count.
  * At end of M:, data[17..18] is the allocated block count and data[19..20]
  * is the total data block count (512 bytes per block).
- * SHELL_STATE returns drive in y and signed exit status in data[0..1].
+ * SHELL_STATE returns drive in y and signed exit status in data[0..1] and VRAM KiB in data[2].
  * SHELL_ACTION queues x for execution once the interpreter has returned.
  * RUN uses y for device, style for flags, and two strings in data
  * (name at 0 and argument tail at 17). */

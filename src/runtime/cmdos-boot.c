@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "cmdos-boot.h"
+#include "cmdos-branding.h"
 #include "../kernel/cmdosk-abi.h"
 #include "../kernel/cmdosk-memory.h"
 #include "../locale/locale.h"
@@ -14,21 +15,9 @@
 #define BAR_Y 21
 #define BAR_WIDTH 78
 #define BAR_COLOR_WIDTH 3
-#define PETSCII_LOWER_HALF 0xA2
 #define KERNAL_IO_STATUS (*(volatile unsigned char*)0x90)
 
 static unsigned char phase;
-
-/* Horizontal PETSCII strokes follow the shapes of the six letters. */
-static const char* const logo[] = {
-    " #####  #   #  ####          ###    #####",
-    "#       ## ##  #   #        #   #  #     ",
-    "#       # # #  #   #        #   #  #     ",
-    "#       #   #  #   #  ###   #   #   ### ",
-    "#       #   #  #   #        #   #      # ",
-    "#       #   #  #   #        #   #      # ",
-    " #####  #   #  ####          ###   ##### "
-};
 
 static void splash(void)
 {
@@ -42,10 +31,10 @@ static void splash(void)
     cursor(0);
     clrscr();
     textcolor(COLOR_CYAN);
-    for (row = 0; row < sizeof(logo) / sizeof(logo[0]); ++row) {
+    for (row = 0; row < sizeof(cmdos_logo) / sizeof(cmdos_logo[0]); ++row) {
         gotoxy(19, 9 + row);
-        for (column = 0; logo[row][column]; ++column) {
-            cputc(logo[row][column] == '#' ? PETSCII_LOWER_HALF : ' ');
+        for (column = 0; cmdos_logo[row][column]; ++column) {
+            cputc(cmdos_logo[row][column] == '#' ? CMDOS_LOGO_PIXEL : ' ');
         }
     }
     textcolor(COLOR_GRAY2);
@@ -57,11 +46,6 @@ static void splash(void)
 
 static void boot_tick(void)
 {
-    static const unsigned char colors[] = {
-        COLOR_RED, COLOR_LIGHTRED, COLOR_ORANGE, COLOR_BROWN, COLOR_YELLOW,
-        COLOR_GREEN, COLOR_LIGHTGREEN, COLOR_CYAN, COLOR_LIGHTBLUE, COLOR_BLUE,
-        COLOR_PURPLE, COLOR_GRAY1, COLOR_GRAY2, COLOR_GRAY3, COLOR_WHITE
-    };
     unsigned char i, x, cell;
 
     x = phase ? phase - 1 : BAR_WIDTH - 1;
@@ -70,8 +54,8 @@ static void boot_tick(void)
     revers(1);
     x = phase;
     gotoxy(BAR_X + x, BAR_Y);
-    for (i = 0; i < sizeof(colors); ++i) {
-        textcolor(colors[i]);
+    for (i = 0; i < sizeof(cmdos_colors); ++i) {
+        textcolor(cmdos_colors[i]);
         for (cell = 0; cell < BAR_COLOR_WIDTH; ++cell) {
             cputc(' ');
             if (++x == BAR_WIDTH) {

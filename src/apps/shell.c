@@ -6,6 +6,7 @@
 #include <string.h>
 #include "../kernel/cmdosk-abi.h"
 #include "dos-path.h"
+#include "../runtime/cmdos-branding.h"
 
 #define CMDLINE_SIZE 80
 #define REU_DRIVE 0
@@ -87,6 +88,65 @@ static void print_drive(void)
 {
     cputc(letter_for(current_drive));
     cputc(':');
+}
+
+static void show_version(void)
+{
+    static const char* const details[] = {
+        "CMD-OS " CMDOS_VERSION,
+        "-------------------",
+        TXT_VER_HOST,
+        "CPU: MOS 8502 @ 2 MHz",
+        TXT_VER_VIDEO,
+        "REU: ",
+        TXT_VER_DRIVE
+    };
+    unsigned char row, column, vram, reu;
+    const char* pixels;
+
+    call(KRNL_SHELL_STATE);
+    vram = KRNL_REQUEST.data[2];
+    call(KRNL_REU_STATUS);
+    reu = KRNL_REQUEST.result;
+    cputs("\r\n");
+    for (row = 0; row < sizeof(details) / sizeof(details[0]); ++row) {
+        KRNL_REQUEST.style = 0;
+        call(KRNL_CONSOLE_POSITION);
+        KRNL_REQUEST.x = 0;
+        KRNL_REQUEST.count = CMDOS_LOGO_WIDTH;
+        KRNL_REQUEST.style = KRNL_TUI_ACCENT;
+        pixels = cmdos_logo[row];
+        for (column = 0; column < CMDOS_LOGO_WIDTH; ++column) {
+            KRNL_REQUEST.data[column] = *pixels == '#' ? CMDOS_LOGO_PIXEL : ' ';
+            if (*pixels) ++pixels;
+        }
+        call(KRNL_TUI_DRAW);
+        cputs("   ");
+        cputs(details[row]);
+        if (row == 4) {
+            print_unsigned(vram, 0, ' ');
+            cputs(" KiB VRAM");
+        } else if (row == 5) {
+            if (!reu) cputs(TXT_VER_NO_REU);
+            else {
+                print_unsigned(reu == KRNL_REU_16MIB ? 16384u : (unsigned int)reu << 6, 0, ' ');
+                cputs(" KiB");
+            }
+        } else if (row == 6) {
+            print_drive();
+        }
+        cputs("\r\n");
+    }
+    KRNL_REQUEST.style = 0;
+    call(KRNL_CONSOLE_POSITION);
+    for (column = 0; column < sizeof(cmdos_colors); ++column) {
+        KRNL_REQUEST.x = 43 + column * 3;
+        KRNL_REQUEST.count = 3;
+        KRNL_REQUEST.data[0] = 0;
+        KRNL_REQUEST.style = cmdos_colors[column] | 0x80;
+        call(KRNL_TUI_DRAW);
+    }
+    cputs("\r\n\r\n");
 }
 
 static void uppercase(char* text)
@@ -564,7 +624,7 @@ void main(void)
         print_unsigned(last_exit_code < 0 ? -(long)last_exit_code : last_exit_code, 0, ' ');
         cputs("\r\n");
     } else if (!strcmp(command_upper, "VER")) {
-        cputs("CMD-OS 0.2.0\r\n");
+        show_version();
     } else if (!strcmp(command_upper, "EXIT")) {
         KRNL_REQUEST.x = KRNL_SHELL_EXIT;
         call(KRNL_SHELL_ACTION);

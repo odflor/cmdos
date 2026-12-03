@@ -2,13 +2,13 @@
 
 [Lineamientos en español](lineamientos-cmd-os-es.md) · [English README](../README.md)
 
-This document records the project's decisions, current interfaces, and proposed next steps. The shell identifies itself as **CMD-OS 0.2.0**. Use the source code as the reference for the current implementation.
+This document records the project's decisions, current interfaces, and proposed next steps. The shell identifies itself as **CMD-OS 0.7.0**. Use the source code as the reference for the current implementation.
 
 ## Design and follow-up work
 
-### 1571 performance
+### Real C128 validation
 
-Measure BOOT loading and file reads through RUN and EDIT separately on drives that support fast transfers.
+CMD-OS ran successfully on a real C128 with a 1541 Ultimate II+ emulating a 1571. That completes the 1571 configuration test. Address keyboard mapping issues as they are reproduced. Swap works on real hardware. Measuring and reviewing REU swap performance remains future work.
 
 ### Private M: volume and Bank 1 sessions
 
@@ -21,12 +21,12 @@ Canceling the session menu with Esc preserves the command line and cursor positi
 - A snapshot records the declared RAM size, that many bytes from `$1000` in Bank 1, and the execution context. The context includes the cc65 zero page, CPU stack, MMU map, and application drive. The manager verifies the CRC before restoring. EDIT redraws the screen after resuming.
 - The loader closes its file before starting the CMDP. Session switching is blocked while an `M:` file is open or an IEC disk channel remains in the KERNAL logical file table.
 - `EXIT` lists suspended sessions and asks for confirmation. N or Esc returns to the shell. In the session menu, **Discard** discards the chosen session after confirmation and frees its blocks.
-- If the REU retains the volume across a restart, boot announces snapshots with a matching ABI, context size, language, and build identifier. Resume also checks the CRC and context. Real hardware tests and NeoRAM Remix support remain pending.
+- If the REU retains the volume across a restart, boot announces snapshots with a matching ABI, context size, language, and build identifier. Resume also checks the CRC and context. Swap has been tested on real hardware. Recovery after restarting with retained REU contents and NeoRAM Remix support remain pending.
 
 ## Platform and boot
 
 - Build for the Commodore 128 in native mode with cc65 (`-t c128`). The shell uses C, and application startups use ca65. The 80-column VDC console uses cc65 and KERNAL routines for screen, keyboard, and disk access.
-- `build.ps1` uses `c1541` to package `boot`, `kernel`, `shell`, `hello.cmd`, `mem.cmd`, `copy.cmd`, `help.cmd`, and `edit.cmd` into `build/cmd-os.d71` for a 1571 at device 8. `tools/make-boot-sector.ps1` installs and reserves track 1, sector 0. The sector loads `BOOT` through the KERNAL and jumps to `$A800`. `BOOT` displays a centered cyan logo in PETSCII half-block characters and a centered 78-character bar on line 22 with 15 colors moving in runs of three characters. It loads `KERNEL` at `$1400`. The kernel calls the loader to read the initial `SHELL` while the bar continues to move. This sequence bypasses BASIC 7.0.
+- `build.ps1` uses `c1541` to package `boot`, `kernel`, `shell`, `hello.cmd`, `mem.cmd`, `copy.cmd`, `help.cmd`, and `edit.cmd` into `build/cmd-os.d71` for a 1571 at device 8. `tools/make-boot-sector.ps1` installs and reserves track 1, sector 0. The sector loads `BOOT` through the KERNAL and jumps to `$A800`. `BOOT` displays a centered cyan logo in PETSCII half-block characters and a centered 78-character bar on line 22 with eight colors moving in runs of three characters in this order: white, light gray, dark gray, light blue, dark blue, light red, dark red, and yellow. It loads `KERNEL` at `$1400`. The kernel calls the loader to read the initial `SHELL` while the bar continues to move. This sequence bypasses BASIC 7.0.
 - The MMU exposes RAM at `$4000–$BFFF` and keeps the KERNAL, screen editor, and I/O visible. CMD-OS selects the VDC, disables the 40-column display, and enables 2 MHz mode.
 - `run-vice.ps1` launches `x128`. `-ReuSize` sets the emulated REU size in KiB, with a default of 16384. The scripts use cc65 and VICE paths on `D:`. `boot.cmd` is an alternative launcher that can attach an extra disk at device 9.
 
@@ -72,6 +72,8 @@ Operation codes cover text (`$20–$28`), keyboard and sessions (`$30–$32`), f
 ABI 1 uses a common mailbox with a 128-byte buffer. The gateway saves the cc65 zero page and switches to Bank 0 to serve calls from Bank 1. Those services run on the kernel's C stack, with IRQs enabled during the service. The gateway restores the CMDP context and map on return. Services cover screen clearing, text spans, cursor placement, key input, dialogs, and file open, transfer, and close.
 
 The palette in `src/kernel/cmdosk-abi.h` uses cyan on black and yellow for menus and dialogs. F7 opens the File, Edit, and Help menus. HELP or **Help → Help** opens the shortcut guide in a yellow popup. Every About dialog must show the program name followed by the credit “Made by Crazy Retro Boy” in the active language.
+
+`VER` shows the boot logo alongside the version, host, CPU, VDC and VRAM, REU, and active drive. The version and logo are defined in `src/runtime/cmdos-branding.h`.
 
 In every menu, a horizontal rule joined to both side borders must separate **Exit** from the other options.
 
@@ -119,6 +121,8 @@ The startup in `src/runtime/cmdos-app-crt0.s` selects the Bank 0 cc65 memory map
 | Kernel end through `$72FF` | Space available for kernel growth. |
 | `$7300–$B7FF` | 17.25 KiB window for a CMDP or the shell, including stack and workspace. |
 | `$B800–$BFFF` | Kernel C stack. |
+
+The design prioritizes the kernel, shell, and support programs and areas in Bank 0. Bank 1 is the primary space for CMDP applications and their workspace. The Bank 0 CMDP window makes use of available RAM. Its current location and size can change. When an area in Bank 0 needs to grow, the window can shrink or move to free the required space. When the map changes, update the loader, linker configurations, MEM output, and affected binaries together.
 
 The linker uses exclusive limits of `$B800` and `$C000` for Bank 0 and Bank 1. The runtime places the C stack after BSS. The build reads `__APP_STACK_TOP__` from the linker labels to calculate the declared RAM size. MEM uses `boot.map` to show the resident segments, available space, and both application windows. For any resources shared across banks, identify the buffer's bank because the same C address can refer to different RAM after an MMU change.
 
@@ -197,13 +201,12 @@ On another machine, clone the repository or update `main` with `git pull --ff-on
 .\run-vice.ps1
 ```
 
-Adjust the tool paths to match the installation. Check the build with `dir`, `run hello`, `run mem`, and `run edit`. Type filenames in the case shown by the drive. Cross-bank resource lending, batch files, and hardware tests for session recovery remain pending.
+Adjust the tool paths to match the installation. Check the build with `dir`, `run hello`, `run mem`, and `run edit`. Type filenames in the case shown by the drive. Cross-bank resource lending, batch files, and recovery after restart with retained REU contents remain pending.
 
 ## Suggested development order
 
-1. Verify native D71 boot and SEQ open/save on real hardware.
-2. Test the separate shell, bank gateway, and EDIT on real hardware.
-3. Move Bank 0 applications toward shared services and agree on an interface for lending resources across banks.
-4. Test lending the Bank 0 window to a Bank 1 application and reusing it for a Bank 0 application after return.
-5. Implement batch files and verify that external commands preserve shell state.
-6. Verify switching between two unsaved EDIT sessions and recovering them after restart with retained REU contents. Add the optional NeoRAM Remix driver.
+1. Fix keyboard mappings that cause issues on a real C128.
+2. Move Bank 0 applications toward shared services and define how to lend and reclaim RAM across banks.
+3. Implement batch files and preserve state across external commands. Review how to avoid repeated shell reloads when a loop runs Bank 0 CMDPs.
+4. Verify recovery after restarting with retained REU contents. Review swap performance with a REU later.
+5. Add the optional NeoRAM Remix driver.
