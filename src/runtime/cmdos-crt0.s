@@ -7,7 +7,7 @@
 .import zerobss, initlib, callmain
 
 .segment "LOADADDR"
-        .word $1400
+        .word $1300
 
 .segment "STARTUP"
         sei

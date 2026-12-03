@@ -259,11 +259,51 @@ static unsigned char run_requested(void)
     return 1;
 }
 
+static struct cmdosk_batch_frame batch_frames[KRNL_BATCH_DEPTH];
+static unsigned char batch_depth;
+
+static void shell_batch_service(void)
+{
+    struct cmdosk_batch_frame* frame;
+
+    switch (KRNL_REQUEST.x) {
+        case KRNL_BATCH_CLEAR:
+            batch_depth = 0;
+            return;
+        case KRNL_BATCH_POP:
+            if (batch_depth) --batch_depth;
+            return;
+    }
+    if (KRNL_REQUEST.x == KRNL_BATCH_PUSH && batch_depth < KRNL_BATCH_DEPTH) {
+        ++batch_depth;
+    } else if (!batch_depth || KRNL_REQUEST.x > KRNL_BATCH_PUT) {
+        return;
+    }
+    frame = &batch_frames[batch_depth - 1];
+    if (KRNL_REQUEST.x == KRNL_BATCH_GET)
+        memcpy(KRNL_REQUEST.data, frame, sizeof(*frame));
+    else
+        memcpy(frame, KRNL_REQUEST.data, sizeof(*frame));
+    KRNL_REQUEST.result = 1;
+}
+
 unsigned char krnl_shell_dispatch(void)
 {
     unsigned char device = KRNL_REQUEST.y;
     if (!shell_active) return 0;
     switch (KRNL_REQUEST.operation) {
+        case KRNL_SHELL_BATCH:
+            shell_batch_service();
+            break;
+        case KRNL_SHELL_MATCH:
+            /* The shell runs only while the Bank 1 application window is idle. */
+            if (KRNL_REQUEST.x == 255) break;
+            KRNL_REQUEST.count = 17;
+            if (KRNL_REQUEST.style)
+                krnl_bank1_store(CMDP_BANK1_START + (unsigned int)KRNL_REQUEST.x * 17);
+            else
+                krnl_bank1_fetch(CMDP_BANK1_START + (unsigned int)KRNL_REQUEST.x * 17);
+            break;
         case KRNL_SHELL_STATE:
             KRNL_REQUEST.y = current_drive;
             KRNL_REQUEST.data[0] = (unsigned char)last_exit_code;
@@ -369,7 +409,7 @@ void main(void)
             cmdp_arguments = "";
         } else if (shell_action == KRNL_SHELL_SESSIONS) {
             krnl_session_switch_pending();
-        } else if (shell_action == KRNL_SHELL_EXIT && krnl_session_confirm_exit()) {
+        } else if (shell_action == KRNL_SHELL_EXIT && krnl_session_confirm_exit(TXT_SESSION_ASK_EXIT)) {
             cputs(TXT_POWER_OFF);
             for (;;) cgetc();
         }

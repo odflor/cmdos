@@ -22,7 +22,7 @@
         bcs failed
         lda #MMU_CFG_CC65
         sta MMU_CR
-        jmp $A800
+        jmp $B100
 failed:
         ; Carry reports failure to the C128 autoboot routine.
         rts

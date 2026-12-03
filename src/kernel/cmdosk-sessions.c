@@ -136,7 +136,7 @@ void krnl_session_boot_notice(void)
     }
 }
 
-unsigned char krnl_session_confirm_exit(void)
+unsigned char krnl_session_confirm_exit(const char* question)
 {
     unsigned char slot, found = 0;
 
@@ -149,7 +149,8 @@ unsigned char krnl_session_confirm_exit(void)
         cputs("\r\n");
     }
     if (!found) return 1;
-    cputs(TXT_SESSION_ASK_EXIT);
+    cputs(TXT_SESSION_EXIT_WARNING);
+    cputs(question);
     found = confirm();
     cputs("\r\n");
     return found;

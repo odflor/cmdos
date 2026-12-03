@@ -25,12 +25,12 @@ Al cancelar el menú de sesiones con Esc, el intérprete conserva el texto en ed
 - El archivo guarda la longitud declarada por el CMDP, los bytes de Bank 1 desde `$1000` hasta cubrir esa longitud y el contexto de ejecución. El contexto incluye la página cero de CC65, la pila del procesador, el mapa MMU y la unidad de la aplicación. El gestor verifica el CRC antes de restaurar y `EDIT` repinta la pantalla completa al reanudar.
 - El cargador cierra su canal antes de transferir el control al CMDP. El gestor bloquea el cambio de sesión si hay un archivo abierto en `M:` o un canal de disco IEC en la tabla de archivos lógicos del KERNAL.
 - `EXIT` lista las sesiones suspendidas y pide confirmar el apagado. N y Esc vuelven al intérprete. En el menú de sesiones, **Descartar** permite elegir una sesión y liberar sus bloques después de confirmar.
-- Si la REU conserva el volumen al reiniciar, el arranque anuncia las sesiones cuya cabecera coincide con la ABI, el tamaño de contexto, el idioma y el identificador de compilación. La reanudación comprueba además el CRC y el contexto antes de transferir el control. El swap ya se probó en hardware real. Quedan por verificar la recuperación tras reiniciar con el contenido de la REU conservado y el controlador para NeoRAM Remix.
+- Si la REU conserva el volumen al reiniciar, el arranque anuncia las sesiones cuya cabecera coincide con la ABI, el tamaño de contexto, el idioma y el identificador de compilación. La reanudación comprueba además el CRC y el contexto antes de transferir el control. El swap ya se probó en hardware real. La recuperación de sesiones tras reiniciar se verificó satisfactoriamente en una C128 real con la persistencia de REU de la 1541 Ultimate II+. El controlador para NeoRAM Remix sigue pendiente.
 
 ## Plataforma y arranque del prototipo actual
 
 - Desarrollar para Commodore 128 en modo nativo, con CC65 (`-t c128`), C para el intérprete y ca65 para el arranque de aplicaciones. La consola usa el VDC de 80 columnas y las rutinas de pantalla, teclado y disco de CC65/KERNAL.
-- El artefacto principal es `build/cmd-os.d71` para la 1571 del dispositivo 8. `build.ps1` empaqueta `boot`, `kernel`, `shell`, `hello.cmd`, `mem.cmd`, `copy.cmd`, `help.cmd` y `edit.cmd` con `c1541`. `tools/make-boot-sector.ps1` instala y reserva la pista 1, sector 0. El sector carga `BOOT` mediante el KERNAL y salta a `$A800`. `BOOT` muestra en el VDC un logo cian centrado con caracteres PETSCII de medio bloque y una barra centrada de 78 caracteres en la línea 22, con ocho colores en tramos de tres caracteres, en orden blanco, gris claro, gris oscuro, azul claro, azul oscuro, rojo claro, rojo oscuro y amarillo. Carga `KERNEL` en `$1400`. El kernel invoca al cargador para leer el primer `SHELL` sin interrumpir la animación. El arranque prescinde de BASIC 7.0.
+- El artefacto principal es `build/cmd-os.d71` para la 1571 del dispositivo 8. `build.ps1` empaqueta `boot`, `kernel`, `shell`, `hello.cmd`, `mem.cmd`, `copy.cmd`, `help.cmd`, `run128.cmd`, `run64.cmd` y `edit.cmd` con `c1541`. `tools/make-boot-sector.ps1` instala y reserva la pista 1, sector 0. El sector carga `BOOT` mediante el KERNAL y salta a `$B100`. `BOOT` muestra en el VDC un logo cian centrado con caracteres PETSCII de medio bloque y una barra centrada de 78 caracteres en la línea 22, con ocho colores en tramos de tres caracteres, en orden blanco, gris claro, gris oscuro, azul claro, azul oscuro, rojo claro, rojo oscuro y amarillo. Carga `KERNEL` en `$1300`. El kernel invoca al cargador para leer el primer `SHELL` sin interrumpir la animación. El arranque prescinde de BASIC 7.0.
 - La MMU deja visible la RAM en `$4000–$BFFF` y conserva el KERNAL, el editor de pantalla y la E/S. CMD-OS selecciona el VDC de 80 columnas, desactiva la salida de 40 columnas y activa el modo de 2 MHz.
 - `run-vice.ps1` monta la imagen con `x128`. El parámetro `-ReuSize` selecciona la capacidad de la REU virtual en KiB. El valor predeterminado es 16384. Los scripts apuntan a rutas de CC65 y VICE en `D:`. `boot.cmd` es otro lanzador de VICE con rutas absolutas y un disco adicional en el dispositivo 9.
 
@@ -86,7 +86,7 @@ La ABI 1 usa un buzón común con operaciones y un búfer de 128 bytes. El puent
 
 La paleta de `src/kernel/cmdosk-abi.h` usa texto cian sobre negro y amarillo para menús y cuadros de diálogo. F7 abre Archivo, Edición y Ayuda. HELP y **Ayuda → Ayuda** muestran los atajos en un recuadro amarillo. **Acerca de** debe mostrar siempre el nombre del programa y debajo «Hecho por Crazy Retro Boy».
 
-`VER` muestra el logo del arranque junto a la versión, el equipo, CPU, VDC y VRAM, REU y unidad activa. La versión y el logo se definen en `src/runtime/cmdos-branding.h`.
+`VER` muestra el logo del arranque junto a la versión, el equipo, CPU, VDC y VRAM, REU y unidad activa. La paleta queda debajo de los datos y el intérprete recupera el cian al terminar. La versión y el logo se definen en `src/runtime/cmdos-branding.h`.
 
 En todo menú, una raya horizontal unida a ambos bordes laterales debe separar la opción **Salir** de las demás opciones.
 
@@ -121,7 +121,13 @@ El editor lee archivos SEQ de la unidad activa, acepta finales CR, LF o CRLF y g
 
 `src/cmdos.c` conserva el estado del intérprete, incluida la unidad activa, mientras `RUN` presta a una aplicación una zona temporal de RAM. El cargador lee primero la cabecera, comprueba los requisitos y copia el ejecutable directamente a su dirección de enlace. Cierra los canales antes de llamar a la entrada del programa. La ejecución es síncrona para el kernel, que vuelve a invocar el intérprete cuando la aplicación retorna. Cada binario se enlaza para su ubicación y el formato actual carece de un mecanismo de reubicación. La bandera declara compatibilidad y no modifica las direcciones del binario.
 
-Para los comandos externos por lotes, el intérprete deberá pasar argumentos y recibir un código de salida al recuperar el control. Así podrá seguir con la próxima línea y, más adelante, tomar decisiones según el resultado. La ABI 1 ya pasa argumentos y devuelve un código de salida que se puede consultar con `STATUS`. Quedan pendientes la sintaxis y el uso de este código en los lotes. También queda como ampliación la posibilidad de elegir un intérprete al arrancar mediante un archivo de configuración.
+### Lotes y ejecución nativa
+
+El intérprete ejecuta archivos SEQ con extensión `.bat`. Admite `ECHO`, `@`, `REM`, `GOTO`, `IF [NOT]` con `ERRORLEVEL`, `EXIST` o comparación de texto, `CALL`, `SHIFT`, `PAUSE` y `%0` a `%9`. El kernel conserva los estados del lote mientras el intérprete cede el control. Cada línea admite 79 caracteres y la profundidad máxima es de tres lotes activos. El canal se cierra antes de ejecutar cada comando. En VICE se verificó un lote que alterna CMDP de ambos bancos, comprueba sus códigos de salida y vuelve de un `CALL`, en inglés y español. `FOR`, las tuberías y la redirección quedan por implementar.
+
+`RUN128` y `RUN64` validan el PRG en una unidad IEC A: a D: y pasan por la comprobación de sesiones de `EXIT`. `RUN128` restaura el entorno nativo con BASIC 7 y 1 MHz. `RUN64` usa el cambio de modo del KERNAL, inicializa el entorno C64 y continúa en BASIC V2 o entrega el control al programa en código máquina. Ambos aceptan `BASIC` o una dirección decimal opcional. Por defecto, las cabeceras `$1C01` y `$0801` se tratan como BASIC en sus modos respectivos. En VICE se verificaron BASIC, código máquina en IEC 9 y la cancelación con una sesión suspendida para ambos comandos. Queda pendiente probarlos en una C128 real.
+
+Elegir el intérprete desde un archivo de configuración queda como ampliación.
 
 `src/apps/hello.c` valida el flujo mínimo. Muestra texto con `cputs`, obtiene los argumentos con `KRNL_ARGS`, espera una tecla con `KRNL_KEY_READ` y sale de `main`. La salida de `HELLO` permanece visible al volver al prompt.
 
@@ -132,7 +138,7 @@ El runtime de la aplicación (`src/runtime/cmdos-app-crt0.s`) selecciona el mapa
 | Rango | Uso o reserva actual |
 | --- | --- |
 | `$0002–$001B` | Reserva del enlazador para la página cero de CC65. El runtime guarda y restaura los bytes de trabajo de CC65. |
-| Desde `$1400` hasta el fin de la BSS | Área residente de CMD-OS, incluido el búfer de menús de 1 KiB en la BSS. El final se calcula en cada compilación. |
+| Desde `$1300` hasta el fin de la BSS | Área residente de CMD-OS, incluido el búfer de menús de 1 KiB en la BSS. El final se calcula en cada compilación. |
 | Fin de CMD-OS hasta `$72FF` | Margen para el crecimiento del kernel. |
 | `$7300–$B7FF` | Ventana de 17,25 KiB para un CMDP o el intérprete, incluidas su pila y su memoria de trabajo. |
 | `$B800–$BFFF` | Reserva de la pila de C del kernel. |
@@ -230,12 +236,13 @@ La imagen D71 y los demás resultados compilados se regeneran con `build.ps1`, p
 .\run-vice.ps1
 ```
 
-Adaptar las rutas a la instalación de cada equipo. La comprobación básica usa `dir`, `run hello`, `run mem` y `run edit`. Escribir en minúsculas los nombres de los archivos tal como figuran en el disco. Quedan pendientes el préstamo de recursos entre bancos, los lotes y la prueba de recuperación tras reiniciar con la REU conservada.
+Adaptar las rutas a la instalación de cada equipo. La comprobación básica usa `dir`, `run hello`, `run mem` y `run edit`. Escribir en minúsculas los nombres de los archivos tal como figuran en el disco. Quedan pendientes el préstamo de recursos entre bancos, las pruebas intensivas y optimizaciones de los lotes y la validación de RUN128 y RUN64 en una C128 real.
 
 ## Orden de evolución propuesto
 
 1. Corregir las asignaciones de teclas que presenten problemas en la C128 real.
 2. Adaptar las aplicaciones de banco 0 a los servicios comunes y definir cómo prestar y recuperar RAM entre bancos.
-3. Implementar los lotes y conservar su estado entre comandos externos. Revisar cómo evitar recargas repetidas del intérprete al ejecutar CMDP de banco 0 en un bucle.
-4. Verificar la recuperación tras reiniciar con el contenido de la REU conservado. Revisar más adelante la velocidad del swap con REU.
+3. Probar los lotes con más aplicaciones antes de optimizarlos. Evaluar la caché privada de SHELL en REU para evitar recargas desde IEC cuando un CMDP usa banco 0.
+4. Revisar más adelante la velocidad del swap con REU.
 5. Agregar el controlador opcional para NeoRAM Remix.
+6. Probar RUN128 y RUN64 en una C128 real.

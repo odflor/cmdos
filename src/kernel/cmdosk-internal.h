@@ -12,6 +12,7 @@ extern unsigned char current_drive;
 void krnl_bank1_prepare(unsigned char device);
 void krnl_bank1_finish(void);
 void krnl_bank1_store(unsigned int address);
+void __fastcall__ krnl_bank1_fetch(unsigned int address);
 int krnl_bank1_run(unsigned int address);
 void krnl_keyboard_editor_keys(unsigned char enable);
 

@@ -16,8 +16,6 @@
 static const unsigned char signature[] = {0x4B, 0x53, 0x57, 0x50, KRNL_ABI_VERSION};
 static const unsigned long build_tag = CMDOS_BUILD_TAG;
 
-void __fastcall__ krnl_bank1_fetch(unsigned int address);
-
 static unsigned char progress_cells;
 static unsigned int progress_step;
 

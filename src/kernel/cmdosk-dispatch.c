@@ -1,3 +1,4 @@
+#include "../locale/locale.h"
 #include <conio.h>
 #include <cbm.h>
 #include <string.h>
@@ -36,12 +37,16 @@ void krnl_service_dispatch(void)
             strcpy((char*)KRNL_REQUEST.data, cmdp_arguments);
             KRNL_REQUEST.y = current_drive;
             break;
+        case KRNL_NATIVE_EXIT:
+            if (krnl_disk_busy()) cputs(TXT_SESSION_CLOSE_FILES "\r\n");
+            else KRNL_REQUEST.result = krnl_session_confirm_exit(TXT_SESSION_ASK_NATIVE);
+            break;
         case KRNL_TUI_CLEAR:
             krnl_tui_reset();
             cursor(0);
             break;
         case KRNL_TUI_DRAW:
-            if (KRNL_REQUEST.y < 24 && KRNL_REQUEST.x < KRNL_TUI_WIDTH &&
+            if (KRNL_REQUEST.y < 25 && KRNL_REQUEST.x < KRNL_TUI_WIDTH &&
                 KRNL_REQUEST.count <= KRNL_TUI_WIDTH - KRNL_REQUEST.x) {
                 krnl_tui_text_span(KRNL_REQUEST.x, KRNL_REQUEST.y, KRNL_REQUEST.count,
                           KRNL_REQUEST.style, KRNL_REQUEST.data);

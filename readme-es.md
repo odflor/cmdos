@@ -8,7 +8,7 @@ Esta es la versión de trabajo en español. Cuando se solicite actualizar este a
 
 Command-OS es un entorno de trabajo al estilo DOS para el Commodore 128 en modo nativo. Arranca desde una imagen D71 en la unidad 1571 del dispositivo 8, usa la pantalla VDC de 80 columnas y trabaja con la CPU a 2 MHz. Al iniciar, informa la memoria de video instalada y la presencia de una REU.
 
-El proyecto reúne una consola de comandos, un editor de texto SEQ y servicios compartidos para aplicaciones nativas. Con una REU compatible de 128 KiB o más, también ofrece el disco en memoria `M:` y permite suspender aplicaciones de Bank 1 y retomarlas más tarde. Command-OS está en desarrollo. Los archivos por lotes y el soporte de NeoRAM Remix quedan para una etapa posterior.
+El proyecto reúne una consola de comandos, un editor de texto SEQ y servicios compartidos para aplicaciones nativas. Con una REU compatible de 128 KiB o más, también ofrece el disco en memoria `M:` y permite suspender aplicaciones de Bank 1 y retomarlas más tarde. Command-OS está en desarrollo. Incluye archivos por lotes y los comandos `RUN128` y `RUN64` para programas nativos. El soporte de NeoRAM Remix queda para una etapa posterior.
 
 La edición predeterminada está en inglés. Para usar la interfaz en español,
 montá `build/cmd-os-es.d71` o iniciá VICE con `-Language es`.
@@ -31,6 +31,14 @@ En VICE, montá `build/cmd-os-es.d71` en la 1571 del dispositivo 8 y usá la pan
 
 Los nombres de archivo distinguen mayúsculas y minúsculas. Admiten hasta 16 caracteres PETSCII con letras, dígitos, guiones y guiones bajos, más un punto opcional para separar la extensión. Escribilos sin espacios. Los comandos de archivo admiten patrones con `*` y `?`. Los archivos que genera Command-OS usan minúsculas.
 
+### Ejecutar lotes y programas nativos
+
+Guardá un lote como archivo SEQ con extensión `.bat` y ejecutalo por nombre o con `RUN tarea.bat argumento`. Admite comandos internos y CMDP de ambos bancos, `ECHO`, `@`, `REM`, `GOTO`, `IF`, `CALL`, `SHIFT`, `PAUSE` y los argumentos `%0` a `%9`. Cada línea admite hasta 79 caracteres y puede haber hasta tres lotes activos.
+
+- `RUN128 A:programa.prg` sale de CMD-OS y ejecuta un PRG nativo en modo C128 con BASIC 7.
+- `RUN64 B:programa.prg` sale de CMD-OS, cambia a modo C64 y ejecuta el PRG con BASIC V2 disponible. Usá la salida de video de 40 columnas para ver ese modo.
+- En ambos comandos, podés agregar `BASIC` para forzar BASIC o una dirección decimal para indicar la entrada de código máquina. Si hay sesiones suspendidas, podés cancelar la salida con Esc.
+
 ### Editar documentos
 
 `EDIT` abre un documento vacío. `EDIT notas` abre `notas.txt` en la unidad activa. El editor agrega `.txt` a los nombres sin extensión, y conserva las extensiones explícitas. Los documentos siguen siendo archivos SEQ. Si el archivo aún no existe, inicia un documento vacío y propone ese nombre al guardar. El editor admite documentos de hasta 31 KiB en IEC o en `M:`.
@@ -48,7 +56,7 @@ Con `M:` montado, pulsá **Alt+Tab** desde el editor o la consola para abrir **I
 
 ## 3. Estructura interna para desarrolladores
 
-El kernel comienza en `$1400` del **banco 0**. El intérprete es un binario separado, `shell`, que procesa la línea de comandos y pide servicios por la ABI 1. El kernel conserva la unidad activa y el último código de salida. `src/apps/` contiene el intérprete y las aplicaciones. `src/kernel/` contiene el despacho de servicios, la consola, los archivos y las sesiones.
+El kernel comienza en `$1300` del **banco 0**. El intérprete es un binario separado, `shell`, que procesa la línea de comandos y pide servicios por la ABI 1. El kernel conserva la unidad activa y el último código de salida. `src/apps/` contiene el intérprete y las aplicaciones. `src/kernel/` contiene el despacho de servicios, la consola, los archivos y las sesiones.
 
 - **Carga de aplicaciones.** Bank 0 presta 17,25 KiB en `$7300–$B7FF` a un CMDP o al intérprete. El kernel recarga el intérprete desde la unidad 8 después de un CMDP de Bank 0. Bank 1 presta 44 KiB en `$1000–$BFFF`. Cada CMDP reparte su ventana entre código, datos y pila y declara en su cabecera v1 la RAM que necesita y los bytes que se cargan desde el disco.
 - **ABI 1.** Los CMDP invocan servicios mediante la puerta en `$0E00` y el buzón en `$0F70`, con un búfer de 128 bytes. El puente conserva el contexto de Bank 1, cambia el mapa de la MMU para atender el servicio y restaura el mapa de la aplicación. El contrato en C está en [`src/kernel/cmdosk-abi.h`](src/kernel/cmdosk-abi.h).
@@ -78,7 +86,7 @@ Los comandos anteriores usan la edición inglesa. Agregá `-Language es` a ambos
 para compilar y ejecutar la edición española. Cada D71 contiene solo los textos
 de su idioma.
 
-El build genera `build/cmd-os.d71` con el sector de arranque, `boot`, `kernel`, `shell` y los CMDP `hello.cmd`, `mem.cmd`, `copy.cmd`, `help.cmd` y `edit.cmd`. También deja los binarios intermedios y el mapa de enlace `build/boot.map`. El lanzador abre la imagen principal en la 1571 del dispositivo 8 y configura el emulador con 80 columnas, 16 KiB de VRAM y 16 MiB de REU por defecto. Usá `-ReuSize 128`, `-ReuSize 256` o `-ReuSize 512` para probar los tamaños estándar. Para probar el arranque, ejecutá `DIR`, `HELP`, `MEM` y `EDIT` en la consola.
+El build genera `build/cmd-os.d71` con el sector de arranque, `boot`, `kernel`, `shell` y los CMDP `hello.cmd`, `mem.cmd`, `copy.cmd`, `help.cmd`, `run128.cmd`, `run64.cmd` y `edit.cmd`. También deja los binarios intermedios y el mapa de enlace `build/boot.map`. El lanzador abre la imagen principal en la 1571 del dispositivo 8 y configura el emulador con 80 columnas, 16 KiB de VRAM y 16 MiB de REU por defecto. Usá `-ReuSize 128`, `-ReuSize 256` o `-ReuSize 512` para probar los tamaños estándar. Para probar el arranque, ejecutá `DIR`, `HELP`, `MEM` y `EDIT` en la consola.
 
 ## 5. Filosofía de Command-OS
 

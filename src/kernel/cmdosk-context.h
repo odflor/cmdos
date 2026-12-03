@@ -16,6 +16,6 @@ unsigned char krnl_session_menu(void);
 void krnl_session_switch_pending(void);
 
 void krnl_session_boot_notice(void);
-unsigned char krnl_session_confirm_exit(void);
+unsigned char krnl_session_confirm_exit(const char* question);
 
 #endif

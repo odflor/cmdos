@@ -22,6 +22,7 @@ static void call(unsigned char operation)
     service();
 }
 
+#define DOS_SHELL_MATCH_SCRATCH
 #include "dos-directory.h"
 
 static void write_text(const char* text, unsigned char raw)
@@ -146,6 +147,11 @@ static void show_version(void)
         KRNL_REQUEST.style = cmdos_colors[column] | 0x80;
         call(KRNL_TUI_DRAW);
     }
+    /* A zero-width span restores the console color without drawing a cell. */
+    KRNL_REQUEST.x = 0;
+    KRNL_REQUEST.count = 0;
+    KRNL_REQUEST.style = KRNL_TUI_TEXT;
+    call(KRNL_TUI_DRAW);
     cputs("\r\n\r\n");
 }
 
@@ -368,16 +374,6 @@ static void request_run(unsigned char device, const char* name,
     call(KRNL_SHELL_ACTION);
 }
 
-static void request_command(char* name, unsigned char flags)
-{
-    char* tail = name + strcspn(name, " \t");
-    if (*tail) {
-        *tail++ = 0;
-        trim_left(&tail);
-    }
-    request_run(current_drive, name, tail, flags);
-}
-
 static void select_drive(unsigned char drive)
 {
     KRNL_REQUEST.y = drive;
@@ -533,7 +529,7 @@ static unsigned char confirm_delete(void)
 static void file_command(char* args, unsigned char rename)
 {
     Path src, dst;
-    char name[17];
+    char name[17], matched[17];
     char* source = 0;
     char* target = 0;
     char* word;
@@ -562,8 +558,9 @@ static void file_command(char* args, unsigned char rename)
         if (!confirm_delete()) return;
     }
     for (i = 0; i < match_count; ++i) {
+        read_match(i, matched);
         if (rename) {
-            if (!dos_destination(dst.name, matches[i], name)) {
+            if (!dos_destination(dst.name, matched, name)) {
                 cputs(TXT_BAD_FILENAME);
                 continue;
             }
@@ -573,13 +570,13 @@ static void file_command(char* args, unsigned char rename)
         } else {
             if (ask) {
                 cputs(TXT_DELETE_FILE);
-                write_text(matches[i], 1);
+                write_text(matched, 1);
                 cputs("?");
                 if (!confirm_delete()) continue;
             }
             strcpy(request, "s0:");
         }
-        strcat(request, matches[i]);
+        strcat(request, matched);
         KRNL_REQUEST.device = src.device;
         call(KRNL_DISK_COMMAND);
         result = KRNL_REQUEST.result;
@@ -592,31 +589,70 @@ usage:
     cputs(rename ? TXT_RENAME_USAGE : TXT_DELETE_USAGE);
 }
 
-void main(void)
+#include "dos-batch.h"
+
+static void request_command(char* command, unsigned char flags, unsigned char nested)
 {
-    char* command;
+    char* name = next_word(&command);
+
+    trim_left(&command);
+    if (!*name) {
+        cputs(nested ? TXT_BATCH_CALL : TXT_RUN_USAGE);
+    } else if (!batch_start(name, command, nested)) {
+        if (nested) cputs(TXT_BATCH_CALL);
+        else request_run(current_drive, name, command, flags);
+    }
+}
+
+static void execute_command(char* command)
+{
     char command_upper[CMDLINE_SIZE];
+    char* args;
+    unsigned char key;
 
-    call(KRNL_SHELL_STATE);
-    current_drive = KRNL_REQUEST.y;
-    volume_mounted = KRNL_REQUEST.result;
-    volume_slots = KRNL_REQUEST.count;
-    last_exit_code = (int)(KRNL_REQUEST.data[0] | ((unsigned int)KRNL_REQUEST.data[1] << 8));
-
-    prompt();
-    if (!read_command()) return;
-    command = command_line;
     trim_left(&command);
     trim_right(command);
     strcpy(command_upper, command);
     uppercase(command_upper);
 
-    if (!strcmp(command_upper, "DIR") || !strncmp(command_upper, "DIR ", 4)) directory_command(command + 3);
+    if (!*command || (batch_active && *command == ':') ||
+        !strcmp(command_upper, "REM") || !strncmp(command_upper, "REM ", 4)) return;
+    if (!strcmp(command_upper, "ECHO ON") || !strcmp(command_upper, "ECHO OFF")) {
+        if (batch_active) {
+            batch.echo = command_upper[6] == 'N';
+            batch_state(KRNL_BATCH_PUT);
+        }
+    } else if (!strcmp(command_upper, "ECHO")) {
+        cputs(!batch_active || batch.echo ? TXT_BATCH_ECHO_ON : TXT_BATCH_ECHO_OFF);
+    } else if (!strncmp(command_upper, "ECHO ", 5) || !strcmp(command_upper, "ECHO.")) {
+        if (command[4] == ' ') cputs(command + 5);
+        cputs("\r\n");
+    } else if (!strcmp(command_upper, "CALL") || !strncmp(command_upper, "CALL ", 5)) {
+        request_command(command + 4, 0, 1);
+    } else if (!strcmp(command_upper, "PAUSE")) {
+        cputs(TXT_BATCH_PAUSE);
+        key = cgetc();
+        cputs("\r\n");
+        if (batch_active && (key == CH_STOP || key == CH_ESC))
+            batch_state(KRNL_BATCH_CLEAR);
+    } else if (!strncmp(command_upper, "IF ", 3)) {
+        batch_if(command + 3);
+    } else if (batch_active && (!strcmp(command_upper, "GOTO") ||
+                               !strncmp(command_upper, "GOTO ", 5))) {
+        args = command + 4;
+        trim_left(&args);
+        batch_goto(args);
+    } else if (batch_active && !strcmp(command_upper, "SHIFT")) {
+        if (batch.shift < sizeof(batch.arguments)) ++batch.shift;
+        batch_state(KRNL_BATCH_PUT);
+    } else if (!strcmp(command_upper, "DIR") || !strncmp(command_upper, "DIR ", 4)) directory_command(command + 3);
     else if (!strcmp(command_upper, "RUN") || !strncmp(command_upper, "RUN ", 4)) {
-        command += 3;
-        trim_left(&command);
-        if (*command) request_command(command, 0);
-        else cputs(TXT_RUN_USAGE);
+        request_command(command + 3, 0, 0);
+    } else if (!strcmp(command_upper, "RUN128") || !strncmp(command_upper, "RUN128 ", 7) ||
+               !strcmp(command_upper, "RUN64") || !strncmp(command_upper, "RUN64 ", 6)) {
+        args = command + (command_upper[3] == '6' ? 5 : 6);
+        trim_left(&args);
+        request_run(8, command_upper[3] == '6' ? "run64.cmd" : "run128.cmd", args, 0);
     } else if (!strcmp(command_upper, "HELP")) {
         request_run(8, "help.cmd", "", KRNL_RUN_QUIET_STATUS);
     } else if (!strcmp(command_upper, "STATUS")) {
@@ -654,6 +690,42 @@ void main(void)
         }
     } else if (!strcmp(command_upper, "FORMAT M:")) format_reu_volume(0);
     else if (!strcmp(command_upper, "FORMAT M: /F")) format_reu_volume(1);
-    else if (*command) request_command(command, KRNL_RUN_IMPLICIT);
+    else request_command(command, KRNL_RUN_IMPLICIT, 0);
+}
+
+void main(void)
+{
+    char expanded[CMDLINE_SIZE];
+    char* command;
+    unsigned char echo;
+
+    call(KRNL_SHELL_STATE);
+    current_drive = KRNL_REQUEST.y;
+    volume_mounted = KRNL_REQUEST.result;
+    volume_slots = KRNL_REQUEST.count;
+    last_exit_code = (int)(KRNL_REQUEST.data[0] | ((unsigned int)KRNL_REQUEST.data[1] << 8));
+
+    batch_active = batch_next();
+    if (!batch_active) {
+        prompt();
+        if (read_command()) execute_command(command_line);
+        return;
+    }
+    command = command_line;
+    trim_left(&command);
+    if (!*command || *command == ':') return;
+    echo = batch.echo && *command != '@';
+    if (*command == '@') ++command;
+    if (!batch_expand(expanded, command)) {
+        cputs(TXT_BATCH_READ);
+        batch_state(KRNL_BATCH_POP);
+        return;
+    }
+    if (echo) {
+        prompt();
+        cputs(expanded);
+        cputs("\r\n");
+    }
+    execute_command(expanded);
 }
 

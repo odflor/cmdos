@@ -29,11 +29,23 @@ enum cmdosk_shell_operation {
     KRNL_SHELL_KEY = 0x32,
     KRNL_DIR_OPEN = 0x48, KRNL_DIR_NEXT, KRNL_DIR_CLOSE,
     KRNL_SHELL_STATE = 0x61, KRNL_SHELL_ACTION, KRNL_SHELL_DRIVE,
-    KRNL_SHELL_FORMAT
+    KRNL_SHELL_FORMAT, KRNL_SHELL_BATCH, KRNL_SHELL_MATCH
 };
 enum cmdosk_shell_action {
     KRNL_SHELL_RUN = 1, KRNL_SHELL_SESSIONS, KRNL_SHELL_EXIT
 };
+/* SHELL_BATCH keeps interpreter state while a CMDP owns Bank 0.
+ * x selects an operation, count is the frame size for GET/PUT/PUSH. */
+enum cmdosk_batch_operation {
+    KRNL_BATCH_GET, KRNL_BATCH_PUT, KRNL_BATCH_PUSH, KRNL_BATCH_POP, KRNL_BATCH_CLEAR
+};
+#define KRNL_BATCH_DEPTH 3
+struct cmdosk_batch_frame {
+    unsigned int position;
+    unsigned char device, echo, shift;
+    char name[17], arguments[80];
+};
+
 #define KRNL_RUN_IMPLICIT 1
 #define KRNL_RUN_QUIET_STATUS 2
 #define KRNL_SHELL_ARGUMENT_OFFSET 17
@@ -68,6 +80,7 @@ enum cmdosk_operation {
     KRNL_DISK_COMMAND    = 0x45,
     KRNL_COPY            = 0x47,
     KRNL_REU_STATUS      = 0x50,
+    KRNL_NATIVE_EXIT     = 0x51, /* Checks open disk channels and suspended sessions. */
     KRNL_ARGS            = 0x60
 };
 /* SESSION_KEY returns the key in result and the session event in count. */

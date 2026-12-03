@@ -43,7 +43,7 @@ $cl65 = Join-Path $Cc65Bin 'cl65.exe'
     (Join-Path $projectRoot 'src\apps\shell.c') $appCrt0
 if ($LASTEXITCODE -ne 0) { throw 'CC65 no pudo compilar el interprete.' }
 $shellSize = (Get-Item -LiteralPath $shell).Length
-if ($shellSize -gt (0xA800 - 0x7300)) {
+if ($shellSize -gt (0xB100 - 0x7300)) {
     throw 'El interprete invade el cargador durante el arranque.'
 }
 [IO.File]::WriteAllBytes($shellImage, [byte[]](@($languageId) + [IO.File]::ReadAllBytes($shell)))
@@ -123,12 +123,20 @@ function Get-AppRamSize([string] $Labels, [int] $LoadAddress) {
     return [Convert]::ToInt32($match.Groups[1].Value, 16) - $LoadAddress
 }
 
-foreach ($app in 'hello', 'mem', 'copy', 'help') {
+foreach ($app in 'hello', 'mem', 'copy', 'help', 'run128', 'run64') {
     $appSource = Join-Path $projectRoot "src\apps\$app.c"
     $appRaw = Join-Path $buildDir "$app.raw"
     $appCmd = Join-Path $buildDir "$app.cmd"
     $labels = Join-Path $buildDir "$app.lbl"
-    & $cl65 -t c128 -O @localeFlags -I $buildDir -C $appCfg -Ln $labels -o $appRaw $appSource $appCrt0
+    $extraSources = @()
+    $appFlags = @()
+    if ($app -in 'run128', 'run64') {
+        $appSource = Join-Path $projectRoot 'src\apps\run-native.c'
+        $mode = $app.Substring(3)
+        $extraSources += Join-Path $projectRoot "src\runtime\cmdos-native$mode.s"
+        if ($app -eq 'run64') { $appFlags = @('-D', 'CMDOS_RUN64') }
+    }
+    & $cl65 -t c128 -O @localeFlags @appFlags -I $buildDir -C $appCfg -Ln $labels -o $appRaw $appSource $appCrt0 @extraSources
     if ($LASTEXITCODE -ne 0) { throw "CC65 no pudo compilar la aplicacion $app." }
 
     & (Join-Path $projectRoot 'tools\make-cmd-program.ps1') `
@@ -158,6 +166,8 @@ $c1541 = Join-Path $viceBin 'c1541.exe'
     -write (Join-Path $buildDir 'mem.cmd') mem.cmd `
     -write (Join-Path $buildDir 'copy.cmd') copy.cmd `
     -write (Join-Path $buildDir 'help.cmd') help.cmd `
+    -write (Join-Path $buildDir 'run128.cmd') run128.cmd `
+    -write (Join-Path $buildDir 'run64.cmd') run64.cmd `
     -write $editCmd edit.cmd
 if ($LASTEXITCODE -ne 0) { throw "VICE c1541 no pudo crear la imagen D71." }
 

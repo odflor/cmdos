@@ -5,7 +5,7 @@
 .import zerobss, initlib, _main, _boot_load_shell, _boot_status
 
 .segment "LOADADDR"
-        .word $A800
+        .word $B100
 
 .segment "STARTUP"
         jmp start

@@ -6,7 +6,7 @@
 
 Command-OS is a DOS-style working environment for the Commodore 128 in native mode. It boots from a D71 disk image on a 1571 at IEC device 8, uses the 80-column VDC display, and runs the CPU at 2 MHz. At startup, it reports installed video memory and whether a RAM Expansion Unit (REU) is present.
 
-Command-OS includes a command shell, a SEQ text editor, and shared services for native applications. With a compatible REU of at least 128 KiB, it also provides the `M:` RAM drive and lets you suspend and resume Bank 1 applications. The default interface is English. A Spanish edition is also available. Batch files and NeoRAM Remix support are planned.
+Command-OS includes a command shell, a SEQ text editor, and shared services for native applications. With a compatible REU of at least 128 KiB, it also provides the `M:` RAM drive and lets you suspend and resume Bank 1 applications. The default interface is English. A Spanish edition is also available. Batch files and the `RUN128` and `RUN64` commands are available. NeoRAM Remix support is planned.
 
 ## 2. User guide
 
@@ -26,6 +26,14 @@ In VICE, mount `build/cmd-os.d71` on the 1571 at device 8 and use the 80-column 
 
 Filenames are case-sensitive and can contain up to 16 PETSCII characters. Use letters, digits, hyphens, underscores, and an optional period before the extension. File commands accept `*` and `?` wildcards. Command-OS generates lowercase filenames.
 
+### Running batch files and native programs
+
+Store a batch file as SEQ with a `.bat` extension and run it by name or with `RUN task.bat argument`. It supports built-in commands and CMDPs in both banks, `ECHO`, `@`, `REM`, `GOTO`, `IF`, `CALL`, `SHIFT`, `PAUSE`, and arguments `%0` through `%9`. Lines may contain up to 79 characters, and up to three batch files can be active.
+
+- `RUN128 A:program.prg` exits CMD-OS and starts a native PRG in C128 mode with BASIC 7.
+- `RUN64 B:program.prg` exits CMD-OS, switches to C64 mode, and starts the PRG with BASIC V2 available. Use the 40-column video output for this mode.
+- Both commands accept `BASIC` to force BASIC or a decimal machine-code entry address. If sessions are suspended, press Esc to cancel the exit.
+
 ### Editing documents
 
 `EDIT` opens a blank document. `EDIT notes` opens `notes.txt` on the active drive. The editor adds `.txt` when you omit the extension and keeps any extension you provide. If the file does not exist, the editor starts a blank document and suggests that name when you save. It supports SEQ documents of up to 31 KiB on IEC drives or `M:`.
@@ -43,7 +51,7 @@ With `M:` mounted, press **Alt+Tab** from the editor or shell to open **Switch s
 
 ## 3. Architecture for developers
 
-The kernel starts at `$1400` in **Bank 0**. The separate `shell` binary parses commands and requests services through ABI 1. The kernel keeps the active drive and the last exit code. `src/apps/` contains the shell and applications. `src/kernel/` contains the service dispatcher, console, file services, and session manager.
+The kernel starts at `$1300` in **Bank 0**. The separate `shell` binary parses commands and requests services through ABI 1. The kernel keeps the active drive and the last exit code. `src/apps/` contains the shell and applications. `src/kernel/` contains the service dispatcher, console, file services, and session manager.
 
 - **Application loading.** Bank 0 provides a 17.25 KiB window at `$7300–$B7FF` for either a CMDP or the shell. The kernel reloads the shell from device 8 after running a Bank 0 CMDP. Bank 1 provides 44 KiB at `$1000–$BFFF`. Each CMDP divides its window among code, data, and stack and declares its total RAM requirement and on-disk payload size in its v1 header.
 - **ABI 1.** CMDPs call services through a gateway at `$0E00` and a mailbox at `$0F70` with a 128-byte buffer. The gateway saves the Bank 1 context, switches the MMU map to service the call, and restores the application's map. See the [C interface](src/kernel/cmdosk-abi.h).
@@ -73,7 +81,7 @@ The default commands build and launch the English edition. Pass `-Language es`
 to both scripts to build and launch the Spanish edition at
 `build/cmd-os-es.d71`. Each D71 contains only its own language.
 
-The build creates `build/cmd-os.d71` with the boot sector, `boot`, `kernel`, `shell`, and the CMDPs `hello.cmd`, `mem.cmd`, `copy.cmd`, `help.cmd`, and `edit.cmd`. Intermediate files and the linker map `build/boot.map` also go in `build/`. The launcher attaches the image to a 1571 at device 8 and configures 80 columns, 16 KiB of VRAM, and a 16 MiB REU by default. Use `-ReuSize 128`, `-ReuSize 256`, or `-ReuSize 512` to test standard REU sizes. Try `DIR`, `HELP`, `MEM`, and `EDIT` at the prompt.
+The build creates `build/cmd-os.d71` with the boot sector, `boot`, `kernel`, `shell`, and the CMDPs `hello.cmd`, `mem.cmd`, `copy.cmd`, `help.cmd`, `run128.cmd`, `run64.cmd`, and `edit.cmd`. Intermediate files and the linker map `build/boot.map` also go in `build/`. The launcher attaches the image to a 1571 at device 8 and configures 80 columns, 16 KiB of VRAM, and a 16 MiB REU by default. Use `-ReuSize 128`, `-ReuSize 256`, or `-ReuSize 512` to test standard REU sizes. Try `DIR`, `HELP`, `MEM`, and `EDIT` at the prompt.
 
 ## 5. Project philosophy
 

@@ -21,12 +21,12 @@ Canceling the session menu with Esc preserves the command line and cursor positi
 - A snapshot records the declared RAM size, that many bytes from `$1000` in Bank 1, and the execution context. The context includes the cc65 zero page, CPU stack, MMU map, and application drive. The manager verifies the CRC before restoring. EDIT redraws the screen after resuming.
 - The loader closes its file before starting the CMDP. Session switching is blocked while an `M:` file is open or an IEC disk channel remains in the KERNAL logical file table.
 - `EXIT` lists suspended sessions and asks for confirmation. N or Esc returns to the shell. In the session menu, **Discard** discards the chosen session after confirmation and frees its blocks.
-- If the REU retains the volume across a restart, boot announces snapshots with a matching ABI, context size, language, and build identifier. Resume also checks the CRC and context. Swap has been tested on real hardware. Recovery after restarting with retained REU contents and NeoRAM Remix support remain pending.
+- If the REU retains the volume across a restart, boot announces snapshots with a matching ABI, context size, language, and build identifier. Resume also checks the CRC and context. Swap has been tested on real hardware. Session recovery after restart was verified on a real C128 using the 1541 Ultimate II+ with REU persistence enabled. NeoRAM Remix support remains pending.
 
 ## Platform and boot
 
 - Build for the Commodore 128 in native mode with cc65 (`-t c128`). The shell uses C, and application startups use ca65. The 80-column VDC console uses cc65 and KERNAL routines for screen, keyboard, and disk access.
-- `build.ps1` uses `c1541` to package `boot`, `kernel`, `shell`, `hello.cmd`, `mem.cmd`, `copy.cmd`, `help.cmd`, and `edit.cmd` into `build/cmd-os.d71` for a 1571 at device 8. `tools/make-boot-sector.ps1` installs and reserves track 1, sector 0. The sector loads `BOOT` through the KERNAL and jumps to `$A800`. `BOOT` displays a centered cyan logo in PETSCII half-block characters and a centered 78-character bar on line 22 with eight colors moving in runs of three characters in this order: white, light gray, dark gray, light blue, dark blue, light red, dark red, and yellow. It loads `KERNEL` at `$1400`. The kernel calls the loader to read the initial `SHELL` while the bar continues to move. This sequence bypasses BASIC 7.0.
+- `build.ps1` uses `c1541` to package `boot`, `kernel`, `shell`, `hello.cmd`, `mem.cmd`, `copy.cmd`, `help.cmd`, `run128.cmd`, `run64.cmd`, and `edit.cmd` into `build/cmd-os.d71` for a 1571 at device 8. `tools/make-boot-sector.ps1` installs and reserves track 1, sector 0. The sector loads `BOOT` through the KERNAL and jumps to `$B100`. `BOOT` displays a centered cyan logo in PETSCII half-block characters and a centered 78-character bar on line 22 with eight colors moving in runs of three characters in this order: white, light gray, dark gray, light blue, dark blue, light red, dark red, and yellow. It loads `KERNEL` at `$1300`. The kernel calls the loader to read the initial `SHELL` while the bar continues to move. This sequence bypasses BASIC 7.0.
 - The MMU exposes RAM at `$4000–$BFFF` and keeps the KERNAL, screen editor, and I/O visible. CMD-OS selects the VDC, disables the 40-column display, and enables 2 MHz mode.
 - `run-vice.ps1` launches `x128`. `-ReuSize` sets the emulated REU size in KiB, with a default of 16384. The scripts use cc65 and VICE paths on `D:`. `boot.cmd` is an alternative launcher that can attach an extra disk at device 9.
 
@@ -73,7 +73,7 @@ ABI 1 uses a common mailbox with a 128-byte buffer. The gateway saves the cc65 z
 
 The palette in `src/kernel/cmdosk-abi.h` uses cyan on black and yellow for menus and dialogs. F7 opens the File, Edit, and Help menus. HELP or **Help → Help** opens the shortcut guide in a yellow popup. Every About dialog must show the program name followed by the credit “Made by Crazy Retro Boy” in the active language.
 
-`VER` shows the boot logo alongside the version, host, CPU, VDC and VRAM, REU, and active drive. The version and logo are defined in `src/runtime/cmdos-branding.h`.
+`VER` shows the boot logo alongside the version, host, CPU, VDC and VRAM, REU, and active drive. The palette sits below the system details, and the shell returns to cyan afterward. The version and logo are defined in `src/runtime/cmdos-branding.h`.
 
 In every menu, a horizontal rule joined to both side borders must separate **Exit** from the other options.
 
@@ -108,7 +108,13 @@ EDIT reads CR, LF, and CRLF and saves PETSCII SEQ with CR line endings. The 31 K
 
 `src/cmdos.c` keeps shell state while RUN lends RAM to a CMDP. The loader checks the header, reads the payload at its link address, closes the channel, and calls the entry point. The kernel waits for the CMDP and invokes the shell again on return. Each executable has fixed internal addresses and is linked for its load address.
 
-ABI 1 already supplies arguments and exit codes for future batch files. Batch syntax, flow control, and selecting a shell via a boot configuration file remain open. `src/apps/hello.c` demonstrates the flow. It prints text, reads `KRNL_ARGS`, waits via `KRNL_KEY_READ`, and returns from `main`. Its output stays visible when the prompt returns.
+### Batch files and native execution
+
+The shell runs SEQ files with a `.bat` extension. It supports `ECHO`, `@`, `REM`, `GOTO`, `IF [NOT]` with `ERRORLEVEL`, `EXIST`, or string comparison, `CALL`, `SHIFT`, `PAUSE`, and `%0` through `%9`. The kernel preserves batch state while the shell yields control. Lines may contain up to 79 characters, with up to three active batch files. The input channel closes before each command runs. VICE verified alternating Bank 0 and Bank 1 CMDPs, checking their exit codes, and returning from `CALL` in both languages. `FOR`, pipes, and redirection remain to be implemented.
+
+`RUN128` and `RUN64` validate the PRG on IEC drives A: through D: and use the `EXIT` session check. `RUN128` restores the native C128 environment with BASIC 7 and a 1 MHz clock. `RUN64` uses the KERNAL mode switch, initializes the C64 environment, and starts BASIC V2 or hands control to machine code. Both accept an optional `BASIC` argument or a decimal entry address. By default, load addresses `$1C01` and `$0801` are treated as BASIC in their respective modes. VICE verified BASIC, machine code from IEC unit 9, and cancellation with a suspended session for both commands. Testing on a real C128 remains pending.
+
+Selecting a shell from a boot configuration file remains a possible extension. `src/apps/hello.c` demonstrates the ABI argument and exit-code flow.
 
 The startup in `src/runtime/cmdos-app-crt0.s` selects the Bank 0 cc65 memory map, saves cc65 zero page, initializes BSS and the C stack, and calls `main`. On exit it restores zero page, the CPU stack pointer, `INIT_STATUS`, and the MMU map, writes `STATUS`, and returns with RTS. The kernel keeps the exit code for the shell. The contract is cooperative native execution.
 
@@ -117,7 +123,7 @@ The startup in `src/runtime/cmdos-app-crt0.s` selects the Bank 0 cc65 memory map
 | Range | Current allocation |
 | --- | --- |
 | `$0002–$001B` | cc65 zero-page workspace, saved and restored by the runtime. |
-| `$1400` through the end of BSS | Resident kernel, including the 1 KiB menu buffer in BSS. The end is calculated at build time. |
+| `$1300` through the end of BSS | Resident kernel, including the 1 KiB menu buffer in BSS. The end is calculated at build time. |
 | Kernel end through `$72FF` | Space available for kernel growth. |
 | `$7300–$B7FF` | 17.25 KiB window for a CMDP or the shell, including stack and workspace. |
 | `$B800–$BFFF` | Kernel C stack. |
@@ -201,12 +207,13 @@ On another machine, clone the repository or update `main` with `git pull --ff-on
 .\run-vice.ps1
 ```
 
-Adjust the tool paths to match the installation. Check the build with `dir`, `run hello`, `run mem`, and `run edit`. Type filenames in the case shown by the drive. Cross-bank resource lending, batch files, and recovery after restart with retained REU contents remain pending.
+Adjust the tool paths to match the installation. Check the build with `dir`, `run hello`, `run mem`, and `run edit`. Type filenames in the case shown by the drive. Cross-bank resource lending, extensive batch testing and optimization, and real C128 validation of RUN128 and RUN64 remain pending.
 
 ## Suggested development order
 
 1. Fix keyboard mappings that cause issues on a real C128.
 2. Move Bank 0 applications toward shared services and define how to lend and reclaim RAM across banks.
-3. Implement batch files and preserve state across external commands. Review how to avoid repeated shell reloads when a loop runs Bank 0 CMDPs.
-4. Verify recovery after restarting with retained REU contents. Review swap performance with a REU later.
+3. Test batch files with more applications before optimizing them. Evaluate a private SHELL cache in the REU to avoid IEC reloads when a CMDP uses Bank 0.
+4. Review swap performance with a REU later.
 5. Add the optional NeoRAM Remix driver.
+6. Test RUN128 and RUN64 on a real C128.
