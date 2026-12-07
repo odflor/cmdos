@@ -14,14 +14,14 @@ Se probó CMD-OS en una C128 real con una 1541 Ultimate II+ emulando una 1571. L
 
 El kernel abre un menú centrado con `Alt+Tab` desde el intérprete o desde
 el bucle principal de teclado de `EDIT`. `Ctrl+Y` sirve como alternativa en
-VICE. El menú ofrece las sesiones suspendidas y, desde `EDIT`, la opción
+VICE. El menú ofrece las sesiones suspendidas y, desde `EDIT` o `COMPOSE`, la opción
 **Interprete**. Esc vuelve al contexto activo. El intercambio comienza al
 seleccionar un destino.
 
 Al cancelar el menú de sesiones con Esc, el intérprete conserva el texto en edición y la posición del cursor. **Descartar** abre un selector con título propio y solicita confirmación antes de eliminar la sesión.
 
 - `M:` es un volumen privado del kernel. La suspensión requiere una REU compatible y un volumen montado. Si falta el volumen, el kernel muestra el motivo en un diálogo.
-- El intercambio muestra su progreso y usa DMA de la REU. Cada `.swp` ocupa bloques de 512 bytes que el gestor libera al reanudar. Si falla el guardado, se puede volver a la aplicación activa.
+- El intercambio usa DMA de la REU. Los diálogos de M: muestran una barra multicolor de 46 caracteres y el porcentaje. Los `.swp` usan la raíz del ejecutable y un índice, por ejemplo `compose0.swp`. Cada `.swp` ocupa bloques de 512 bytes que el gestor libera al reanudar. Si falla el guardado, se puede volver a la aplicación activa.
 - El archivo guarda la longitud declarada por el CMDP, los bytes de Bank 1 desde `$1000` hasta cubrir esa longitud y el contexto de ejecución. El contexto incluye la página cero de CC65, la pila del procesador, el mapa MMU y la unidad de la aplicación. El gestor verifica el CRC antes de restaurar y `EDIT` repinta la pantalla completa al reanudar.
 - El cargador cierra su canal antes de transferir el control al CMDP. El gestor bloquea el cambio de sesión si hay un archivo abierto en `M:` o un canal de disco IEC en la tabla de archivos lógicos del KERNAL.
 - `EXIT` lista las sesiones suspendidas y pide confirmar el apagado. N y Esc vuelven al intérprete. En el menú de sesiones, **Descartar** permite elegir una sesión y liberar sus bloques después de confirmar.
@@ -30,9 +30,9 @@ Al cancelar el menú de sesiones con Esc, el intérprete conserva el texto en ed
 ## Plataforma y arranque del prototipo actual
 
 - Desarrollar para Commodore 128 en modo nativo, con CC65 (`-t c128`), C para el intérprete y ca65 para el arranque de aplicaciones. La consola usa el VDC de 80 columnas y las rutinas de pantalla, teclado y disco de CC65/KERNAL.
-- El artefacto principal es `build/cmd-os.d71` para la 1571 del dispositivo 8. `build.ps1` empaqueta `boot`, `kernel`, `shell`, `hello.cmd`, `mem.cmd`, `copy.cmd`, `help.cmd`, `run128.cmd`, `run64.cmd` y `edit.cmd` con `c1541`. `tools/make-boot-sector.ps1` instala y reserva la pista 1, sector 0. El sector carga `BOOT` mediante el KERNAL y salta a `$B100`. `BOOT` muestra en el VDC un logo cian centrado con caracteres PETSCII de medio bloque y una barra centrada de 78 caracteres en la línea 22, con ocho colores en tramos de tres caracteres, en orden blanco, gris claro, gris oscuro, azul claro, azul oscuro, rojo claro, rojo oscuro y amarillo. Carga `KERNEL` en `$1300`. El kernel invoca al cargador para leer el primer `SHELL` sin interrumpir la animación. El arranque prescinde de BASIC 7.0.
+- El artefacto principal es `build/cmd-os.d71` para la 1571 del dispositivo 8. `build.ps1` empaqueta `boot`, `kernel`, `shell`, `hello.cmd`, `mem.cmd`, `copy.cmd`, `help.cmd`, `run128.cmd`, `run64.cmd`, `edit.cmd`, `compose.cmd` y `play.cmd` con `c1541`. `tools/make-boot-sector.ps1` instala y reserva la pista 1, sector 0. El sector carga `BOOT` mediante el KERNAL y salta a `$B380`. `BOOT` muestra en el VDC un logo cian centrado con caracteres PETSCII de medio bloque y una barra centrada de 46 caracteres en la línea 22, con ocho colores en tramos de tres caracteres, en orden blanco, gris claro, gris oscuro, azul claro, azul oscuro, rojo claro, rojo oscuro y amarillo. Carga `KERNEL` en `$1300`. El kernel invoca al cargador para leer el primer `SHELL` sin interrumpir la animación. El arranque prescinde de BASIC 7.0.
 - La MMU deja visible la RAM en `$4000–$BFFF` y conserva el KERNAL, el editor de pantalla y la E/S. CMD-OS selecciona el VDC de 80 columnas, desactiva la salida de 40 columnas y activa el modo de 2 MHz.
-- `run-vice.ps1` monta la imagen con `x128`. El parámetro `-ReuSize` selecciona la capacidad de la REU virtual en KiB. El valor predeterminado es 16384. Los scripts apuntan a rutas de CC65 y VICE en `D:`. `boot.cmd` es otro lanzador de VICE con rutas absolutas y un disco adicional en el dispositivo 9.
+- `run-vice.ps1` monta la imagen con `x128`. El parámetro `-ReuSize` selecciona la capacidad de la REU virtual en KiB. El valor predeterminado es 16384. `build.ps1` genera las dos ediciones y el disco musical por defecto. `run-vice` inicia la edición inglesa y `run-vice-es` la española. Los dos montan CMD-OS en A: y `music.d71` en B: usando dos unidades 1571, con el segundo SID en `$D420`. `boot.cmd` es otro lanzador de VICE con rutas absolutas y un disco adicional en el dispositivo 9.
 
 En Windows, los lanzadores `build.cmd`, `run-vice.cmd`, `run-vice-es.cmd`, `bajar-cambios.cmd` y `subir-cambios.cmd` se pueden invocar desde PowerShell. Llaman al script correspondiente con `-NoProfile -ExecutionPolicy Bypass` para ese proceso.
 
@@ -45,6 +45,8 @@ En Windows, los lanzadores `build.cmd`, `run-vice.cmd`, `run-vice-es.cmd`, `baja
 | `RUN nombre[.cmd]` | Abre el archivo en la unidad activa y agrega `.cmd` si el nombre carece de punto. El argumento conserva sus caracteres originales. |
 | `nombre[.cmd]` | Si no es un comando interno, busca una coincidencia exacta con el nombre de un archivo `.cmd` en la unidad activa y utiliza el mismo cargador que `RUN`. |
 | `HELP` o tecla HELP | Carga `help.cmd` desde la unidad 8. La aplicación Bank 0 explica los comandos de la consola. |
+| `CLS` | Limpia la pantalla y vuelve al prompt en la esquina superior izquierda. |
+| F3 | Recupera la última línea enviada desde el intérprete para editarla antes de pulsar Enter. El historial se conserva al volver de una aplicación. |
 | `VER` | Muestra la versión. |
 | `EXIT` | Enumera las sesiones suspendidas y pide confirmación si las hay. Después indica que se puede apagar. |
 | `M:` | Selecciona el volumen REU montado. |
@@ -53,6 +55,8 @@ En Windows, los lanzadores `build.cmd`, `run-vice.cmd`, `run-vice-es.cmd`, `baja
 | `REN origen destino` | Renombra dentro de la misma unidad, con patrones como `REN M:*.txt *.bak`. |
 | `DEL [unidad:]patrón [/P]` | Borra los archivos seleccionados. `ERASE` es un alias. `/P` pide confirmación individual. `*` y `*.*` piden confirmación general. |
 | `STATUS` | Muestra el último código de salida CMDP. |
+
+`.` identifica la unidad activa donde se acepta una unidad sola. Por ejemplo, `dir .` lista esa unidad y `copy b:tema.mus .` copia el archivo allí con el mismo nombre. Usá `.:nombre` para indicar un archivo o patrón en la unidad activa.
 
 Los patrones de archivo admiten `*` y `?`. `COPY`, `REN` y `DEL` enumeran los nombres coincidentes y cierran el canal de directorio antes de operar sobre ellos. La comparación de comandos ignora diferencias entre las letras ASCII minúsculas y mayúsculas. Mantener el flujo de vuelta al prompt tras cada operación, incluidos los errores de disco o formato. Conservar el tratamiento PETSCII al imprimir nombres del disco y `\r\n` en las salidas de la consola.
 
@@ -90,7 +94,7 @@ La paleta de `src/kernel/cmdosk-abi.h` usa texto cian sobre negro y amarillo par
 
 En todo menú, una raya horizontal unida a ambos bordes laterales debe separar la opción **Salir** de las demás opciones.
 
-Los menús muestran sus opciones dentro de un marco amarillo. Los cuadros de diálogo tienen marco amarillo y título en video reverso a todo el ancho de la primera fila interior. Cuando admiten teclas, las muestran en un pie en video normal con una fila en blanco encima. Los selectores **Intercambiar sesión** y **Descartar sesión** dejan también una fila en blanco entre el título y la lista. Los cuadros de guardado y carga del swap muestran una barra azul claro una fila en blanco por debajo del título.
+Los menús muestran sus opciones dentro de un marco amarillo. Los cuadros de diálogo tienen marco amarillo y título en video reverso a todo el ancho de la primera fila interior. Cuando admiten teclas, las muestran en un pie en video normal con una fila en blanco encima. Los selectores **Cambiar sesión en M:** y **Descartar sesión de M:** dejan también una fila en blanco entre el título y la lista. Los cuadros de guardado y carga de sesiones muestran la barra multicolor y el porcentaje debajo.
 
 `EDIT` ofrece F1/F3 para abrir y guardar, F2/F4 para inicio y fin del documento, F6/F8 para inicio y fin de la fila y Ctrl+U/Ctrl+D para cambiar de página. Tab inserta cuatro espacios. F5 marca el inicio de la selección. El texto entre la marca y el cursor se muestra en video inverso y el resaltado se actualiza al mover el cursor. Esc cancela la selección. Ctrl+C, Ctrl+X y Ctrl+V usan un portapapeles de 512 bytes. La capacidad del documento es de 31 KiB. Los menús muestran los atajos de sus opciones. Copiar, Cortar y Pegar muestran `Ctrl+C`, `Ctrl+X` y `Ctrl+V` en ambos idiomas. Dos líneas PETSCII conectadas a ambos bordes delimitan esas opciones en el menú Edición. Guardar como se elige desde Archivo.
 
@@ -113,7 +117,7 @@ Los nombres de archivo distinguen mayúsculas de minúsculas. CMD-OS usa minúsc
 
 Hasta nuevo aviso, en todo CMD-OS, Enter con el nombre vacío abre el selector de la unidad activa, filtrado al tipo que corresponda a la operación. Las flechas arriba y abajo recorren la lista y Enter elige el archivo. Esc cancela desde el campo de nombre, el selector o un diálogo de confirmación. Un nombre ya escrito o sugerido se acepta con Enter. El editor utiliza el servicio común `KRNL_TUI_PICK_FILE` con el filtro SEQ. Al elegir un archivo distinto del actual como destino de guardado, el editor pide confirmar su reemplazo.
 
-El editor lee archivos SEQ de la unidad activa, acepta finales CR, LF o CRLF y guarda en PETSCII con final CR. El límite de 31 KiB corresponde al documento una vez normalizados los saltos de línea. El diálogo de guardado propone el nombre actual. Al recibir un nombre por parámetro o en los diálogos de apertura y guardado, `EDIT` agrega `.txt` si el nombre carece de extensión. El nombre completo debe caber en 16 caracteres. Las extensiones explícitas y los nombres elegidos en el selector se conservan. Para reemplazarlo, el editor escribe y cierra `cmdos-edit.tmp`, conserva el original como `cmdos-edit.bak` durante el cambio de nombre y limpia el respaldo después de confirmar la operación. La unidad debe tener espacio para el temporal. El editor redibuja solo los caracteres que cambiaron y, en las ediciones que conservan el ajuste de línea, evita recorrer todo el documento visible.
+El editor lee archivos SEQ de la unidad elegida, acepta finales CR, LF o CRLF y guarda en PETSCII con final CR. El límite de 31 KiB corresponde al documento una vez normalizados los saltos de línea. El diálogo de guardado propone el nombre y la unidad del documento. En EDIT y COMPOSE, F2 recorre las unidades disponibles y F1 lista los archivos de la unidad elegida. Enter con el nombre vacío también abre la lista. Los diálogos de apertura y guardado usan la barra multicolor compartida. Al recibir un nombre por parámetro o en los diálogos de apertura y guardado, `EDIT` agrega `.txt` si el nombre carece de extensión. El nombre completo debe caber en 16 caracteres. Las extensiones explícitas y los nombres elegidos en el selector se conservan. Para reemplazarlo, el editor escribe y cierra `cmdos-edit.tmp`, conserva el original como `cmdos-edit.bak` durante el cambio de nombre y limpia el respaldo después de confirmar la operación. La unidad debe tener espacio para el temporal. El editor redibuja solo los caracteres que cambiaron y, en las ediciones que conservan el ajuste de línea, evita recorrer todo el documento visible.
 
 ## Aplicaciones externas
 
@@ -121,11 +125,23 @@ El editor lee archivos SEQ de la unidad activa, acepta finales CR, LF o CRLF y g
 
 `src/cmdos.c` conserva el estado del intérprete, incluida la unidad activa, mientras `RUN` presta a una aplicación una zona temporal de RAM. El cargador lee primero la cabecera, comprueba los requisitos y copia el ejecutable directamente a su dirección de enlace. Cierra los canales antes de llamar a la entrada del programa. La ejecución es síncrona para el kernel, que vuelve a invocar el intérprete cuando la aplicación retorna. Cada binario se enlaza para su ubicación y el formato actual carece de un mecanismo de reubicación. La bandera declara compatibilidad y no modifica las direcciones del binario.
 
+### Música SID y karaoke
+
+`COMPOSE` se ejecuta en el banco 1 y `PLAY` en el banco 0. Ambos enlazan el mismo motor y usan la ABI del kernel para pantalla, teclado y archivos. `KRNL_KEY_POLL` lee una tecla sin bloquear durante la reproducción. El motor usa el raster del VIC para temporizar las filas y ajusta el cálculo al reloj PAL o NTSC. Mono usa `$D400`. La reproducción estéreo requiere elegir la dirección del segundo SID y asigna tres pistas a cada chip.
+
+COMPOSE escribe PRG en el formato histórico. `.mus` y `.str` guardan tres voces cada uno, con dirección de carga, longitudes de voz y comandos SIDPlayer. `.wds` guarda texto PETSCII sincronizado con los comandos de letra del `.mus`. El importador histórico adapta la música a la grilla del tracker. COMPOSE dispone de 512 filas y un búfer de 16 KiB para los tres archivos. Si el tema excede la grilla, importa las primeras 512 filas y reproduce el original con F5 hasta que se edite. PLAY admite hasta 36 KiB. El decodificador implementa parte de los comandos históricos y el importador de grilla simplifica el timbre. Quedan pendientes la equivalencia de audio con Enhanced Sidplayer y el WDS gráfico.
+
+F7 abre los menús de COMPOSE. Se mantienen los atajos análogos de EDIT y se reservan los mensajes y el nombre para la barra de estado. PLAY muestra barras de actividad con un color distinto por voz y una línea de karaoke. El código de PLAY vive en banco 0 y guarda temporalmente los datos históricos en `$2000–$AFFF` del banco 1 mediante las rutinas `INDFET` e `INDSTA` del KERNAL. La memoria temporal se usa mientras no hay un CMDP de banco 1 activo. Ver el [manual de COMPOSE y PLAY](compose-play-es.md).
+
+En VICE se comprobaron la importación a la grilla, la escritura del conjunto `.mus`/`.str`/`.wds`, la reproducción de la exportación, y las barras y la letra al reproducir con dos SID.
+
 ### Lotes y ejecución nativa
 
 El intérprete ejecuta archivos SEQ con extensión `.bat`. Admite `ECHO`, `@`, `REM`, `GOTO`, `IF [NOT]` con `ERRORLEVEL`, `EXIST` o comparación de texto, `CALL`, `SHIFT`, `PAUSE` y `%0` a `%9`. El kernel conserva los estados del lote mientras el intérprete cede el control. Cada línea admite 79 caracteres y la profundidad máxima es de tres lotes activos. El canal se cierra antes de ejecutar cada comando. En VICE se verificó un lote que alterna CMDP de ambos bancos, comprueba sus códigos de salida y vuelve de un `CALL`, en inglés y español. `FOR`, las tuberías y la redirección quedan por implementar.
 
-`RUN128` y `RUN64` validan el PRG en una unidad IEC A: a D: y pasan por la comprobación de sesiones de `EXIT`. `RUN128` restaura el entorno nativo con BASIC 7 y 1 MHz. `RUN64` usa el cambio de modo del KERNAL, inicializa el entorno C64 y continúa en BASIC V2 o entrega el control al programa en código máquina. Ambos aceptan `BASIC` o una dirección decimal opcional. Por defecto, las cabeceras `$1C01` y `$0801` se tratan como BASIC en sus modos respectivos. En VICE se verificaron BASIC, código máquina en IEC 9 y la cancelación con una sesión suspendida para ambos comandos. Queda pendiente probarlos en una C128 real.
+`RUN128` y `RUN64` validan el PRG en una unidad IEC A: a D: y pasan por la comprobación de sesiones de `EXIT`. `RUN128` restaura el entorno nativo con BASIC 7 y 1 MHz. `RUN64` usa el cambio de modo del KERNAL, inicializa el entorno C64 y continúa en BASIC V2 o entrega el control al programa en código máquina. Ambos aceptan `BASIC` o una dirección decimal opcional. Por defecto, las cabeceras `$1C01` y `$0801` se tratan como BASIC en sus modos respectivos. En VICE se verificaron BASIC, código máquina en IEC 9 y la cancelación con una sesión suspendida para ambos comandos. En una C128 real, el usuario confirmó que `RUN64` funciona para el uso previsto. La prueba de `RUN128` en hardware real sigue pendiente.
+
+Solo `RUN128` y `RUN64` usan las reglas de nombres literales de CBM DOS para abrir PRG nativos. Admiten espacios y otros caracteres PETSCII válidos, con un máximo de 16 caracteres. Las comillas delimitan el nombre y la unidad va por fuera, como en `RUN64 B:"mi juego!.prg"`. El analizador rechaza `"`, `*`, `?`, `:` y `,`, y también un `$` inicial porque solicita el directorio. Un `$` dentro del nombre sí se admite. `RUN`, la ejecución implícita de CMDP, el editor y los demás comandos mantienen las reglas generales de CMD-OS. Queda por verificar de extremo a extremo el arranque de PRG con esos nombres en ambos comandos.
 
 Elegir el intérprete desde un archivo de configuración queda como ampliación.
 
@@ -139,8 +155,8 @@ El runtime de la aplicación (`src/runtime/cmdos-app-crt0.s`) selecciona el mapa
 | --- | --- |
 | `$0002–$001B` | Reserva del enlazador para la página cero de CC65. El runtime guarda y restaura los bytes de trabajo de CC65. |
 | Desde `$1300` hasta el fin de la BSS | Área residente de CMD-OS, incluido el búfer de menús de 1 KiB en la BSS. El final se calcula en cada compilación. |
-| Fin de CMD-OS hasta `$72FF` | Margen para el crecimiento del kernel. |
-| `$7300–$B7FF` | Ventana de 17,25 KiB para un CMDP o el intérprete, incluidas su pila y su memoria de trabajo. |
+| Fin de CMD-OS hasta `$73FF` | Margen para el crecimiento del kernel. |
+| `$7400–$B7FF` | Ventana de 17 KiB para un CMDP o el intérprete, incluidas su pila y su memoria de trabajo. |
 | `$B800–$BFFF` | Reserva de la pila de C del kernel. |
 
 El diseño prioriza el kernel, el intérprete y los programas y áreas de apoyo en el banco 0. El banco 1 es el espacio principal para las aplicaciones CMDP y su memoria de trabajo. La ventana CMDP del banco 0 aprovecha la RAM disponible. Su ubicación y tamaño actuales pueden cambiar. Cuando un área del banco 0 necesite crecer, se puede reducir o reubicar esa ventana y reasignar el espacio necesario. Si cambia el mapa, actualizar juntos el cargador, las configuraciones de enlace, la salida de MEM y los binarios afectados.
@@ -153,8 +169,8 @@ En Bank 1 se mantiene la misma idea de área temporal. Lo que cambia es el banco
 
 El arranque informa la VRAM del VDC y la capacidad de la REU. `M:` usa el formato v3, con directorio, tabla de asignación y bloques encadenados de 512 bytes. Los archivos y las sesiones comparten la misma asignación. Un archivo puede tener hasta 65.535 bytes. `DIR` muestra los tamaños lógicos y los totales de espacio asignado y libre. Las REU de 128 KiB y 16 MiB tienen 126,5 KiB y 16.312 KiB útiles, respectivamente. El volumen anterior se inicializa con `FORMAT M:`.
 
-El kernel puede crecer hasta `$72FF`. Los CMDP Bank 0 enlazados para
-una dirección anterior deben recompilarse para `$7300`. CMD-OS usa `$0400–$05F6`
+El kernel puede crecer hasta `$73FF`. Los CMDP Bank 0 enlazados para
+una dirección anterior deben recompilarse para `$7400`. CMD-OS usa `$0400–$05F6`
 del VIC-II para respaldar el área común y 36 celdas de 4 bits en
 `$D800–$D823` para respaldar 18 bytes de las teclas de función. `MEM` calcula el margen para ampliar CMD-OS a partir del mapa de la compilación actual. La RAM de color se informa por separado.
 
@@ -169,11 +185,11 @@ Comparar la firma como bytes fijos. Los literales de caracteres de CC65 para C12
 | `00–03` | Firma | Bytes `43 4D 44 50` (`CMDP`). |
 | `04` | Versión del formato | `01`. |
 | `05` | Bancos | `01` para Bank 0, `02` para Bank 1 y `03` para ambos. `03` se ejecuta en Bank 0. |
-| `06–07` | Dirección de carga | `$7300` para Bank 0 y `$1000` para Bank 1. |
+| `06–07` | Dirección de carga | `$7400` para Bank 0 y `$1000` para Bank 1. |
 | `08–09` | Desplazamiento de entrada | Relativo a la dirección de carga. El empaquetador escribe cero. El cargador exige que esté dentro del contenido. |
 | `0A–0B` | Tamaño del ejecutable en disco | Cantidad de bytes que se leen y se copian a partir de la dirección de carga. |
 | `0C` | Versión de API solicitada | El cargador exige `1` en ambos bancos. Recompilar los CMDP al cambiar la interfaz durante el desarrollo. |
-| `0D–0E` | Reserva total en RAM | Bytes contiguos desde la dirección de carga, incluidos código, datos, BSS, pila y memoria de trabajo. Debe cubrir el ejecutable y caber en los 17,25 KiB de Bank 0 o 44 KiB de Bank 1. |
+| `0D–0E` | Reserva total en RAM | Bytes contiguos desde la dirección de carga, incluidos código, datos, BSS, pila y memoria de trabajo. Debe cubrir el ejecutable y caber en los 17 KiB de Bank 0 o 44 KiB de Bank 1. |
 | `0F` | Idioma del CMDP | `0` neutral, `1` inglés, `2` español. El cargador exige el idioma activo o neutral. |
 
 La pila de C usa `$0400` bytes por defecto dentro de la ventana declarada. El swap copia y restaura el rango declarado de Bank 1. Los ejecutables con cabeceras anteriores se recompilan y las sesiones con el formato anterior de `.swp` quedan incompatibles.
@@ -218,7 +234,7 @@ La pila de C usa `$0400` bytes por defecto dentro de la ventana declarada. El sw
 
 - Inglés es el idioma predeterminado. Español es la única alternativa.
 - Los catálogos `src/locale/en.h` y `src/locale/es.h` se seleccionan al compilar. CC65 convierte los textos a PETSCII. Cada binario incorpora solo las cadenas que usa del catálogo activo y la D71 contiene solo el conjunto de su idioma. Los comandos y los documentos SEQ conservan su representación.
-- `build.ps1` genera `build/cmd-os.d71` en inglés. Con `-Language es` genera `build/cmd-os-es.d71`. `run-vice.ps1` acepta el mismo parámetro y `run-vice-es.ps1` abre directamente la edición española. Para cambiar de idioma, arrancar desde la imagen correspondiente.
+- `build.ps1` genera `build/cmd-os.d71`, `build/cmd-os-es.d71` y `build/music.d71` por defecto. Usar `-Language en` o `-Language es` para compilar una sola edición. `run-vice.ps1` acepta el mismo parámetro y `run-vice-es.ps1` abre directamente la edición española. Para cambiar de idioma, arrancar desde la imagen correspondiente.
 - El intérprete empaquetado y los CMDP del sistema declaran su idioma. El cargador acepta CMDP del idioma activo y CMDP neutrales. El gestor de sesiones comprueba también el idioma y la identificación de compilación al reanudar. Un documento SEQ se puede abrir en cualquiera de las dos ediciones.
 
 ## Retomar el proyecto en otra máquina
@@ -236,7 +252,11 @@ La imagen D71 y los demás resultados compilados se regeneran con `build.ps1`, p
 .\run-vice.ps1
 ```
 
-Adaptar las rutas a la instalación de cada equipo. La comprobación básica usa `dir`, `run hello`, `run mem` y `run edit`. Escribir en minúsculas los nombres de los archivos tal como figuran en el disco. Quedan pendientes el préstamo de recursos entre bancos, las pruebas intensivas y optimizaciones de los lotes y la validación de RUN128 y RUN64 en una C128 real.
+Adaptar las rutas a la instalación de cada equipo. La comprobación básica usa `dir`, `run hello`, `run mem` y `run edit`. Escribir en minúsculas los nombres de los archivos tal como figuran en el disco. Quedan pendientes el préstamo de recursos entre bancos, las pruebas intensivas y optimizaciones de los lotes y la validación de RUN128 en una C128 real y las pruebas de nombres entre comillas en RUN128 y RUN64.
+
+## Estado de la publicación del 7 de diciembre de 2026
+
+Se incorporaron COMPOSE y PLAY, el disco B: de ejemplos, la selección de unidad en EDIT y COMPOSE, CLS, la recuperación con F3, el alias de unidad actual y el intercambio de sesiones desde COMPOSE. Se verificaron las tres imágenes y los 13 archivos del disco musical. Las pruebas de importación parcial, edición de duraciones y ciclo de unidades se hicieron con el simulador 6502. La comparación auditiva con el reproductor histórico y la prueba integrada de los últimos cambios de sesiones y diálogos en VICE siguen pendientes.
 
 ## Orden de evolución propuesto
 
@@ -245,4 +265,5 @@ Adaptar las rutas a la instalación de cada equipo. La comprobación básica usa
 3. Probar los lotes con más aplicaciones antes de optimizarlos. Evaluar la caché privada de SHELL en REU para evitar recargas desde IEC cuando un CMDP usa banco 0.
 4. Revisar más adelante la velocidad del swap con REU.
 5. Agregar el controlador opcional para NeoRAM Remix.
-6. Probar RUN128 y RUN64 en una C128 real.
+6. Probar RUN128 en una C128 real y verificar RUN128 y RUN64 con nombres entre comillas que contengan espacios y otros caracteres admitidos.
+7. Comparar los eventos y escrituras al SID de PLAY con un reproductor histórico. Usar los ejemplos para detectar diferencias de ritmo y timbre. Conservar el original durante la vista previa y documentar la simplificación de la exportación desde la grilla.

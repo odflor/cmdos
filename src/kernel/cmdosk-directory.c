@@ -20,8 +20,7 @@ static unsigned char read_header(unsigned char device)
     unsigned char byte, count;
     unsigned char* data = KRNL_REQUEST.data;
 
-    if (cbm_open(DIR_LFN, device, CBM_READ, "$")) return 5;
-    if (cbm_k_chkin(DIR_LFN)) {
+    if (cbm_open(DIR_LFN, device, CBM_READ, "$") || cbm_k_chkin(DIR_LFN)) {
         cbm_k_close(DIR_LFN);
         return 5;
     }

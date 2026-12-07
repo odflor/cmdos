@@ -5,37 +5,83 @@
 #include "cmdosk-memory.h"
 #include "reu.h"
 #include "../locale/locale.h"
+#include "../runtime/cmdos-progress.h"
 
 #define HEADER_SIZE 16
 #define SWAP_LAYOUT (1 + CMDOS_LANGUAGE_ID)
-#define PROGRESS_X 32
+#define PROGRESS_X ((KRNL_TUI_WIDTH - CMDOS_PROGRESS_WIDTH) / 2)
 #define PROGRESS_Y 13
-#define PROGRESS_WIDTH 16
 
 /* KSWP identifies snapshots tied to the kernel ABI. */
 static const unsigned char signature[] = {0x4B, 0x53, 0x57, 0x50, KRNL_ABI_VERSION};
 static const unsigned long build_tag = CMDOS_BUILD_TAG;
 
-static unsigned char progress_cells;
-static unsigned int progress_step;
+static unsigned char progress_phase, progress_percent;
+static unsigned char progress_remainder, progress_error;
+static unsigned int progress_step, progress_next;
 
-static void progress_start(unsigned int size)
+static void progress_advance(void)
 {
-    progress_cells = 0;
-    progress_step = (size + PROGRESS_WIDTH - 1) >> 4;
+    progress_next += progress_step;
+    progress_error += progress_remainder;
+    if (progress_error >= 100) {
+        ++progress_next;
+        progress_error -= 100;
+    }
+}
+
+static void progress_draw(unsigned char percent)
+{
+    unsigned char i, j, x = progress_phase;
+
     textcolor(COLOR_GRAY2);
-    chlinexy(PROGRESS_X, PROGRESS_Y, PROGRESS_WIDTH);
+    chlinexy(PROGRESS_X + (x ? x - 1 : CMDOS_PROGRESS_WIDTH - 1), PROGRESS_Y, 1);
+    revers(1);
+    gotoxy(PROGRESS_X + x, PROGRESS_Y);
+    for (i = 0; i < sizeof(cmdos_colors); ++i) {
+        textcolor(cmdos_colors[i]);
+        for (j = 0; j < CMDOS_PROGRESS_STRIPE; ++j) {
+            cputc(' ');
+            if (++x == CMDOS_PROGRESS_WIDTH) {
+                x = 0;
+                gotoxy(PROGRESS_X, PROGRESS_Y);
+            }
+        }
+    }
+    revers(0);
+    if (++progress_phase == CMDOS_PROGRESS_WIDTH) progress_phase = 0;
+    textcolor(KRNL_TUI_POPUP);
+    gotoxy(38, PROGRESS_Y + 1);
+    cputc(percent == 100 ? '1' : ' ');
+    cputc(percent >= 10 ? '0' + percent / 10 % 10 : ' ');
+    cputc('0' + percent % 10);
+    cputc('%');
+    progress_percent = percent;
+}
+
+static void progress_start(unsigned int size, const char* title)
+{
+    progress_phase = 0;
+    progress_step = size / 100;
+    progress_remainder = size % 100;
+    progress_next = 0;
+    progress_error = 99;
+    progress_advance();
+    krnl_tui_box(PROGRESS_X - 1, 10, CMDOS_PROGRESS_WIDTH + 2, 6, title, "");
+    textcolor(COLOR_GRAY2);
+    chlinexy(PROGRESS_X, PROGRESS_Y, CMDOS_PROGRESS_WIDTH);
+    progress_draw(0);
 }
 
 static void progress_update(unsigned int bytes)
 {
-    unsigned char cells = bytes / progress_step;
-    if (cells <= progress_cells) return;
-    textcolor(COLOR_LIGHTBLUE);
-    revers(1);
-    cclearxy(PROGRESS_X + progress_cells, PROGRESS_Y, cells - progress_cells);
-    revers(0);
-    progress_cells = cells;
+    unsigned char percent = progress_percent;
+
+    while (percent < 99 && bytes >= progress_next) {
+        ++percent;
+        progress_advance();
+    }
+    if (percent != progress_percent) progress_draw(percent);
 }
 
 static unsigned int checksum(unsigned int crc, const unsigned char* data,
@@ -86,7 +132,7 @@ unsigned char krnl_swap_save(const char* name, const void* context,
     if (!mounted || !ram_size || ram_size > CMDP_BANK1_SIZE ||
         context_size > 0xffffu - HEADER_SIZE - ram_size ||
         krnl_reu_find(name) || !(slot = krnl_reu_find(""))) return 1;
-    progress_start(ram_size);
+    progress_start(ram_size, TXT_SESSION_SAVING);
     memcpy(header, signature, sizeof(signature));
     header[5] = (unsigned char)context_size;
     header[6] = (unsigned char)(context_size >> 8);
@@ -108,14 +154,14 @@ unsigned char krnl_swap_save(const char* name, const void* context,
         crc = checksum(crc, KRNL_REQUEST.data, chunk);
         if (!write_verified(slot, offset, KRNL_REQUEST.data, chunk)) goto failed;
         offset += chunk;
-        progress_update(copied);
+        progress_update(copied + chunk);
     }
     header[7] = (unsigned char)crc;
     header[8] = (unsigned char)(crc >> 8);
     if (!write_verified(slot, 0, header, HEADER_SIZE)) goto failed;
 
     if (krnl_reu_publish(slot, name, offset, KRNL_SWAP_TYPE)) {
-        progress_update(progress_step << 4);
+        progress_draw(100);
         return 0;
     }
 failed:
@@ -157,7 +203,7 @@ unsigned char krnl_swap_restore(const char* name, void* context,
     size = read_swap_size(slot, context_size, header);
     if (!size) return 1;
     /* Verification and restoration each account for the bytes they read. */
-    progress_start((reu_dir_size >> 1) + (size >> 1));
+    progress_start((reu_dir_size >> 1) + (size >> 1), TXT_SESSION_LOADING);
     if (!verify(slot, reu_dir_size, header)) return 1;
 
     if (!krnl_reu_file_transfer(slot, HEADER_SIZE, context, context_size, 0x91)) return 1;
@@ -172,6 +218,6 @@ unsigned char krnl_swap_restore(const char* name, void* context,
         progress_update((reu_dir_size >> 1) + ((copied + chunk) >> 1));
     }
     *ram_size = size;
-    progress_update(progress_step << 4);
+    progress_draw(100);
     return 0;
 }

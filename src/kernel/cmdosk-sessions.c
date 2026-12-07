@@ -19,9 +19,15 @@
 static const char digits[] = "0123456789abcdef";
 static unsigned int pending_target;
 static unsigned int active_ram_size;
+static char active_root[12];
 
-void krnl_session_set_ram_size(unsigned int size)
+void krnl_session_set_program(const char* name, unsigned int size)
 {
+    unsigned char length = strcspn(name, ".");
+
+    if (length >= sizeof(active_root)) length = sizeof(active_root) - 1;
+    memcpy(active_root, name, length);
+    active_root[length] = 0;
     active_ram_size = size;
 }
 
@@ -38,6 +44,7 @@ static void swap_error(const char* reason)
     krnl_tui_text_span(x + 1, 11, width - 2, KRNL_TUI_POPUP,
                   (const unsigned char*)reason);
     cgetc();
+    gotoxy(0, 15);
 }
 
 static unsigned char session_disk_busy(void)
@@ -61,8 +68,8 @@ static void remove_session(unsigned char slot)
 static unsigned int choose_session(unsigned char from_app, unsigned char discard)
 {
     unsigned int targets[18];
-    unsigned char slot, count = 0;
-    char* label = (char*)KRNL_REQUEST.data + 3;
+    unsigned char slot, length, count = 0;
+    char* label = (char*)krnl_menu_payload + 3;
 
     if (from_app) {
         targets[count++] = SESSION_SHELL;
@@ -74,9 +81,10 @@ static unsigned int choose_session(unsigned char from_app, unsigned char discard
             (!discard && !krnl_swap_available(slot, KRNL_CONTEXT_SIZE))) continue;
         if (count == 17) break;
         targets[count++] = slot;
-        memcpy(label, "EDIT0", 6);
-        label[4] = reu_dir_name[6];
-        label += 6;
+        length = strcspn(reu_dir_name, ".");
+        memcpy(label, reu_dir_name, length);
+        label += length;
+        *label++ = 0;
     }
     if (!discard) {
         targets[count++] = SESSION_DISCARD;
@@ -84,19 +92,21 @@ static unsigned int choose_session(unsigned char from_app, unsigned char discard
         label += sizeof(TXT_SESSION_DISCARD);
     }
     if (!count) {
-        cputs(TXT_SESSION_EMPTY);
+        cputs("\r\n" TXT_SESSION_EMPTY);
+        KRNL_REQUEST.count = 1;
         return SESSION_CANCEL;
     }
 
-    KRNL_REQUEST.data[0] = 1;
-    KRNL_REQUEST.data[1] = MENU_X;
-    KRNL_REQUEST.data[2] = count;
-    KRNL_REQUEST.count = (unsigned char)(label - (char*)KRNL_REQUEST.data);
+    krnl_menu_payload[0] = 1;
+    krnl_menu_payload[1] = MENU_X;
+    krnl_menu_payload[2] = count;
+    krnl_menu_size = label - (char*)krnl_menu_payload;
+    KRNL_REQUEST.count = 0;
     KRNL_REQUEST.y = (24 - count - 6) / 2;
     KRNL_REQUEST.style = MENU_WIDTH;
     KRNL_REQUEST.result = 0;
     krnl_tui_menu(discard ? TXT_SESSION_DISCARD_TITLE : TXT_SESSION_SWITCH_TITLE);
-    if (!KRNL_REQUEST.result || KRNL_REQUEST.result > count) return SESSION_CANCEL;
+    if (!KRNL_REQUEST.result) return SESSION_CANCEL;
     return targets[KRNL_REQUEST.result - 1];
 }
 
@@ -158,8 +168,8 @@ unsigned char krnl_session_confirm_exit(const char* question)
 
 void krnl_session_suspend(void)
 {
-    char name[] = "sesion0.swp";
-    unsigned char i;
+    char name[17], *suffix;
+    unsigned char i, slot, count = 0;
     unsigned int target;
 
     if (!mounted) {
@@ -170,10 +180,15 @@ void krnl_session_suspend(void)
     if (session_disk_busy()) return;
     target = select_session(1);
     if (target == SESSION_CANCEL) return;
-    for (i = 0; i < 16; ++i) {
-        name[6] = digits[i];
+    for (slot = 0; slot < reu_slots; ++slot) {
+        if (session_entry(slot)) ++count;
+    }
+    strcpy(name, active_root);
+    suffix = name + strlen(name);
+    strcpy(suffix, "0.swp");
+    for (i = 0; count < 16 && i < 16; ++i) {
+        *suffix = digits[i];
         if (!krnl_reu_find(name)) {
-            krnl_tui_box(MENU_X, 10, MENU_WIDTH, 5, TXT_SESSION_SAVING, "");
             krnl_bank1_capture_context();
             cmdosk_context[KRNL_CONTEXT_DEVICE] = KRNL_REQUEST.device;
             if (!krnl_swap_save(name, cmdosk_context, KRNL_CONTEXT_SIZE, active_ram_size)) {
@@ -189,14 +204,15 @@ void krnl_session_suspend(void)
 
 static void resume_session(unsigned int slot)
 {
-    unsigned char device;
+    unsigned char device, length;
     char name[17];
 
     if (slot >= reu_slots || session_disk_busy()) return;
     krnl_reu_dir_read(slot);
     if (!*reu_dir_name || reu_dir_type != KRNL_SWAP_TYPE) return;
     strcpy(name, reu_dir_name);
-    krnl_tui_box(MENU_X, 10, MENU_WIDTH, 5, TXT_SESSION_LOADING, "");
+    length = strcspn(name, ".");
+    if (length < 2 || length > sizeof(active_root)) return;
 
     krnl_bank1_prepare(8);
     if (krnl_swap_restore(name, cmdosk_context, KRNL_CONTEXT_SIZE, &active_ram_size) ||
@@ -213,6 +229,8 @@ static void resume_session(unsigned int slot)
         cputs(TXT_SESSION_INVALID);
         return;
     }
+    name[length - 1] = 0;
+    strcpy(active_root, name);
     remove_session(slot);
     KRNL_REQUEST.device = device;
     KRNL_REQUEST.count = KRNL_SESSION_RESUMED;
@@ -225,12 +243,13 @@ static void resume_session(unsigned int slot)
 
 unsigned char krnl_session_menu(void)
 {
-    if (session_disk_busy()) return 0;
+    if (session_disk_busy()) return 2;
     if (!mounted) {
         swap_error(TXT_SESSION_NOT_MOUNTED);
-        return 0;
+        return 2;
     }
     pending_target = select_session(0);
+    if (KRNL_REQUEST.count) return 2;
     return pending_target < reu_slots;
 }
 

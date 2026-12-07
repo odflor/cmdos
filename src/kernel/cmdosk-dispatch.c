@@ -69,6 +69,9 @@ void krnl_service_dispatch(void)
         case KRNL_KEY_READ:
             KRNL_REQUEST.result = cgetc();
             break;
+        case KRNL_KEY_POLL:
+            KRNL_REQUEST.result = cbm_k_getin();
+            break;
         case KRNL_SESSION_KEY:
             KRNL_REQUEST.count = 0;
             KRNL_REQUEST.result = cgetc();
@@ -81,7 +84,11 @@ void krnl_service_dispatch(void)
             krnl_tui_menu_chunk();
             break;
         case KRNL_TUI_MENU:
-            krnl_tui_menu(0);
+            if (KRNL_REQUEST.style & KRNL_MENU_TITLED) {
+                KRNL_REQUEST.style &= ~KRNL_MENU_TITLED;
+                KRNL_REQUEST.data[KRNL_BUFFER_SIZE - 1] = 0;
+                krnl_tui_menu((const char*)KRNL_REQUEST.data + KRNL_MENU_TITLE_OFFSET);
+            } else krnl_tui_menu(0);
             break;
         case KRNL_TUI_CURSOR:
             gotoxy(KRNL_REQUEST.x, KRNL_REQUEST.y);

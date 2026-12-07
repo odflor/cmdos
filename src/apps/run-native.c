@@ -42,7 +42,7 @@ int main(void)
     if (*args && args[1] == ':') {
         if (*args >= 'a' && *args <= 'd') device = *args - 'a' + 8;
         else if (*args >= 'A' && *args <= 'D') device = *args - 'A' + 8;
-        else device = 0;
+        else if (*args != '.') device = 0;
         args += 2;
     }
     quoted = *args == '"';
@@ -51,7 +51,8 @@ int main(void)
     if (!length || length > 16 || (quoted && start[length] != '"')) goto usage;
     memcpy(name, start, length);
     name[length] = 0;
-    if (strpbrk(name, "\"*?:,$")) goto usage;
+    /* A leading dollar sign opens the directory in CBM DOS. */
+    if (name[0] == '$' || strpbrk(name, "\"*?:,")) goto usage;
     args = start + length + quoted;
     args += strspn(args, " \t");
     if (!stricmp(args, "BASIC")) {

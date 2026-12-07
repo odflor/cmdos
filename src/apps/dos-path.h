@@ -30,9 +30,10 @@ static unsigned char dos_path(const char* text, unsigned char device,
         if (letter >= 'a' && letter <= 'z') letter -= 'a' - 'A';
         if (letter == 'M') device = 0;
         else if (letter >= 'A' && letter <= 'D') device = 8 + letter - 'A';
-        else return 0;
+        else if (letter != '.') return 0;
         text += 2;
     }
+    if (text[0] == '.' && !text[1]) ++text;
     path->device = device;
     path->name = text;
     return *text ? dos_pattern(text) : empty;

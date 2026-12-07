@@ -182,7 +182,7 @@ static int run_program(const char* requested)
         }
         close_program();
         krnl_keyboard_editor_keys(1);
-        krnl_session_set_ram_size(ram_size);
+        krnl_session_set_program(name, ram_size);
         exit_code = krnl_bank1_run(load_address + entry_offset);
         krnl_keyboard_editor_keys(0);
         krnl_bank1_finish();
@@ -236,7 +236,6 @@ unsigned char krnl_vdc_vram_kib(void);
 unsigned char krnl_reu_mount(void);
 void krnl_reu_format(void);
 unsigned char mounted;
-void krnl_keyboard_bind_help(void);
 
 
 static unsigned char run_requested(void)
@@ -385,7 +384,7 @@ void main(void)
         mounted = krnl_reu_mount();
     }
     krnl_session_boot_notice();
-    krnl_keyboard_bind_help();
+    CMDOS_SHELL_HISTORY[0] = 0;
     cputs(TXT_BOOT_HELP);
 
     for (;;) {

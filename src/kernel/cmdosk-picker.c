@@ -8,15 +8,17 @@
 #define PICK_LFN 5
 #define PICK_ROWS 9
 
+unsigned char __fastcall__ krnl_picker_matches(const char* name);
+
 static unsigned char read_page(unsigned int skip, char names[][17])
 {
     struct cbm_dirent entry;
-    unsigned char count = 0, result;
+    unsigned char count = 0, result, type = KRNL_REQUEST.style & 0x7F;
 
     if (!KRNL_REQUEST.device) {
         for (result = 0; result < reu_slots; ++result) {
             krnl_reu_dir_read(result);
-            if (!*reu_dir_name || reu_dir_type != KRNL_REQUEST.style) continue;
+            if (!*reu_dir_name || reu_dir_type != type || !krnl_picker_matches(reu_dir_name)) continue;
             if (skip) --skip;
             else {
                 if (count == PICK_ROWS) return count + 1;
@@ -30,9 +32,8 @@ static unsigned char read_page(unsigned int skip, char names[][17])
         return 255;
     }
     while ((result = cbm_readdir(PICK_LFN, &entry)) == 0) {
-        if (entry.type != KRNL_REQUEST.style) {
-            continue;
-        }
+        entry.name[16] = 0;
+        if (entry.type != type || !krnl_picker_matches(entry.name)) continue;
         if (skip) {
             --skip;
         } else {
@@ -40,7 +41,6 @@ static unsigned char read_page(unsigned int skip, char names[][17])
                 ++count; /* One extra match means another page exists. */
                 break;
             }
-            entry.name[16] = 0;
             strcpy(names[count++], entry.name);
         }
     }

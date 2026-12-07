@@ -6,7 +6,7 @@
 
 Command-OS is a DOS-style working environment for the Commodore 128 in native mode. It boots from a D71 disk image on a 1571 at IEC device 8, uses the 80-column VDC display, and runs the CPU at 2 MHz. At startup, it reports installed video memory and whether a RAM Expansion Unit (REU) is present.
 
-Command-OS includes a command shell, a SEQ text editor, and shared services for native applications. With a compatible REU of at least 128 KiB, it also provides the `M:` RAM drive and lets you suspend and resume Bank 1 applications. The default interface is English. A Spanish edition is also available. Batch files and the `RUN128` and `RUN64` commands are available. NeoRAM Remix support is planned.
+Command-OS includes a command shell, a SEQ text editor, the COMPOSE SID tracker, the PLAY music player, and shared services for native applications. With a compatible REU of at least 128 KiB, it also provides the `M:` RAM drive and lets you suspend and resume Bank 1 applications. The default interface is English. A Spanish edition is also available. Batch files and the `RUN128` and `RUN64` commands are available. NeoRAM Remix support is planned.
 
 ## 2. User guide
 
@@ -22,6 +22,8 @@ In VICE, mount `build/cmd-os.d71` on the 1571 at device 8 and use the 80-column 
 | `DEL [drive:]pattern [/P]` | Deletes matching files. `ERASE` is an alias. `/P` asks before deleting each file. `DEL *` and `DEL *.*` ask for confirmation before deleting all matches. |
 | `FORMAT M: [/F]`, `M:` | Format the REU drive or select the mounted volume, respectively. `/F` allows reformatting a mounted volume. Formatting asks for confirmation and erases files and suspended sessions. |
 | `STATUS`, `MEM`, `VER` | Show the last CMDP exit code, the memory map, and the system version, respectively. |
+| `CLS` | Clears the screen and returns to the prompt. |
+| **F3** | Recalls the last shell command for editing. |
 | `EXIT` | Tells you when you can switch the machine off. If sessions are suspended, it lists them and asks for confirmation. |
 
 Filenames are case-sensitive and can contain up to 16 PETSCII characters. Use letters, digits, hyphens, underscores, and an optional period before the extension. File commands accept `*` and `?` wildcards. Command-OS generates lowercase filenames.
@@ -32,13 +34,14 @@ Store a batch file as SEQ with a `.bat` extension and run it by name or with `RU
 
 - `RUN128 A:program.prg` exits CMD-OS and starts a native PRG in C128 mode with BASIC 7.
 - `RUN64 B:program.prg` exits CMD-OS, switches to C64 mode, and starts the PRG with BASIC V2 available. Use the 40-column video output for this mode.
+- `COMPOSE [song]` opens the Bank 1 tracker with a 512-row grid. `PLAY [drive:]song[.mus] [sid]` plays historical SIDPlayer files from Bank 0 with synchronized subtitles and one meter per voice. See the [COMPOSE and PLAY manual](doc/compose-play.md) for stereo SID setup and editing controls.
 - Both commands accept `BASIC` to force BASIC or a decimal machine-code entry address. If sessions are suspended, press Esc to cancel the exit.
 
 ### Editing documents
 
 `EDIT` opens a blank document. `EDIT notes` opens `notes.txt` on the active drive. The editor adds `.txt` when you omit the extension and keeps any extension you provide. If the file does not exist, the editor starts a blank document and suggests that name when you save. It supports SEQ documents of up to 31 KiB on IEC drives or `M:`.
 
-- **F1** opens a file. Enter in an empty filename field opens the SEQ file picker.
+- **F1** opens the file dialog. Choose a drive with **F2**, then press **F1** or Enter on an empty name for its SEQ list. The save dialog also offers **F2** to change the drive.
 - **F3** saves. **F7** opens the File, Edit, and Help menus. **HELP** or **Help → Help** opens a yellow help window. **Help → About** shows the program name and the credit “Made by Crazy Retro Boy”.
 - **F2/F4** move to the start/end of the document. **F6/F8** move to the start/end of the current screen line. **Ctrl+U/Ctrl+D** move up/down a page. **Tab** inserts four spaces.
 - **F5** marks the beginning of a selection. Move the cursor, then use **Ctrl+C**, **Ctrl+X**, or **Ctrl+V** to copy, cut, or paste. The clipboard holds 512 bytes. **Esc** cancels the selection.
@@ -47,13 +50,13 @@ Store a batch file as SEQ with a `.bat` extension and run it by name or with `RU
 
 `M:` allocates 512-byte blocks for files and sessions. A 128 KiB REU provides 126.5 KiB of usable space, while a 16 MiB REU provides 16,312 KiB. Each file can hold up to 65,535 bytes. `DIR` shows each file's size along with allocated and free space. Run `FORMAT M:` to initialize a volume that uses the previous format.
 
-With `M:` mounted, press **Alt+Tab** from the editor or shell to open **Switch session**. Use **Ctrl+Y** in VICE if the host captures Alt+Tab. From the editor, you can choose **Shell** or another suspended session. From the shell, you can resume a session or select **Discard** and confirm its removal. The session dialogs show the available keys in their footers. A light-blue progress bar appears while saving or restoring a session. **Esc** returns to the active screen. Close open disk channels before switching sessions. If the REU retains its contents across a restart, Command-OS announces sessions compatible with the running build and language.
+With `M:` mounted, press **Alt+Tab** from EDIT, COMPOSE, or the shell to open **Switch session**. Use **Ctrl+Y** in VICE if the host captures Alt+Tab. From either application, choose **Shell** or another suspended session. Session slots use the executable name and an index, such as `compose0`. From the shell, you can resume a session or select **Discard** and confirm its removal. The session dialogs show the available keys in their footers. Saving and restoring a session shows a 46-character multicolor bar with a percentage. **Esc** returns to the active screen. Close open disk channels before switching sessions. If the REU retains its contents across a restart, Command-OS announces sessions compatible with the running build and language.
 
 ## 3. Architecture for developers
 
 The kernel starts at `$1300` in **Bank 0**. The separate `shell` binary parses commands and requests services through ABI 1. The kernel keeps the active drive and the last exit code. `src/apps/` contains the shell and applications. `src/kernel/` contains the service dispatcher, console, file services, and session manager.
 
-- **Application loading.** Bank 0 provides a 17.25 KiB window at `$7300–$B7FF` for either a CMDP or the shell. The kernel reloads the shell from device 8 after running a Bank 0 CMDP. Bank 1 provides 44 KiB at `$1000–$BFFF`. Each CMDP divides its window among code, data, and stack and declares its total RAM requirement and on-disk payload size in its v1 header.
+- **Application loading.** Bank 0 provides a 17 KiB window at `$7400–$B7FF` for either a CMDP or the shell. The kernel reloads the shell from device 8 after running a Bank 0 CMDP. Bank 1 provides 44 KiB at `$1000–$BFFF`. Each CMDP divides its window among code, data, and stack and declares its total RAM requirement and on-disk payload size in its v1 header.
 - **ABI 1.** CMDPs call services through a gateway at `$0E00` and a mailbox at `$0F70` with a 128-byte buffer. The gateway saves the Bank 1 context, switches the MMU map to service the call, and restores the application's map. See the [C interface](src/kernel/cmdosk-abi.h).
 - **Menus.** EDIT displays shortcuts in English and Spanish. Applications can send definitions of up to 1024 bytes in chunks of up to 128 bytes.
 - **Disk I/O.** The kernel provides two concurrent channels shared by IEC and the REU. An open operation returns a handle for reads, writes, and close. `EDIT` uses the mailbox, and `COPY` uses the same file services inside the kernel.
@@ -77,11 +80,13 @@ $viceBin = 'D:\Program Files (x86)\GTK3VICE-3.9-win64\bin'
 .\run-vice.ps1 -ViceBin $viceBin
 ```
 
+`build` rebuilds both CMD-OS editions and `build/music.d71`. Use `-Language en` or `-Language es` to build one edition. Both VICE launchers mount the music disk on device 9 and enable a second SID at `$D420`.
+
 The default commands build and launch the English edition. Pass `-Language es`
 to both scripts to build and launch the Spanish edition at
 `build/cmd-os-es.d71`. Each D71 contains only its own language.
 
-The build creates `build/cmd-os.d71` with the boot sector, `boot`, `kernel`, `shell`, and the CMDPs `hello.cmd`, `mem.cmd`, `copy.cmd`, `help.cmd`, `run128.cmd`, `run64.cmd`, and `edit.cmd`. Intermediate files and the linker map `build/boot.map` also go in `build/`. The launcher attaches the image to a 1571 at device 8 and configures 80 columns, 16 KiB of VRAM, and a 16 MiB REU by default. Use `-ReuSize 128`, `-ReuSize 256`, or `-ReuSize 512` to test standard REU sizes. Try `DIR`, `HELP`, `MEM`, and `EDIT` at the prompt.
+The build creates `build/cmd-os.d71` and `build/cmd-os-es.d71` with the boot sector, `boot`, `kernel`, `shell`, and the CMDPs `hello.cmd`, `mem.cmd`, `copy.cmd`, `help.cmd`, `run128.cmd`, `run64.cmd`, `edit.cmd`, `compose.cmd`, and `play.cmd`. The musical examples are packaged in `build/music.d71` on B:. Intermediate files and the linker map `build/boot.map` also go in `build/`. The launcher attaches the image to a 1571 at device 8 and configures 80 columns, 16 KiB of VRAM, and a 16 MiB REU by default. Use `-ReuSize 128`, `-ReuSize 256`, or `-ReuSize 512` to test standard REU sizes. Try `DIR`, `HELP`, `MEM`, and `EDIT` at the prompt.
 
 ## 5. Project philosophy
 

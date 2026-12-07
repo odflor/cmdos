@@ -8,7 +8,7 @@ Esta es la versión de trabajo en español. Cuando se solicite actualizar este a
 
 Command-OS es un entorno de trabajo al estilo DOS para el Commodore 128 en modo nativo. Arranca desde una imagen D71 en la unidad 1571 del dispositivo 8, usa la pantalla VDC de 80 columnas y trabaja con la CPU a 2 MHz. Al iniciar, informa la memoria de video instalada y la presencia de una REU.
 
-El proyecto reúne una consola de comandos, un editor de texto SEQ y servicios compartidos para aplicaciones nativas. Con una REU compatible de 128 KiB o más, también ofrece el disco en memoria `M:` y permite suspender aplicaciones de Bank 1 y retomarlas más tarde. Command-OS está en desarrollo. Incluye archivos por lotes y los comandos `RUN128` y `RUN64` para programas nativos. El soporte de NeoRAM Remix queda para una etapa posterior.
+El proyecto reúne una consola de comandos, un editor de texto SEQ, el tracker SID COMPOSE, el reproductor PLAY y servicios compartidos para aplicaciones nativas. Con una REU compatible de 128 KiB o más, también ofrece el disco en memoria `M:` y permite suspender aplicaciones de Bank 1 y retomarlas más tarde. Command-OS está en desarrollo. Incluye archivos por lotes y los comandos `RUN128` y `RUN64` para programas nativos. El soporte de NeoRAM Remix queda para una etapa posterior.
 
 La edición predeterminada está en inglés. Para usar la interfaz en español,
 montá `build/cmd-os-es.d71` o iniciá VICE con `-Language es`.
@@ -27,6 +27,8 @@ En VICE, montá `build/cmd-os-es.d71` en la 1571 del dispositivo 8 y usá la pan
 | `DEL [unidad:]patrón [/P]` | Borra archivos. `ERASE` es un alias. `/P` confirma cada archivo y `DEL *` o `DEL *.*` pide confirmación general. |
 | `FORMAT M: [/F]`, `M:` | Inicializan el disco REU y seleccionan el volumen montado, respectivamente. `/F` permite reformatear un volumen montado. El formateo siempre pide confirmación y borra los archivos y las sesiones suspendidas. |
 | `STATUS`, `MEM`, `VER` | Muestran el último código de salida de un CMDP, el mapa de memoria y la versión del sistema, respectivamente. |
+| `CLS` | Limpia la pantalla y vuelve al prompt. |
+| **F3** | Recupera el último comando del intérprete para editarlo. |
 | `EXIT` | Indica cuándo se puede apagar. Si hay sesiones suspendidas, las lista y pide confirmación. |
 
 Los nombres de archivo distinguen mayúsculas y minúsculas. Admiten hasta 16 caracteres PETSCII con letras, dígitos, guiones y guiones bajos, más un punto opcional para separar la extensión. Escribilos sin espacios. Los comandos de archivo admiten patrones con `*` y `?`. Los archivos que genera Command-OS usan minúsculas.
@@ -37,13 +39,14 @@ Guardá un lote como archivo SEQ con extensión `.bat` y ejecutalo por nombre o 
 
 - `RUN128 A:programa.prg` sale de CMD-OS y ejecuta un PRG nativo en modo C128 con BASIC 7.
 - `RUN64 B:programa.prg` sale de CMD-OS, cambia a modo C64 y ejecuta el PRG con BASIC V2 disponible. Usá la salida de video de 40 columnas para ver ese modo.
+- `COMPOSE [tema]` abre el tracker del banco 1 con una grilla de 512 filas. `PLAY [unidad:]tema[.mus] [sid]` reproduce archivos SIDPlayer históricos desde el banco 0 con subtítulos sincronizados y una barra por voz. El [manual de COMPOSE y PLAY](doc/compose-play-es.md) explica las teclas y la configuración del SID estéreo.
 - En ambos comandos, podés agregar `BASIC` para forzar BASIC o una dirección decimal para indicar la entrada de código máquina. Si hay sesiones suspendidas, podés cancelar la salida con Esc.
 
 ### Editar documentos
 
 `EDIT` abre un documento vacío. `EDIT notas` abre `notas.txt` en la unidad activa. El editor agrega `.txt` a los nombres sin extensión, y conserva las extensiones explícitas. Los documentos siguen siendo archivos SEQ. Si el archivo aún no existe, inicia un documento vacío y propone ese nombre al guardar. El editor admite documentos de hasta 31 KiB en IEC o en `M:`.
 
-- **F1** abre un archivo. En el diálogo de apertura, Enter con el nombre vacío muestra el selector de archivos SEQ.
+- **F1** abre el diálogo de archivo. Elegí una unidad con **F2** y abrí su lista de SEQ con **F1** o con Enter si el nombre está vacío. En el diálogo de guardado también podés cambiar la unidad con **F2**.
 - **F3** guarda. **F7** abre los menús Archivo, Edición y Ayuda. **HELP** o **Ayuda → Ayuda** abre el recuadro amarillo. **Ayuda → Acerca de** muestra el nombre del programa y «Hecho por Crazy Retro Boy».
 - **F2/F4** llevan al inicio y al fin del documento. **F6/F8** llevan al inicio y al fin de la fila. **Ctrl+U/Ctrl+D** retroceden o avanzan una página. **Tab** inserta cuatro espacios.
 - **F5** marca el inicio de la selección. Mové el cursor y usá **Ctrl+C**, **Ctrl+X** o **Ctrl+V** para copiar, cortar o pegar. El portapapeles admite 512 bytes. **Esc** cancela la selección.
@@ -52,13 +55,13 @@ Guardá un lote como archivo SEQ con extensión `.bat` y ejecutalo por nombre o 
 
 `M:` asigna bloques de 512 bytes a los archivos y las sesiones. Una REU de 128 KiB ofrece 126,5 KiB útiles y una de 16 MiB ofrece 16.312 KiB útiles. Cada archivo admite hasta 65.535 bytes. `DIR` indica el tamaño de cada archivo y el espacio asignado y libre. Si el volumen todavía usa el formato anterior, inicializalo con `FORMAT M:`.
 
-Con `M:` montado, pulsá **Alt+Tab** desde el editor o la consola para abrir **Intercambiar sesión**. En VICE, usá **Ctrl+Y** si el sistema anfitrión captura el atajo. Desde el editor podés elegir el intérprete u otra sesión suspendida. Desde la consola podés reanudar una sesión o elegir **Descartar** y confirmar su eliminación. Los cuadros de sesiones muestran las teclas disponibles en el pie. Al guardar o recuperar una sesión aparece una barra de progreso azul claro. **Esc** vuelve a la pantalla activa. El cambio de sesión requiere que los canales de disco estén cerrados. Si la REU conserva su contenido al reiniciar, Command-OS anuncia las sesiones compatibles con el idioma y la compilación en uso.
+Con `M:` montado, pulsá **Alt+Tab** desde EDIT, COMPOSE o la consola para abrir **Cambiar sesión en M:**. En VICE, usá **Ctrl+Y** si el sistema anfitrión captura el atajo. Desde cualquiera de las aplicaciones podés elegir el intérprete u otra sesión suspendida. Cada sesión lleva el nombre del ejecutable y un índice, como `compose0`. Desde la consola podés reanudar una sesión o elegir **Descartar** y confirmar su eliminación. Los cuadros de sesiones muestran las teclas disponibles en el pie. Al guardar o cargar una sesión aparece una barra multicolor de 46 caracteres con el porcentaje debajo. **Esc** vuelve a la pantalla activa. El cambio de sesión requiere que los canales de disco estén cerrados. Si la REU conserva su contenido al reiniciar, Command-OS anuncia las sesiones compatibles con el idioma y la compilación en uso.
 
 ## 3. Estructura interna para desarrolladores
 
 El kernel comienza en `$1300` del **banco 0**. El intérprete es un binario separado, `shell`, que procesa la línea de comandos y pide servicios por la ABI 1. El kernel conserva la unidad activa y el último código de salida. `src/apps/` contiene el intérprete y las aplicaciones. `src/kernel/` contiene el despacho de servicios, la consola, los archivos y las sesiones.
 
-- **Carga de aplicaciones.** Bank 0 presta 17,25 KiB en `$7300–$B7FF` a un CMDP o al intérprete. El kernel recarga el intérprete desde la unidad 8 después de un CMDP de Bank 0. Bank 1 presta 44 KiB en `$1000–$BFFF`. Cada CMDP reparte su ventana entre código, datos y pila y declara en su cabecera v1 la RAM que necesita y los bytes que se cargan desde el disco.
+- **Carga de aplicaciones.** Bank 0 presta 17 KiB en `$7400–$B7FF` a un CMDP o al intérprete. El kernel recarga el intérprete desde la unidad 8 después de un CMDP de Bank 0. Bank 1 presta 44 KiB en `$1000–$BFFF`. Cada CMDP reparte su ventana entre código, datos y pila y declara en su cabecera v1 la RAM que necesita y los bytes que se cargan desde el disco.
 - **ABI 1.** Los CMDP invocan servicios mediante la puerta en `$0E00` y el buzón en `$0F70`, con un búfer de 128 bytes. El puente conserva el contexto de Bank 1, cambia el mapa de la MMU para atender el servicio y restaura el mapa de la aplicación. El contrato en C está en [`src/kernel/cmdosk-abi.h`](src/kernel/cmdosk-abi.h).
 - **Menús.** EDIT muestra los atajos en español e inglés. Las aplicaciones pueden enviar definiciones de hasta 1024 bytes en fragmentos de hasta 128 bytes.
 - **Disco.** El kernel ofrece dos canales simultáneos compartidos entre IEC y la REU. Cada apertura devuelve un identificador para leer, escribir y cerrar. `EDIT` usa esos servicios mediante el buzón y `COPY` usa las mismas rutinas dentro del kernel.
@@ -82,11 +85,13 @@ $viceBin = 'D:\Program Files (x86)\GTK3VICE-3.9-win64\bin'
 .\run-vice.ps1 -ViceBin $viceBin
 ```
 
+`build` reconstruye las dos ediciones de CMD-OS y `build/music.d71`. Usá `-Language en` o `-Language es` para compilar una sola edición. Ambos lanzadores de VICE montan el disco musical en la unidad 9 y habilitan el segundo SID en `$D420`.
+
 Los comandos anteriores usan la edición inglesa. Agregá `-Language es` a ambos
 para compilar y ejecutar la edición española. Cada D71 contiene solo los textos
 de su idioma.
 
-El build genera `build/cmd-os.d71` con el sector de arranque, `boot`, `kernel`, `shell` y los CMDP `hello.cmd`, `mem.cmd`, `copy.cmd`, `help.cmd`, `run128.cmd`, `run64.cmd` y `edit.cmd`. También deja los binarios intermedios y el mapa de enlace `build/boot.map`. El lanzador abre la imagen principal en la 1571 del dispositivo 8 y configura el emulador con 80 columnas, 16 KiB de VRAM y 16 MiB de REU por defecto. Usá `-ReuSize 128`, `-ReuSize 256` o `-ReuSize 512` para probar los tamaños estándar. Para probar el arranque, ejecutá `DIR`, `HELP`, `MEM` y `EDIT` en la consola.
+El build genera `build/cmd-os.d71` y `build/cmd-os-es.d71` con el sector de arranque, `boot`, `kernel`, `shell` y los CMDP `hello.cmd`, `mem.cmd`, `copy.cmd`, `help.cmd`, `run128.cmd`, `run64.cmd`, `edit.cmd`, `compose.cmd` y `play.cmd`. Los ejemplos musicales se empaquetan en `build/music.d71` para B:. También deja los binarios intermedios y el mapa de enlace `build/boot.map`. El lanzador abre la imagen principal en la 1571 del dispositivo 8 y configura el emulador con 80 columnas, 16 KiB de VRAM y 16 MiB de REU por defecto. Usá `-ReuSize 128`, `-ReuSize 256` o `-ReuSize 512` para probar los tamaños estándar. Para probar el arranque, ejecutá `DIR`, `HELP`, `MEM` y `EDIT` en la consola.
 
 ## 5. Filosofía de Command-OS
 

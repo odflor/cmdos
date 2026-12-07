@@ -44,6 +44,7 @@ static const char* const pages[] = {
     TXT_HELP_38
     TXT_HELP_39
     TXT_HELP_40
+    TXT_HELP_CLS
     TXT_HELP_41
     TXT_HELP_42
     "\r\n"
@@ -68,9 +69,9 @@ int main(void)
         cputs(page == 2 ? TXT_HELP_53 : TXT_HELP_54);
         do {
             key = cgetc();
-            if (key == CH_ESC) return 0;
-        } while (key != CH_ENTER);
+        } while (key != CH_ENTER && key != CH_ESC);
+        if (key == CH_ESC) break;
     }
-    cputs("\r\n");
+    cputs("\r\n\r\n");
     return 0;
 }

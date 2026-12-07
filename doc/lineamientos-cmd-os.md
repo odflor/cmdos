@@ -12,7 +12,7 @@ CMD-OS ran successfully on a real C128 with a 1541 Ultimate II+ emulating a 1571
 
 ### Private M: volume and Bank 1 sessions
 
-The kernel opens a centered session menu with Alt+Tab from the shell or the main EDIT keyboard loop. Ctrl+Y is an alternative in VICE. The menu lists suspended sessions and offers **Shell** from EDIT. Esc returns to the active context. The swap starts when you select a destination.
+The kernel opens a centered session menu with Alt+Tab from the shell or the main keyboard loop in EDIT or COMPOSE. Ctrl+Y is an alternative in VICE. The menu lists suspended sessions and offers **Shell** from either application. Esc returns to the active context. The swap starts when you select a destination.
 
 Canceling the session menu with Esc preserves the command line and cursor position in the shell. **Discard** opens a picker with its own title and asks for confirmation before deleting the selected session.
 
@@ -26,9 +26,9 @@ Canceling the session menu with Esc preserves the command line and cursor positi
 ## Platform and boot
 
 - Build for the Commodore 128 in native mode with cc65 (`-t c128`). The shell uses C, and application startups use ca65. The 80-column VDC console uses cc65 and KERNAL routines for screen, keyboard, and disk access.
-- `build.ps1` uses `c1541` to package `boot`, `kernel`, `shell`, `hello.cmd`, `mem.cmd`, `copy.cmd`, `help.cmd`, `run128.cmd`, `run64.cmd`, and `edit.cmd` into `build/cmd-os.d71` for a 1571 at device 8. `tools/make-boot-sector.ps1` installs and reserves track 1, sector 0. The sector loads `BOOT` through the KERNAL and jumps to `$B100`. `BOOT` displays a centered cyan logo in PETSCII half-block characters and a centered 78-character bar on line 22 with eight colors moving in runs of three characters in this order: white, light gray, dark gray, light blue, dark blue, light red, dark red, and yellow. It loads `KERNEL` at `$1300`. The kernel calls the loader to read the initial `SHELL` while the bar continues to move. This sequence bypasses BASIC 7.0.
+- `build.ps1` uses `c1541` to package `boot`, `kernel`, `shell`, `hello.cmd`, `mem.cmd`, `copy.cmd`, `help.cmd`, `run128.cmd`, `run64.cmd`, `edit.cmd`, `compose.cmd`, and `play.cmd` into `build/cmd-os.d71` for a 1571 at device 8. `tools/make-boot-sector.ps1` installs and reserves track 1, sector 0. The sector loads `BOOT` through the KERNAL and jumps to `$B380`. `BOOT` displays a centered cyan logo in PETSCII half-block characters and a centered 46-character bar on line 22 with eight colors moving in runs of three characters in this order: white, light gray, dark gray, light blue, dark blue, light red, dark red, and yellow. It loads `KERNEL` at `$1300`. The kernel calls the loader to read the initial `SHELL` while the bar continues to move. This sequence bypasses BASIC 7.0.
 - The MMU exposes RAM at `$4000–$BFFF` and keeps the KERNAL, screen editor, and I/O visible. CMD-OS selects the VDC, disables the 40-column display, and enables 2 MHz mode.
-- `run-vice.ps1` launches `x128`. `-ReuSize` sets the emulated REU size in KiB, with a default of 16384. The scripts use cc65 and VICE paths on `D:`. `boot.cmd` is an alternative launcher that can attach an extra disk at device 9.
+- `run-vice.ps1` launches `x128`. `-ReuSize` sets the emulated REU size in KiB, with a default of 16384. The default build produces both system editions and the separate music disk. Both VICE launchers use 1571 drives for A: and B:, and enable the second SID at `$D420`. `boot.cmd` is an alternative launcher that can attach an extra disk at device 9.
 
 On Windows, run `build.cmd`, `run-vice.cmd`, `run-vice-es.cmd`, `bajar-cambios.cmd`, and `subir-cambios.cmd` from PowerShell. Each launcher invokes its companion script with `-NoProfile -ExecutionPolicy Bypass` for that process.
 
@@ -41,7 +41,9 @@ On Windows, run `build.cmd`, `run-vice.cmd`, `run-vice-es.cmd`, `bajar-cambios.c
 | `RUN name[.cmd]` | Opens a file on the active drive and appends `.cmd` if the name has no period. The argument tail is preserved. |
 | `name[.cmd]` | Built-in commands take priority. Other names are matched exactly on the active drive and passed to the RUN loader. |
 | `HELP` or the HELP key | Loads the three-page `help.cmd` guide from device 8. |
+| F3 | Recalls the last line submitted at the shell prompt for editing before pressing Enter. The line is retained when returning from an application. |
 | `VER` | Shows the system version. |
+| `CLS` | Clears the screen and returns to the prompt at the top left. |
 | `EXIT` | Lists suspended sessions and asks for confirmation when needed, then indicates that the machine can be switched off. |
 | `M:` | Selects the mounted REU volume. |
 | `FORMAT M: [/F]` | Initializes the volume after confirmation. `/F` allows reformatting a mounted volume, clearing its files and sessions. |
@@ -49,6 +51,8 @@ On Windows, run `build.cmd`, `run-vice.cmd`, `run-vice-es.cmd`, `bajar-cambios.c
 | `REN source destination` | Renames within the same drive. Example `REN M:*.txt *.bak`. |
 | `DEL [drive:]pattern [/P]` | Deletes matches. `ERASE` is an alias. `/P` confirms each file. Bare `*` and `*.*` prompt for overall confirmation. |
 | `STATUS` | Shows the last CMDP exit code. |
+
+`.` means the active drive where a drive-only path is accepted. For example, `dir .` lists it and `copy b:tune.mus .` copies the file there under the same name. Use `.:name` for a file or pattern on the active drive.
 
 File patterns accept `*` and `?`. COPY, REN, and DEL collect matching names and close the directory channel before operating on them. Command names are ASCII case-insensitive. Return to the prompt after each operation, including disk and format errors. Preserve PETSCII filenames on output and use `\r\n` for console line endings.
 
@@ -77,7 +81,7 @@ The palette in `src/kernel/cmdosk-abi.h` uses cyan on black and yellow for menus
 
 In every menu, a horizontal rule joined to both side borders must separate **Exit** from the other options.
 
-Menus display their options in a yellow frame. Dialogs have a yellow frame and a full-width reverse-video title on the first interior row. Interactive dialogs show their keys in a normal-video footer with a blank row above it. The **Switch session** and **Discard session** selectors also leave a blank row between the title and the list. Swap save and load dialogs show a light-blue progress bar one blank row below the title.
+Menus display their options in a yellow frame. Dialogs have a yellow frame and a full-width reverse-video title on the first interior row. Interactive dialogs show their keys in a normal-video footer with a blank row above it. The **Switch session** and **Discard session** selectors also leave a blank row between the title and the list. Session save and load dialogs show a 46-character multicolor bar with a percentage below it. Session names use the executable and an index, such as `compose0.swp`.
 
 EDIT uses F1/F3 for open/save, F2/F4 for document start/end, F6/F8 for screen line start/end, and Ctrl+U/Ctrl+D for page up/down. Tab inserts four spaces. F5 sets the selection mark. Text between the mark and the cursor appears in reverse video, and the highlight updates as the cursor moves. Esc clears the selection. Ctrl+C, Ctrl+X, and Ctrl+V use a 512-byte clipboard. The document limit is 31 KiB. Menu entries show their keyboard shortcuts. Copy, Cut, and Paste display `Ctrl+C`, `Ctrl+X`, and `Ctrl+V` in both languages. Two PETSCII rules joined to the side borders delimit those options in the Edit menu. Save as is available from the File menu.
 
@@ -108,11 +112,23 @@ EDIT reads CR, LF, and CRLF and saves PETSCII SEQ with CR line endings. The 31 K
 
 `src/cmdos.c` keeps shell state while RUN lends RAM to a CMDP. The loader checks the header, reads the payload at its link address, closes the channel, and calls the entry point. The kernel waits for the CMDP and invokes the shell again on return. Each executable has fixed internal addresses and is linked for its load address.
 
+### SID music and karaoke
+
+`COMPOSE` runs in Bank 1 and `PLAY` in Bank 0. Both link the same playback engine and use the kernel ABI for display, keyboard, and file services. `KRNL_KEY_POLL` reads a pending key without blocking during playback. The engine times rows against the VIC raster and adjusts for PAL or NTSC. Mono uses `$D400`. Stereo requires selecting the second SID address and assigns three tracks to each chip.
+
+COMPOSE writes historical PRG files. `.mus` and `.str` each store three voices with a load address, voice lengths, and SIDPlayer commands. `.wds` holds PETSCII lyrics synchronized by commands in `.mus`. Historical import adapts notes to the tracker grid. COMPOSE has 512 editable rows and a 16 KiB source buffer shared by the three files. When a tune exceeds the grid, it imports the first 512 rows and F5 plays the original until the grid is edited. PLAY accepts up to 36 KiB. The decoder implements part of the historical instruction set, and grid import simplifies the sound. Audio equivalence with Enhanced Sidplayer and graphical WDS frames remain pending.
+
+F7 opens the COMPOSE menus. Equivalent actions use EDIT's shortcuts and the status bar shows the filename and messages. PLAY draws voice activity bars with a distinct color for each voice and a karaoke line. PLAY code runs in Bank 0 and temporarily stages historical music in `$2000–$AFFF` of Bank 1 through the KERNAL `INDFET` and `INDSTA` routines. This space is used while no Bank 1 CMDP is active. See the [COMPOSE and PLAY manual](compose-play.md).
+
+VICE tests covered grid import, saving the `.mus`/`.str`/`.wds` set, playback of the export, and the meters and lyrics with two SIDs.
+
 ### Batch files and native execution
 
 The shell runs SEQ files with a `.bat` extension. It supports `ECHO`, `@`, `REM`, `GOTO`, `IF [NOT]` with `ERRORLEVEL`, `EXIST`, or string comparison, `CALL`, `SHIFT`, `PAUSE`, and `%0` through `%9`. The kernel preserves batch state while the shell yields control. Lines may contain up to 79 characters, with up to three active batch files. The input channel closes before each command runs. VICE verified alternating Bank 0 and Bank 1 CMDPs, checking their exit codes, and returning from `CALL` in both languages. `FOR`, pipes, and redirection remain to be implemented.
 
-`RUN128` and `RUN64` validate the PRG on IEC drives A: through D: and use the `EXIT` session check. `RUN128` restores the native C128 environment with BASIC 7 and a 1 MHz clock. `RUN64` uses the KERNAL mode switch, initializes the C64 environment, and starts BASIC V2 or hands control to machine code. Both accept an optional `BASIC` argument or a decimal entry address. By default, load addresses `$1C01` and `$0801` are treated as BASIC in their respective modes. VICE verified BASIC, machine code from IEC unit 9, and cancellation with a suspended session for both commands. Testing on a real C128 remains pending.
+`RUN128` and `RUN64` validate the PRG on IEC drives A: through D: and use the `EXIT` session check. `RUN128` restores the native C128 environment with BASIC 7 and a 1 MHz clock. `RUN64` uses the KERNAL mode switch, initializes the C64 environment, and starts BASIC V2 or hands control to machine code. Both accept an optional `BASIC` argument or a decimal entry address. By default, load addresses `$1C01` and `$0801` are treated as BASIC in their respective modes. VICE verified BASIC, machine code from IEC unit 9, and cancellation with a suspended session for both commands. The user confirmed that `RUN64` works as intended on a real C128. Real hardware testing of `RUN128` remains pending.
+
+Only `RUN128` and `RUN64` use CBM DOS literal filename rules for native PRGs. They accept spaces and other valid PETSCII characters, up to 16 characters. Quotes delimit the filename and the drive prefix stays outside, as in `RUN64 B:"my game!.prg"`. The parser rejects `"`, `*`, `?`, `:`, and `,`, as well as a leading `$` because it requests the directory. A `$` within the filename is allowed. `RUN`, direct CMDP invocation, the editor, and all other commands follow the general CMD-OS filename rules. End-to-end launching with these filenames remains unverified for both commands.
 
 Selecting a shell from a boot configuration file remains a possible extension. `src/apps/hello.c` demonstrates the ABI argument and exit-code flow.
 
@@ -124,8 +140,8 @@ The startup in `src/runtime/cmdos-app-crt0.s` selects the Bank 0 cc65 memory map
 | --- | --- |
 | `$0002–$001B` | cc65 zero-page workspace, saved and restored by the runtime. |
 | `$1300` through the end of BSS | Resident kernel, including the 1 KiB menu buffer in BSS. The end is calculated at build time. |
-| Kernel end through `$72FF` | Space available for kernel growth. |
-| `$7300–$B7FF` | 17.25 KiB window for a CMDP or the shell, including stack and workspace. |
+| Kernel end through `$73FF` | Space available for kernel growth. |
+| `$7400–$B7FF` | 17 KiB window for a CMDP or the shell, including stack and workspace. |
 | `$B800–$BFFF` | Kernel C stack. |
 
 The design prioritizes the kernel, shell, and support programs and areas in Bank 0. Bank 1 is the primary space for CMDP applications and their workspace. The Bank 0 CMDP window makes use of available RAM. Its current location and size can change. When an area in Bank 0 needs to grow, the window can shrink or move to free the required space. When the map changes, update the loader, linker configurations, MEM output, and affected binaries together.
@@ -136,7 +152,7 @@ The linker uses exclusive limits of `$B800` and `$C000` for Bank 0 and Bank 1. T
 
 At startup, CMD-OS reports VDC VRAM and REU capacity. `M:` uses format v3, with a directory, allocation table, and chained 512-byte blocks. Files and snapshots share that space. A file can hold up to 65,535 bytes. DIR reports file sizes and allocated/free totals. A 128 KiB REU provides 126.5 KiB usable, and a 16 MiB REU provides 16,312 KiB. Use `FORMAT M:` to initialize a volume with the previous format.
 
-Bank 0 CMDPs linked for earlier addresses must be rebuilt for `$7300`. CMD-OS uses VIC-II memory at `$0400–$05F6` to back up the common area. It saves 18 bytes of function-key data in 36 four-bit color cells at `$D800–$D823`. MEM reports color RAM separately.
+Bank 0 CMDPs linked for earlier addresses must be rebuilt for `$7400`. CMD-OS uses VIC-II memory at `$0400–$05F6` to back up the common area. It saves 18 bytes of function-key data in 36 four-bit color cells at `$D800–$D823`. MEM reports color RAM separately.
 
 ### CMDP v1 header
 
@@ -147,11 +163,11 @@ The 16-byte header is followed by the raw executable. Two-byte fields are little
 | `00–03` | Magic | Bytes `43 4D 44 50` (`CMDP`). |
 | `04` | Format version | `01`. |
 | `05` | Banks | `01` for Bank 0, `02` for Bank 1, and `03` for both. `03` runs in Bank 0. |
-| `06–07` | Load address | `$7300` for Bank 0 and `$1000` for Bank 1. |
+| `06–07` | Load address | `$7400` for Bank 0 and `$1000` for Bank 1. |
 | `08–09` | Entry offset | Added to the load address. The packer writes zero. The loader requires it to be within the payload. |
 | `0A–0B` | On-disk payload size | Number of bytes to load. |
 | `0C` | Required ABI | `01` in both banks. |
-| `0D–0E` | Total RAM size | Contiguous bytes from the load address for code, data, BSS, stack, and workspace. Must cover the payload and fit the 17.25 KiB Bank 0 or 44 KiB Bank 1 window. |
+| `0D–0E` | Total RAM size | Contiguous bytes from the load address for code, data, BSS, stack, and workspace. Must cover the payload and fit the 17 KiB Bank 0 or 44 KiB Bank 1 window. |
 | `0F` | CMDP language | `0` neutral, `1` English, `2` Spanish. The loader accepts the active language and neutral CMDPs. |
 
 The default C stack uses `$0400` bytes within the declared window. Swap records and restores the declared Bank 1 range. Rebuild executables with older headers. Snapshots from the previous swap format are incompatible.
@@ -193,7 +209,7 @@ The default C stack uses `$0400` bytes within the declared window. Swap records 
 
 - English is the default language. Spanish is the only alternative.
 - The build selects either `src/locale/en.h` or `src/locale/es.h`. cc65 converts strings to PETSCII. Each binary includes only the strings it uses from the selected catalog. Each D71 contains one language. Command names and user SEQ documents retain their existing representations.
-- `build.ps1` creates `build/cmd-os.d71` in English. Pass `-Language es` to create `build/cmd-os-es.d71`. `run-vice.ps1` accepts the same parameter, and `run-vice-es.ps1` opens the Spanish edition directly. To change the interface language, boot the corresponding image.
+- `build.ps1` creates `build/cmd-os.d71`, `build/cmd-os-es.d71`, and `build/music.d71` by default. Pass `-Language en` or `-Language es` to build a single edition. `run-vice.ps1` accepts the same parameter, and `run-vice-es.ps1` opens the Spanish edition directly. To change the interface language, boot the corresponding image.
 - The packaged shell and system CMDPs declare their language. The loader accepts CMDPs matching the active language and language-neutral CMDPs. The session manager also checks the language and build identifier before resuming. Either edition can open the same SEQ documents.
 
 ## Documentation workflow and continuing on another machine
@@ -207,7 +223,11 @@ On another machine, clone the repository or update `main` with `git pull --ff-on
 .\run-vice.ps1
 ```
 
-Adjust the tool paths to match the installation. Check the build with `dir`, `run hello`, `run mem`, and `run edit`. Type filenames in the case shown by the drive. Cross-bank resource lending, extensive batch testing and optimization, and real C128 validation of RUN128 and RUN64 remain pending.
+Adjust the tool paths to match the installation. Check the build with `dir`, `run hello`, `run mem`, and `run edit`. Type filenames in the case shown by the drive. Cross-bank resource lending, extensive batch testing and optimization, and real C128 validation of RUN128, and quoted-filename tests for both RUN128 and RUN64 remain pending.
+
+## Release status, December 7, 2026
+
+This release adds COMPOSE and PLAY, the sample disk on B:, drive selection in EDIT and COMPOSE, CLS, F3 command recall, the active-drive alias, and session switching from COMPOSE. All three images and the 13 music files were verified. Partial import, note duration editing, and drive cycling were checked with the 6502 simulator. Audio comparison with the historical player and integrated VICE checks for the latest session and dialog changes remain pending.
 
 ## Suggested development order
 
@@ -216,4 +236,5 @@ Adjust the tool paths to match the installation. Check the build with `dir`, `ru
 3. Test batch files with more applications before optimizing them. Evaluate a private SHELL cache in the REU to avoid IEC reloads when a CMDP uses Bank 0.
 4. Review swap performance with a REU later.
 5. Add the optional NeoRAM Remix driver.
-6. Test RUN128 and RUN64 on a real C128.
+6. Test RUN128 on a real C128 and verify RUN128 and RUN64 with quoted filenames containing spaces and other accepted characters.
+7. Compare PLAY events and SID writes with a historical player. Use the sample tunes to identify timing and instrument differences. Preserve the original for preview and document the limits of grid export.

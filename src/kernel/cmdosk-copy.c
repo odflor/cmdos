@@ -11,8 +11,6 @@ typedef struct {
     const char* name;
 } Path;
 
-static unsigned char buffer[KRNL_BUFFER_SIZE];
-
 static unsigned char valid_device(unsigned char device)
 {
     return !device || (device >= 8 && device <= 11);
@@ -40,6 +38,7 @@ static int lookup_iec(const Path* path, unsigned char* type)
 
 void krnl_disk_copy(void)
 {
+    unsigned char buffer[KRNL_BUFFER_SIZE];
     Path src, dst;
     char request[20];
     unsigned char type, ignored, src_handle, dst_handle, status;

@@ -72,6 +72,7 @@ enum cmdosk_operation {
     KRNL_TUI_MENU_CHUNK  = 0x29,
     KRNL_KEY_READ        = 0x30,
     KRNL_SESSION_KEY     = 0x31,
+    KRNL_KEY_POLL        = 0x33, /* Returns a pending key or zero. */
     KRNL_DISK_READ_OPEN  = 0x40,
     KRNL_DISK_WRITE_OPEN = 0x41,
     KRNL_DISK_READ       = 0x42,
@@ -86,6 +87,10 @@ enum cmdosk_operation {
 /* SESSION_KEY returns the key in result and the session event in count. */
 #define KRNL_SESSION_RESUMED 0x10
 #define KRNL_PICK_SELECTED 0x20
+/* OR with the picker file type in style to list only .mus names. */
+#define KRNL_PICK_MUS 0x80
+#define KRNL_MENU_TITLED 0x80
+#define KRNL_MENU_TITLE_OFFSET 96
 /* OPEN takes the device in y, style (CBM_T_*), and a filename in data.
  * On success x contains the handle. READ, WRITE, and CLOSE take the handle
  * in x. CLOSE with nonzero count aborts publication of a write to M:. */

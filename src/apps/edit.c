@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "../kernel/cmdosk-abi.h"
+#include "file-progress.h"
 
 #define CAPACITY (31u * 1024u)
 #define CLIPBOARD_SIZE 512
@@ -33,9 +34,10 @@
 /* The cursor is the gap. Text after it starts at tail. */
 static unsigned int head, tail = CAPACITY, top;
 static unsigned char dirty;
+static unsigned char active_device, document_device, file_device;
 static unsigned char fast_edit, edit_y;
 static unsigned int edit_row, edit_end;
-static char screen[24][COLUMNS + 2];
+static char screen[ROWS + 1][COLUMNS + 2];
 static unsigned char marked_from[24], marked_to[24];
 static char filename[FILENAME_MAX + 1];
 static unsigned char document[CAPACITY];
@@ -58,11 +60,7 @@ static unsigned char key(void)
 static void draw(unsigned char x, unsigned char y, unsigned char width,
                  unsigned char style, const char* text)
 {
-    unsigned char i;
-
-    for (i = 0; i < width; ++i) {
-        KRNL_REQUEST.data[i] = *text ? *text++ : ' ';
-    }
+    strcpy((char*)KRNL_REQUEST.data, text);
     KRNL_REQUEST.x = x;
     KRNL_REQUEST.y = y;
     KRNL_REQUEST.count = width;
@@ -309,21 +307,23 @@ static void render(void)
         edit_end = row_end(edit_row);
         render_line(edit_row, edit_end, edit_y);
     } else {
-        draw_row(0, 0, 79, KRNL_TUI_ACCENT | REVERSE,
-                 TXT_EDIT_BAR);
+        if (!screen[0][CACHE_VALID]) {
+            draw(0, 0, 79, KRNL_TUI_ACCENT | REVERSE, TXT_EDIT_BAR);
+            screen[0][CACHE_VALID] = 1;
+        }
         render_document();
     }
     strcpy(line, TXT_EDIT_FILENAME);
     strcat(line, filename[0] ? filename : TXT_EDIT_UNNAMED);
     strcat(line, "  |  ");
     strcat(line, status);
-    draw_row(0, 22, 79, KRNL_TUI_ACCENT | REVERSE, line);
+    draw(0, 22, 79, KRNL_TUI_ACCENT | REVERSE, line);
     strcpy(line, dirty ? TXT_EDIT_DIRTY : "  ");
     utoa(length(), line + strlen(line), 10);
     strcat(line, " / ");
     utoa(CAPACITY, line + strlen(line), 10);
     strcat(line, selection == NO_SELECTION ? " bytes" : TXT_EDIT_SELECTED);
-    draw_row(0, 23, 79, KRNL_TUI_TEXT, line);
+    draw(0, 23, 79, KRNL_TUI_TEXT, line);
     column = head - edit_row;
     KRNL_REQUEST.x = column < COLUMNS ? (unsigned char)column : COLUMNS - 1;
     KRNL_REQUEST.y = edit_y;
@@ -392,7 +392,7 @@ static unsigned char browse_name(char* name)
 {
     unsigned char row;
 
-    render();
+    KRNL_REQUEST.device = file_device;
     KRNL_REQUEST.style = CBM_T_SEQ;
     call(KRNL_TUI_PICK_FILE);
     for (row = 4; row <= 17; ++row) {
@@ -422,56 +422,46 @@ static unsigned char complete_name(char* name)
 
 static unsigned char ask_name(const char* title, char* name, const char* suggestion)
 {
-    unsigned char count, value, suggested;
+    unsigned char result;
 
     strcpy(name, suggestion);
-    count = strlen(name);
-    suggested = count != 0;
+    file_device = *name ? document_device : active_device;
     popup(title, TXT_EDIT_PICK_TIP, TXT_NAME_KEYS, 1);
-    for (;;) {
-        draw(17, 12, FILENAME_MAX + 1, KRNL_TUI_POPUP | REVERSE, name);
-        KRNL_REQUEST.x = 17 + count;
-        KRNL_REQUEST.y = 12;
-        call(KRNL_TUI_CURSOR);
-        value = key();
-        if (value == ESCAPE) {
-            return 0;
-        }
-        if (value == CH_ENTER || value == 10) {
-            if (!count) return browse_name(name);
-            if (suggested || complete_name(name)) return 1;
-            popup(title, TXT_EDIT_NAME_TIP, TXT_NAME_KEYS, 1);
-        }
-        if (value == CH_DEL && count) {
-            name[--count] = 0;
-        } else if ((count < FILENAME_MAX || suggested) && printable(value)) {
-            if (suggested) {
-                count = 0;
-            }
-            name[count++] = value;
-            name[count] = 0;
-        }
-        suggested = 0;
+    while ((result = file_name_input(name, &file_device)) != 0) {
+        if (result == 2 || !*name) return browse_name(name);
+        if (!strcmp(name, suggestion) || complete_name(name)) return 1;
+        popup(title, TXT_EDIT_NAME_TIP, TXT_NAME_KEYS, 1);
     }
+    return 0;
 }
 
 static unsigned char open_file(const char* name, unsigned char write)
 {
     strcpy((char*)KRNL_REQUEST.data, name);
-    KRNL_REQUEST.y = KRNL_REQUEST.device;
+    KRNL_REQUEST.y = file_device;
     KRNL_REQUEST.style = CBM_T_SEQ;
     call(write ? KRNL_DISK_WRITE_OPEN : KRNL_DISK_READ_OPEN);
     return KRNL_REQUEST.x;
 }
 
+static void start_progress(const char* name, unsigned char saving)
+{
+    memset(screen, 0, sizeof(screen));
+    file_progress_start(name, saving);
+}
+
 static void load_document(const char* name, unsigned char allow_new)
 {
     unsigned char count, i, value, last_cr = 0, failed = 0;
-    unsigned char handle = open_file(name, 0);
+    unsigned char handle;
+
+    start_progress(name, 0);
+    handle = open_file(name, 0);
 
     if (!handle) {
         if (allow_new && KRNL_REQUEST.result == KRNL_DISK_NOT_FOUND) {
             strcpy(filename, name);
+            document_device = file_device;
             status = TXT_EDIT_NEW;
         } else {
             status = TXT_EDIT_OPEN_FAILED;
@@ -500,6 +490,7 @@ static void load_document(const char* name, unsigned char allow_new)
             }
             last_cr = value == CH_ENTER;
         }
+        if (count && !failed) file_progress_tick();
     } while (count && !failed);
     KRNL_REQUEST.x = handle;
     KRNL_REQUEST.count = 0;
@@ -512,6 +503,7 @@ static void load_document(const char* name, unsigned char allow_new)
         status = TXT_EDIT_PARTIAL_READ;
     } else {
         strcpy(filename, name);
+        document_device = file_device;
         status = TXT_EDIT_OPENED;
     }
 }
@@ -536,6 +528,7 @@ static unsigned char disk_command(const char* command, const char* name,
         strcat(request, "=0:");
         strcat(request, old_name);
     }
+    KRNL_REQUEST.device = file_device;
     call(KRNL_DISK_COMMAND);
     return KRNL_REQUEST.result;
 }
@@ -550,7 +543,7 @@ static void save_document(unsigned char save_as)
     if (!result) {
         return;
     }
-    replace = strcmp(name, filename) == 0;
+    replace = file_device == document_device && strcmp(name, filename) == 0;
     if (result == 2 && !replace) {
         popup(TXT_EDIT_REPLACE, TXT_EDIT_REPLACE_ASK, TXT_YES_NO_KEYS, 0);
         result = key();
@@ -559,6 +552,7 @@ static void save_document(unsigned char save_as)
         }
         replace = 1;
     }
+    start_progress(name, 1);
     if (strcmp(name, SAVE_TEMP) == 0 || strcmp(name, SAVE_BACKUP) == 0 ||
         !(handle = open_file(SAVE_TEMP, 1))) {
         status = TXT_EDIT_TEMP_FAILED;
@@ -576,6 +570,7 @@ static void save_document(unsigned char save_as)
             failed = 1;
             break;
         }
+        file_progress_tick();
     }
     KRNL_REQUEST.x = handle;
     KRNL_REQUEST.count = failed;
@@ -604,6 +599,7 @@ static void save_document(unsigned char save_as)
         return;
     }
     strcpy(filename, name);
+    document_device = file_device;
     dirty = 0;
     result = backed_up ? disk_command("s0:", SAVE_BACKUP, 0) : 0;
     status = result > 1 ? TXT_EDIT_BACKUP_REMAINS : TXT_EDIT_SAVED;
@@ -658,6 +654,7 @@ int main(void)
 
     call(KRNL_TUI_CLEAR);
     call(KRNL_ARGS);
+    active_device = document_device = file_device = KRNL_REQUEST.y;
     if (KRNL_REQUEST.data[0]) {
         status = TXT_EDIT_BAD_NAME;
         if (krnl_valid_filename((const char*)KRNL_REQUEST.data)) {

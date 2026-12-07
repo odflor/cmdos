@@ -13,11 +13,12 @@
 #define BOOT_CHUNK 256u
 #define BAR_X ((KRNL_TUI_WIDTH - BAR_WIDTH) / 2)
 #define BAR_Y 21
-#define BAR_WIDTH 78
-#define BAR_COLOR_WIDTH 3
+#define BAR_WIDTH CMDOS_PROGRESS_WIDTH
+#define BAR_COLOR_WIDTH CMDOS_PROGRESS_STRIPE
 #define KERNAL_IO_STATUS (*(volatile unsigned char*)0x90)
 
 static unsigned char phase;
+void boot_bind_keys(void);
 
 static void splash(void)
 {
@@ -129,6 +130,7 @@ void __fastcall__ boot_status(unsigned char reu)
             cputs(" KB.\r\n");
         }
     }
+    boot_bind_keys();
 }
 
 void main(void)

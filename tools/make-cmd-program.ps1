@@ -7,7 +7,7 @@ param(
     [ValidateSet('BANK0', 'BANK1', 'BOTH')]
     [string] $Bank,
     [Parameter(Mandatory = $false)]
-    [int] $LoadAddress = 0x7300,
+    [int] $LoadAddress = 0x7400,
     [Parameter(Mandatory = $false)]
     [int] $ApiVersion = 1,
     [int] $RamSize = 0,
@@ -29,8 +29,8 @@ if (-not $PSBoundParameters.ContainsKey('RamSize')) { $RamSize = $payload.Length
 if ($RamSize -lt $payload.Length -or $RamSize -gt $bankSize) {
     throw "La reserva de RAM debe cubrir el ejecutable y caber en el banco ($bankSize bytes)."
 }
-if ($Bank -ne 'BANK1' -and $LoadAddress -ne 0x7300) {
-    throw 'El programa compatible con BANK0 debe cargar en $7300 y terminar antes de $B800.'
+if ($Bank -ne 'BANK1' -and $LoadAddress -ne 0x7400) {
+    throw 'El programa compatible con BANK0 debe cargar en $7400 y terminar antes de $B800.'
 }
 if ($Bank -eq 'BANK1' -and $LoadAddress -ne 0x1000) {
     throw 'BANK1 requiere un programa de hasta 44 KiB enlazado en $1000.'

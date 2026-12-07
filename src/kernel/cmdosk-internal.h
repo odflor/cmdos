@@ -26,6 +26,8 @@ void krnl_tui_box(unsigned char x, unsigned char y, unsigned char width,
              unsigned char height, const char* title, const char* keys);
 void krnl_tui_pick_file(void);
 void krnl_tui_menu(const char* title);
+extern unsigned char krnl_menu_payload[KRNL_MENU_MAX_SIZE];
+extern unsigned int krnl_menu_size;
 void krnl_tui_menu_chunk(void);
 void krnl_disk_dispatch(void);
 void krnl_directory_dispatch(void);

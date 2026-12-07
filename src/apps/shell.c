@@ -5,10 +5,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include "../kernel/cmdosk-abi.h"
+#include "../kernel/cmdosk-memory.h"
 #include "dos-path.h"
 #include "../runtime/cmdos-branding.h"
 
-#define CMDLINE_SIZE 80
+#define CMDLINE_SIZE CMDOS_SHELL_HISTORY_SIZE
 #define REU_DRIVE 0
 
 static unsigned char current_drive, volume_slots, volume_mounted;
@@ -141,7 +142,7 @@ static void show_version(void)
     KRNL_REQUEST.style = 0;
     call(KRNL_CONSOLE_POSITION);
     for (column = 0; column < sizeof(cmdos_colors); ++column) {
-        KRNL_REQUEST.x = 43 + column * 3;
+        KRNL_REQUEST.x = CMDOS_LOGO_WIDTH + 3 + column * 3;
         KRNL_REQUEST.count = 3;
         KRNL_REQUEST.data[0] = 0;
         KRNL_REQUEST.style = cmdos_colors[column] | 0x80;
@@ -395,7 +396,7 @@ static void prompt(void)
 
 static unsigned char read_command(void)
 {
-    unsigned char length = 0, key, x, y, saved_x, saved_y;
+    unsigned char length = 0, recalled, key, x, y, saved_x, saved_y;
 
     cursor_state(1);
     for (;;) {
@@ -418,6 +419,7 @@ static unsigned char read_command(void)
                 cursor_state(1);
                 continue;
             }
+            if (KRNL_REQUEST.count == 3) return 0;
             position(saved_x, saved_y);
             cputs("\r\n");
             cursor_state(0);
@@ -429,6 +431,21 @@ static unsigned char read_command(void)
             strcpy(command_line, "HELP");
             length = 4;
             break;
+        }
+        if (key == CH_F3) {
+            if (!CMDOS_SHELL_HISTORY[0]) continue;
+            strcpy(command_line, CMDOS_SHELL_HISTORY);
+            recalled = strlen(command_line);
+            x = saved_x >= length ? saved_x - length : KRNL_TUI_WIDTH + saved_x - length;
+            y = saved_y - (saved_x < length);
+            if (recalled < length) {
+                position(x, y);
+                while (length--) cputc(' ');
+            }
+            position(x, y);
+            cputs(command_line);
+            length = recalled;
+            continue;
         }
         if (key == CH_ENTER || key == 10) break;
         if (key == CH_DEL || key == '\b') {
@@ -543,7 +560,7 @@ static void file_command(char* args, unsigned char rename)
         else goto usage;
     }
     if (!source || !dos_path(source, current_drive, 0, &src) ||
-        (rename && (!target || !dos_path(target, src.device, 0, &dst) ||
+        (rename && (!target || !dos_path(target, *target == '.' ? current_drive : src.device, 0, &dst) ||
                     src.device != dst.device))) goto usage;
     if (!collect_matches(&src) || !match_count) {
         cputs(TXT_FILE_NOT_FOUND);
@@ -600,7 +617,8 @@ static void request_command(char* command, unsigned char flags, unsigned char ne
         cputs(nested ? TXT_BATCH_CALL : TXT_RUN_USAGE);
     } else if (!batch_start(name, command, nested)) {
         if (nested) cputs(TXT_BATCH_CALL);
-        else request_run(current_drive, name, command, flags);
+        else request_run(current_drive, name + (name[0] == '.' && name[1] == ':' ? 2 : 0),
+                         command, flags);
     }
 }
 
@@ -659,6 +677,8 @@ static void execute_command(char* command)
         if (last_exit_code < 0) cputc('-');
         print_unsigned(last_exit_code < 0 ? -(long)last_exit_code : last_exit_code, 0, ' ');
         cputs("\r\n");
+    } else if (!strcmp(command_upper, "CLS")) {
+        call(KRNL_TUI_CLEAR);
     } else if (!strcmp(command_upper, "VER")) {
         show_version();
     } else if (!strcmp(command_upper, "EXIT")) {
@@ -708,7 +728,10 @@ void main(void)
     batch_active = batch_next();
     if (!batch_active) {
         prompt();
-        if (read_command()) execute_command(command_line);
+        if (read_command() && command_line[strspn(command_line, " \t")]) {
+            strcpy(CMDOS_SHELL_HISTORY, command_line);
+            execute_command(command_line);
+        }
         return;
     }
     command = command_line;
