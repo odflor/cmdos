@@ -85,6 +85,7 @@ enum cmdosk_operation {
     KRNL_COPY            = 0x47,
     KRNL_REU_STATUS      = 0x50,
     KRNL_NATIVE_EXIT     = 0x51, /* Checks open disk channels and suspended sessions. */
+    KRNL_REU_RESCAN     = 0x52, /* Invalidate allocation and file caches after maintenance. */
     KRNL_ARGS            = 0x60
 };
 /* SESSION_KEY returns the key in result and the session event in count. */
@@ -100,7 +101,8 @@ enum cmdosk_operation {
 #define KRNL_DISK_NOT_FOUND 62
 #define KRNL_DISK_ERROR 0xFE
 
-/* REU_STATUS returns the number of 64 KiB banks, with $FF for 16 MiB. */
+/* REU_STATUS returns 64 KiB banks in result, with $FF for 16 MiB.
+ * x is nonzero if M: is mounted. count is the number of directory slots. */
 #define KRNL_REU_16MIB 0xFF
 
 /* KRNL_COPY: x and y are source and destination devices (0 means M:).

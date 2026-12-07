@@ -26,6 +26,8 @@
     "DEL [unidad:]patron [/P] o ERASE [unidad:]patron [/P]\r\n" \
     "  Muestra cada nombre y su resultado. /P confirma cada archivo.\r\n" \
     "  DEL * y DEL *.* piden confirmacion antes de borrar las coincidencias.\r\n" \
+    "CHKDSK unidad: revisa y repara discos IEC o M:. Usa . para la unidad activa.\r\n" \
+    "  La validacion DOS puede descartar archivos que quedaron abiertos.\r\n" \
     "* coincide con varios caracteres. ? coincide con uno.\r\n"
 
 #define HELP_PROGRAMS \

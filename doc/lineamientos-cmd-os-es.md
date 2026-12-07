@@ -30,7 +30,7 @@ Al cancelar el menú de sesiones con Esc, el intérprete conserva el texto en ed
 ## Plataforma y arranque del prototipo actual
 
 - Desarrollar para Commodore 128 en modo nativo, con CC65 (`-t c128`), C para el intérprete y ca65 para el arranque de aplicaciones. La consola usa el VDC de 80 columnas y las rutinas de pantalla, teclado y disco de CC65/KERNAL.
-- El artefacto principal es `build/cmd-os.d71` para la 1571 del dispositivo 8. `build.ps1` empaqueta `boot`, `kernel`, `shell`, `hello.cmd`, `mem.cmd`, `copy.cmd`, `help.cmd`, `run128.cmd`, `run64.cmd`, `edit.cmd`, `compose.cmd` y `play.cmd` con `c1541`. `tools/make-boot-sector.ps1` instala y reserva la pista 1, sector 0. El sector carga `BOOT` mediante el KERNAL y salta a `$B380`. `BOOT` muestra en el VDC un logo cian centrado con caracteres PETSCII de medio bloque y una barra centrada de 46 caracteres en la línea 22, con ocho colores en tramos de tres caracteres, en orden blanco, gris claro, gris oscuro, azul claro, azul oscuro, rojo claro, rojo oscuro y amarillo. Carga `KERNEL` en `$1300`. El kernel invoca al cargador para leer el primer `SHELL` sin interrumpir la animación. El arranque prescinde de BASIC 7.0.
+- El artefacto principal es `build/cmd-os.d71` para la 1571 del dispositivo 8. `build.ps1` empaqueta `boot`, `kernel`, `shell`, `hello.cmd`, `mem.cmd`, `copy.cmd`, `chkdsk.cmd`, `help.cmd`, `run128.cmd`, `run64.cmd`, `edit.cmd`, `compose.cmd` y `play.cmd` con `c1541`. `tools/make-boot-sector.ps1` instala y reserva la pista 1, sector 0. El sector carga `BOOT` mediante el KERNAL y salta a `$B380`. `BOOT` muestra en el VDC un logo cian centrado con caracteres PETSCII de medio bloque y una barra centrada de 46 caracteres en la línea 22, con ocho colores en tramos de tres caracteres, en orden blanco, gris claro, gris oscuro, azul claro, azul oscuro, rojo claro, rojo oscuro y amarillo. Carga `KERNEL` en `$1300`. El kernel invoca al cargador para leer el primer `SHELL` sin interrumpir la animación. El arranque prescinde de BASIC 7.0.
 - La MMU deja visible la RAM en `$4000–$BFFF` y conserva el KERNAL, el editor de pantalla y la E/S. CMD-OS selecciona el VDC de 80 columnas, desactiva la salida de 40 columnas y activa el modo de 2 MHz.
 - `run-vice.ps1` monta la imagen con `x128`. El parámetro `-ReuSize` selecciona la capacidad de la REU virtual en KiB. El valor predeterminado es 16384. `build.ps1` genera las dos ediciones y el disco musical por defecto. `run-vice` inicia la edición inglesa y `run-vice-es` la española. Los dos montan CMD-OS en A: y `music.d71` en B: usando dos unidades 1571, con el segundo SID en `$D420`. `boot.cmd` es otro lanzador de VICE con rutas absolutas y un disco adicional en el dispositivo 9.
 
@@ -52,6 +52,7 @@ En Windows, los lanzadores `build.cmd`, `run-vice.cmd`, `run-vice-es.cmd`, `baja
 | `M:` | Selecciona el volumen REU montado. |
 | `FORMAT M: [/F]` | Inicializa el volumen tras pedir confirmación. `/F` permite reformatear un volumen montado y borrar sus archivos y sesiones suspendidas. |
 | `COPY origen [destino]` | Copia PRG, SEQ o USR usando la unidad activa cuando se omite. Si el destino solo indica unidad, conserva el nombre de origen. Mantiene los destinos existentes. |
+| `CHKDSK unidad:` | Mantenimiento de disco desde el banco 0. Acepta `A:` a `D:`, `M:` montada y `.` o `.:` para la unidad activa. Devuelve error si la revisión queda incompleta o persisten errores de lectura. |
 | `REN origen destino` | Renombra dentro de la misma unidad, con patrones como `REN M:*.txt *.bak`. |
 | `DEL [unidad:]patrón [/P]` | Borra los archivos seleccionados. `ERASE` es un alias. `/P` pide confirmación individual. `*` y `*.*` piden confirmación general. |
 | `STATUS` | Muestra el último código de salida CMDP. |
@@ -84,7 +85,7 @@ Las definiciones de hasta 128 bytes caben directamente en el buzón. Para defini
 | `$0000–$0FFF` | RAM común temporal durante carga y ejecución. El puente empieza en `$0E00` y el buzón en `$0F70`. CMD-OS conserva y restaura la zona de sprites que usa el puente. |
 | `$1000–$BFFF` | Ventana de 44 KiB para el CMDP, incluida su pila y sus datos de trabajo. |
 
-Las operaciones de texto están en `$20–$28`, teclado y sesiones en `$30–$32`, archivos y directorios en `$40–$4A`, REU en `$50` y argumentos y control del intérprete en `$60–$64`. Los resultados de `COPY` ocupan `$30–$37` y `$3F`. Los estados DOS de IEC conservan su numeración.
+Las operaciones de texto están en `$20–$28`, teclado y sesiones en `$30–$32`, archivos y directorios en `$40–$4A`, estado y descarte de caché de la REU en `$50` y `$52`, y argumentos y control del intérprete en `$60–$64`. Los resultados de `COPY` ocupan `$30–$37` y `$3F`. Los estados DOS de IEC conservan su numeración.
 
 La ABI 1 usa un buzón común con operaciones y un búfer de 128 bytes. El puente preserva la página cero de CC65 y cambia al mapa de Bank 0 antes de ejecutar un servicio. Los servicios invocados desde Bank 1 usan la pila de C del kernel. Al volver, el puente restaura el contexto del CMDP y su mapa. La puerta ofrece limpiar, pintar un tramo de texto, posicionar el cursor, leer una tecla, dibujar un diálogo y abrir, transferir y cerrar archivos de la unidad indicada en cada apertura. Las IRQ se habilitan dentro del servicio de Bank 0.
 
@@ -101,6 +102,10 @@ Los menús muestran sus opciones dentro de un marco amarillo. Los cuadros de di�
 ### API de disco multicanal
 
 Hay dos canales simultáneos compartidos entre IEC y `M:`. Cada canal conserva su unidad, modo y posición. `EDIT` usa el buzón de la ABI y `COPY` usa las mismas rutinas residentes para abrir el origen y el destino a la vez.
+
+`CHKDSK` ejecuta el `VALIDATE` nativo en discos IEC para reconstruir el BAM y vuelve a reservar la pista 1, sector 0 si contiene un sector de arranque del C128. DOS puede descartar archivos que quedaron abiertos. Después lee los PRG, SEQ y USR con nombres válidos en CMD-OS y compara lo leído con la cantidad de bloques del directorio. Los demás archivos reciben la validación nativa de DOS.
+
+En `M:` montada, `CHKDSK` revisa las entradas del directorio y las cadenas de la FAT. Corta ciclos y cadenas sobrantes, recupera bloques huérfanos y conserva la parte alcanzable de un archivo dañado. Si dos archivos comparten un bloque, lo conserva el primero según el orden del directorio. Los nombres inválidos o duplicados reciben un nombre libre `lost-N.chk`. El kernel descarta la posición de cadena y el puntero de asignación que tenía en caché. La reparación requiere que se pueda montar la cabecera del volumen.
 
 | Operación | Campos de entrada | Resultado |
 | --- | --- | --- |

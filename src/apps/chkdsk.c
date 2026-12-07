@@ -1,0 +1,249 @@
+#include <cbm.h>
+#include <conio.h>
+#include <string.h>
+#include "../kernel/cmdosk-abi.h"
+#include "../kernel/filename.h"
+#include "chkdsk-reu.h"
+
+#ifdef CMDOS_SPANISH
+#define MSG(en, es) es
+#else
+#define MSG(en, es) en
+#endif
+
+#define FILES_PER_BATCH 16
+#define BUFFER_LFN 2
+#define COMMAND_LFN 15
+
+static struct {
+    char name[17];
+    unsigned int blocks;
+    unsigned char type;
+} files[FILES_PER_BATCH];
+
+static void call(unsigned char operation)
+{
+    KRNL_REQUEST.operation = operation;
+    ((void (*)(void))0x0E00)();
+}
+
+static unsigned char disk_command(unsigned char drive, const char* command)
+{
+    KRNL_REQUEST.device = drive;
+    strcpy((char*)KRNL_REQUEST.data, command);
+    call(KRNL_DISK_COMMAND);
+    return KRNL_REQUEST.result;
+}
+
+/* Autoboot lives outside the directory, so VALIDATE cannot see its owner. */
+static unsigned char block_status(void)
+{
+    unsigned char status[2];
+    return cbm_read(COMMAND_LFN, status, sizeof(status)) == sizeof(status) &&
+           status[0] == '0' && status[1] == '0';
+}
+
+static unsigned char block_io(unsigned char drive, const char* command,
+                              void* data, unsigned int length, unsigned char write)
+{
+    static const char write_bam[] = "u2:2 0 18 0";
+    unsigned char ok = 0;
+
+    if (!cbm_open(BUFFER_LFN, drive, BUFFER_LFN, "#")) {
+        if (!cbm_open(COMMAND_LFN, drive, COMMAND_LFN, command) && block_status()) {
+            if (write)
+                ok = cbm_write(BUFFER_LFN, data, length) == length &&
+                     cbm_write(COMMAND_LFN, write_bam, sizeof(write_bam) - 1) ==
+                         sizeof(write_bam) - 1 && block_status();
+            else ok = cbm_read(BUFFER_LFN, data, length) == length;
+        }
+        cbm_close(BUFFER_LFN);
+        cbm_close(COMMAND_LFN);
+    } else cbm_close(BUFFER_LFN);
+    return ok;
+}
+
+static unsigned char reserve_boot(unsigned char drive)
+{
+    static unsigned char bam[256];
+    unsigned char status;
+
+    if (!block_io(drive, "u1:2 0 18 0", bam, sizeof(bam), 0)) return 0;
+    if (bam[0] != 18 || bam[1] != 1 || bam[2] != 0x41 ||
+        (bam[3] != 0 && bam[3] != 0x80)) {
+        status = disk_command(drive, "b-a:0 1 0");
+        return !status || status == 65;
+    }
+    /* Some 1541/1571 ROMs allocate an entire track for B-A. Change only
+     * the boot sector's allocation bit and its track's free count. */
+    if (!(bam[5] & 1)) return 1;
+    if (!bam[4] || bam[4] > 21) return 0;
+    bam[5] &= 0xfe;
+    --bam[4];
+    return block_io(drive, "b-p:2 0", bam, sizeof(bam), 1) &&
+           !disk_command(drive, "i0");
+}
+
+static unsigned char verify_file(unsigned char drive, unsigned char index)
+{
+    unsigned char handle, bytes;
+    unsigned int blocks = 0, remainder = 0;
+
+    KRNL_REQUEST.y = drive;
+    KRNL_REQUEST.style = files[index].type;
+    strcpy((char*)KRNL_REQUEST.data, files[index].name);
+    call(KRNL_DISK_READ_OPEN);
+    handle = KRNL_REQUEST.x;
+    if (!handle) return 0;
+    do {
+        KRNL_REQUEST.x = handle;
+        KRNL_REQUEST.count = KRNL_BUFFER_SIZE;
+        call(KRNL_DISK_READ);
+        bytes = KRNL_REQUEST.result;
+        if (bytes > KRNL_BUFFER_SIZE) break;
+        remainder += bytes;
+        if (remainder >= 254) {
+            remainder -= 254;
+            ++blocks;
+        }
+    } while (bytes);
+    KRNL_REQUEST.x = handle;
+    KRNL_REQUEST.count = 0;
+    call(KRNL_DISK_CLOSE);
+    if (remainder || !blocks) ++blocks;
+    return !bytes && !KRNL_REQUEST.result && blocks == files[index].blocks;
+}
+
+static int check_iec(unsigned char drive)
+{
+    static const unsigned char boot_signature[] = {0x43, 0x42, 0x4d};
+    unsigned char boot_header[sizeof(boot_signature)];
+    unsigned int offset = 0, skipped, checked = 0, omitted = 0, errors = 0;
+    unsigned char count, index, status, type;
+
+    if (!block_io(drive, "u1:2 0 1 0", boot_header, sizeof(boot_header), 0)) {
+        cputs(MSG("Could not read track 1, sector 0.\r\n",
+                  "No se pudo leer la pista 1, sector 0.\r\n"));
+        return 1;
+    }
+    status = disk_command(drive, "v0");
+    if (status) {
+        cprintf(MSG("DOS validation failed (status %u).\r\n",
+                    "Fallo la validacion DOS (estado %u).\r\n"),
+                (unsigned int)status);
+        return 1;
+    }
+    if (!memcmp(boot_header, boot_signature, sizeof(boot_header)) && !reserve_boot(drive)) {
+        cputs(MSG("Could not reserve autoboot.\r\n",
+                  "No se pudo reservar el arranque.\r\n"));
+        return 1;
+    }
+
+    /* Close the directory before opening file streams. Closing a DOS status
+     * channel can close every open file on that IEC drive. */
+    do {
+        KRNL_REQUEST.y = drive;
+        call(KRNL_DIR_OPEN);
+        status = KRNL_REQUEST.result;
+        if (status) goto directory_error;
+        for (skipped = 0; skipped < offset; ++skipped) {
+            call(KRNL_DIR_NEXT);
+            status = KRNL_REQUEST.result;
+            if (status) break;
+        }
+        count = 0;
+        while (!status && count < FILES_PER_BATCH) {
+            call(KRNL_DIR_NEXT);
+            status = KRNL_REQUEST.result;
+            if (!status) {
+                strcpy(files[count].name, (const char*)KRNL_REQUEST.data);
+                files[count].type = KRNL_REQUEST.style;
+                files[count].blocks = KRNL_REQUEST.data[17] |
+                                       ((unsigned int)KRNL_REQUEST.data[18] << 8);
+                ++count;
+            }
+        }
+        call(KRNL_DIR_CLOSE);
+        if (skipped != offset || (status && status != KRNL_DIR_END))
+            goto directory_error;
+        for (index = 0; index < count; ++index) {
+            type = files[index].type;
+            if ((type != CBM_T_PRG && type != CBM_T_SEQ && type != CBM_T_USR) ||
+                !krnl_valid_filename(files[index].name)) {
+                ++omitted;
+            } else if (verify_file(drive, index)) {
+                ++checked;
+            } else {
+                ++errors;
+                cprintf(MSG("Read or block-count error: %s\r\n",
+                            "Error de lectura o cantidad de bloques: %s\r\n"),
+                        files[index].name);
+            }
+        }
+        offset += count;
+    } while (!status);
+    cprintf(MSG("DOS validated. Files read: %u. Errors: %u. DOS only: %u.\r\n",
+                "DOS validado. Archivos leidos: %u. Errores: %u. Solo DOS: %u.\r\n"),
+            checked, errors, omitted);
+    return errors != 0;
+
+directory_error:
+    cputs(MSG("Could not finish reading the directory.\r\n",
+              "No se pudo terminar de leer el directorio.\r\n"));
+    return 1;
+}
+
+static int check_memory(void)
+{
+    struct chkdsk_report report;
+    unsigned char ok;
+
+    KRNL_REQUEST.x = KRNL_REQUEST.count = 0;
+    call(KRNL_REU_STATUS);
+    if (!KRNL_REQUEST.result || !KRNL_REQUEST.x || !KRNL_REQUEST.count) {
+        cputs(MSG("M: is not mounted.\r\n", "M: no esta montada.\r\n"));
+        return 1;
+    }
+    memset(&report, 0, sizeof(report));
+    ok = chkdsk_reu(KRNL_REQUEST.result, KRNL_REQUEST.count, &report);
+    call(KRNL_REU_RESCAN);
+    if (!ok) {
+        cputs(MSG("REU transfer failed. Check incomplete.\r\n",
+                  "Fallo la transferencia REU. Revision incompleta.\r\n"));
+        return 1;
+    }
+    cprintf(MSG("Files: %u. Entries fixed: %u. Shortened: %u. Blocks freed: %u.\r\n",
+                "Archivos: %u. Reparados: %u. Acortados: %u. Bloques liberados: %u.\r\n"),
+            report.files, report.repaired, report.shortened, report.reclaimed);
+    return 0;
+}
+
+int main(void)
+{
+    const char* path;
+    unsigned char drive, letter;
+
+    call(KRNL_ARGS);
+    drive = KRNL_REQUEST.y;
+    path = (const char*)KRNL_REQUEST.data;
+    path += strspn(path, " \t");
+    letter = *path;
+    if (!letter) goto usage;
+    ++path;
+    if (letter >= 'a' && letter <= 'z') letter -= 'a' - 'A';
+    if (*path == ':') {
+        if (letter >= 'A' && letter <= 'D') drive = 8 + letter - 'A';
+        else if (letter == 'M') drive = 0;
+        else if (letter != '.') goto usage;
+        ++path;
+    } else if (letter != '.') goto usage;
+    if (path[strspn(path, " \t")]) goto usage;
+
+    cprintf(MSG("Checking %c:...\r\n", "Revisando %c:...\r\n"),
+            drive ? 'A' + drive - 8 : 'M');
+    return drive ? check_iec(drive) : check_memory();
+
+usage:
+    cputs("CHKDSK A:|B:|C:|D:|M:|.\r\n");
+    return 1;
+}

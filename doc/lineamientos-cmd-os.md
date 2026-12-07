@@ -26,7 +26,7 @@ Canceling the session menu with Esc preserves the command line and cursor positi
 ## Platform and boot
 
 - Build for the Commodore 128 in native mode with cc65 (`-t c128`). The shell uses C, and application startups use ca65. The 80-column VDC console uses cc65 and KERNAL routines for screen, keyboard, and disk access.
-- `build.ps1` uses `c1541` to package `boot`, `kernel`, `shell`, `hello.cmd`, `mem.cmd`, `copy.cmd`, `help.cmd`, `run128.cmd`, `run64.cmd`, `edit.cmd`, `compose.cmd`, and `play.cmd` into `build/cmd-os.d71` for a 1571 at device 8. `tools/make-boot-sector.ps1` installs and reserves track 1, sector 0. The sector loads `BOOT` through the KERNAL and jumps to `$B380`. `BOOT` displays a centered cyan logo in PETSCII half-block characters and a centered 46-character bar on line 22 with eight colors moving in runs of three characters in this order: white, light gray, dark gray, light blue, dark blue, light red, dark red, and yellow. It loads `KERNEL` at `$1300`. The kernel calls the loader to read the initial `SHELL` while the bar continues to move. This sequence bypasses BASIC 7.0.
+- `build.ps1` uses `c1541` to package `boot`, `kernel`, `shell`, `hello.cmd`, `mem.cmd`, `copy.cmd`, `chkdsk.cmd`, `help.cmd`, `run128.cmd`, `run64.cmd`, `edit.cmd`, `compose.cmd`, and `play.cmd` into `build/cmd-os.d71` for a 1571 at device 8. `tools/make-boot-sector.ps1` installs and reserves track 1, sector 0. The sector loads `BOOT` through the KERNAL and jumps to `$B380`. `BOOT` displays a centered cyan logo in PETSCII half-block characters and a centered 46-character bar on line 22 with eight colors moving in runs of three characters in this order: white, light gray, dark gray, light blue, dark blue, light red, dark red, and yellow. It loads `KERNEL` at `$1300`. The kernel calls the loader to read the initial `SHELL` while the bar continues to move. This sequence bypasses BASIC 7.0.
 - The MMU exposes RAM at `$4000–$BFFF` and keeps the KERNAL, screen editor, and I/O visible. CMD-OS selects the VDC, disables the 40-column display, and enables 2 MHz mode.
 - `run-vice.ps1` launches `x128`. `-ReuSize` sets the emulated REU size in KiB, with a default of 16384. The default build produces both system editions and the separate music disk. Both VICE launchers use 1571 drives for A: and B:, and enable the second SID at `$D420`. `boot.cmd` is an alternative launcher that can attach an extra disk at device 9.
 
@@ -48,6 +48,7 @@ On Windows, run `build.cmd`, `run-vice.cmd`, `run-vice-es.cmd`, `bajar-cambios.c
 | `M:` | Selects the mounted REU volume. |
 | `FORMAT M: [/F]` | Initializes the volume after confirmation. `/F` allows reformatting a mounted volume, clearing its files and sessions. |
 | `COPY source [destination]` | Copies PRG, SEQ, and USR files. Omitted drives default to the active drive. A drive-only destination keeps the source name. Existing destination files are preserved. |
+| `CHKDSK drive:` | Bank 0 disk maintenance. Accepts `A:` through `D:`, mounted `M:`, and `.` or `.:` for the active drive. Returns an error if it cannot complete the check or finds a remaining read error. |
 | `REN source destination` | Renames within the same drive. Example `REN M:*.txt *.bak`. |
 | `DEL [drive:]pattern [/P]` | Deletes matches. `ERASE` is an alias. `/P` confirms each file. Bare `*` and `*.*` prompt for overall confirmation. |
 | `STATUS` | Shows the last CMDP exit code. |
@@ -71,7 +72,7 @@ Development uses ABI 1. Rebuild the kernel, shell, and CMDPs together whenever t
 | `$0000–$0FFF` | Temporary common RAM during loading and execution. The gateway begins at `$0E00`, and the mailbox begins at `$0F70`. CMD-OS saves and restores the sprite area used by the gateway. |
 | `$1000–$BFFF` | 44 KiB CMDP window including stack and working data. |
 
-Operation codes cover text (`$20–$28`), keyboard and sessions (`$30–$32`), files and directories (`$40–$4A`), REU status (`$50`), and arguments and shell control (`$60–$64`). COPY return codes use `$30–$37` and `$3F`. IEC DOS status codes keep their numbering.
+Operation codes cover text (`$20–$28`), keyboard and sessions (`$30–$32`), files and directories (`$40–$4A`), REU status and cache invalidation (`$50` and `$52`), and arguments and shell control (`$60–$64`). COPY return codes use `$30–$37` and `$3F`. IEC DOS status codes keep their numbering.
 
 ABI 1 uses a common mailbox with a 128-byte buffer. The gateway saves the cc65 zero page and switches to Bank 0 to serve calls from Bank 1. Those services run on the kernel's C stack, with IRQs enabled during the service. The gateway restores the CMDP context and map on return. Services cover screen clearing, text spans, cursor placement, key input, dialogs, and file open, transfer, and close.
 
@@ -88,6 +89,10 @@ EDIT uses F1/F3 for open/save, F2/F4 for document start/end, F6/F8 for screen li
 ### Multichannel disk API
 
 IEC and `M:` share two concurrent channels. Each channel tracks its drive, mode, and position. EDIT uses the ABI mailbox. COPY uses the resident file routines to keep source and destination open at the same time.
+
+`CHKDSK` sends native `VALIDATE` to IEC disks to rebuild the BAM and reserves track 1, sector 0 again if it contains a C128 autoboot sector. DOS may discard files that were left open. The command then reads PRG, SEQ, and USR files with CMD-OS names and compares their lengths with the directory block counts. Other files receive native DOS validation only.
+
+On mounted `M:`, `CHKDSK` checks directory entries and FAT chains. It breaks cycles, trims excess chains, reclaims orphaned blocks, and preserves the reachable prefix of a damaged file. When files share a block, the first entry in directory order keeps it. Invalid or duplicate names receive a free `lost-N.chk` name. The kernel discards its cached chain cursor and allocation hint after maintenance. A volume whose header cannot be mounted is outside this repair path.
 
 | Operation | Inputs | Result |
 | --- | --- | --- |

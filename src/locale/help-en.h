@@ -26,6 +26,8 @@
     "DEL [drive:]pattern [/P] or ERASE [drive:]pattern [/P]\r\n" \
     "  Shows each filename and result. /P confirms each file.\r\n" \
     "  DEL * and DEL *.* ask for confirmation before deleting matches.\r\n" \
+    "CHKDSK drive: checks and repairs IEC disks or M:. Use . for active drive.\r\n" \
+    "  IEC DOS validation can discard files that were left open.\r\n" \
     "* matches several characters. ? matches one character.\r\n"
 
 #define HELP_PROGRAMS \

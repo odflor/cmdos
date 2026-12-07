@@ -144,13 +144,17 @@ function Get-AppRamSize([string] $Labels, [int] $LoadAddress) {
 
 $musicSource = Join-Path $projectRoot 'src\apps\music.c'
 $sidplayerSource = Join-Path $projectRoot 'src\apps\sidplayer.c'
-foreach ($app in 'hello', 'mem', 'copy', 'help', 'run128', 'run64') {
+foreach ($app in 'hello', 'mem', 'copy', 'chkdsk', 'help', 'run128', 'run64') {
     $appSource = Join-Path $projectRoot "src\apps\$app.c"
     $appRaw = Join-Path $buildDir "$app.raw"
     $appCmd = Join-Path $buildDir "$app.cmd"
     $labels = Join-Path $buildDir "$app.lbl"
     $extraSources = @()
     $appFlags = @()
+    if ($app -eq 'chkdsk') {
+        $extraSources += Join-Path $projectRoot 'src\apps\chkdsk-reu.c'
+        $extraSources += Join-Path $projectRoot 'src\kernel\reu.s'
+    }
     if ($app -in 'run128', 'run64') {
         $appSource = Join-Path $projectRoot 'src\apps\run-native.c'
         $mode = $app.Substring(3)
@@ -209,6 +213,7 @@ $c1541 = Join-Path $viceBin 'c1541.exe'
     -write $shellImage shell `
     -write (Join-Path $buildDir 'hello.cmd') hello.cmd `
     -write (Join-Path $buildDir 'mem.cmd') mem.cmd `
+    -write (Join-Path $buildDir 'chkdsk.cmd') chkdsk.cmd `
     -write (Join-Path $buildDir 'copy.cmd') copy.cmd `
     -write (Join-Path $buildDir 'help.cmd') help.cmd `
     -write (Join-Path $buildDir 'run128.cmd') run128.cmd `

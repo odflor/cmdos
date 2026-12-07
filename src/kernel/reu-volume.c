@@ -2,7 +2,6 @@
 #include "cmdosk-internal.h"
 #include "reu.h"
 
-#define END_OF_CHAIN 0xffffu
 #define REU_STATUS (*(volatile unsigned char*)0xDF00)
 
 extern unsigned char reu_offset[3];
@@ -10,15 +9,8 @@ extern unsigned int reu_length;
 extern void* reu_buffer;
 void __fastcall__ krnl_reu_transfer(unsigned char command);
 
-/* 32 bytes per directory record. Metadata is followed by the data blocks. */
-typedef struct {
-    char name[16];
-    unsigned int size;
-    unsigned char type;
-    unsigned int first;
-} Record;
-
-static Record record;
+/* A directory record occupies the first 21 bytes of its 32-byte slot. */
+static ReuRecord record;
 static unsigned int total_blocks, first_data, next_free, fat_base;
 static unsigned int cursor_block;
 static unsigned char cursor_slot, cursor_index;
@@ -49,7 +41,7 @@ static unsigned char block_dma(unsigned int block, unsigned int offset,
 
 static unsigned char directory_dma(unsigned char slot, unsigned char command)
 {
-    return dma((unsigned int)slot << 5, 0,
+    return dma((unsigned int)slot * REU_DIRECTORY_STRIDE, 0,
                &record, sizeof(record), command);
 }
 
@@ -62,7 +54,7 @@ static unsigned int link(unsigned int block)
 {
     unsigned int value, address = fat_base + (block << 1);
     if (!dma(address, address < fat_base, &value, sizeof(value), 0x91))
-        return END_OF_CHAIN;
+        return REU_END_OF_CHAIN;
     return value;
 }
 
@@ -78,7 +70,7 @@ static unsigned int allocate(void)
     block = start = next_free;
     do {
         if (!link(block)) {
-            if (!set_link(block, END_OF_CHAIN)) return 0;
+            if (!set_link(block, REU_END_OF_CHAIN)) return 0;
             next_free = block + 1 == total_blocks ? first_data : block + 1;
             return block;
         }
@@ -164,7 +156,7 @@ static unsigned int find_block(unsigned char slot, unsigned char index, unsigned
     if (!valid_block(block)) return 0;
     while (at < index) {
         next = link(block);
-        if (next == END_OF_CHAIN && write && at + 1 == index) {
+        if (next == REU_END_OF_CHAIN && write && at + 1 == index) {
             next = allocate();
             if (next && !set_link(block, next)) {
                 set_link(next, 0);
@@ -204,6 +196,12 @@ unsigned int krnl_reu_data_blocks(void)
     return total_blocks - first_data;
 }
 
+void krnl_reu_invalidate_cache(void)
+{
+    cursor_slot = 0;
+    next_free = first_data;
+}
+
 unsigned int krnl_reu_used_blocks(void)
 {
     unsigned char slot;
@@ -218,19 +216,16 @@ unsigned int krnl_reu_used_blocks(void)
 
 unsigned char krnl_reu_mount(void)
 {
-    unsigned char header[6], slot;
-    total_blocks = reu_detected == KRNL_REU_16MIB ? 32768u :
+    unsigned char header[6];
+    total_blocks = reu_detected == KRNL_REU_16MIB ? REU_MAX_BLOCKS :
                    (unsigned int)reu_detected << 7;
-    fat_base = ((unsigned int)reu_slots + 1) << 5;
+    fat_base = ((unsigned int)reu_slots + 1) * REU_DIRECTORY_STRIDE;
     first_data = (fat_base >> 9) + (total_blocks >> 8);
     next_free = first_data;
     cursor_slot = 0;
     if (!dma(0, 0, header, sizeof(header), 0x91) ||
         memcmp(header, signature, sizeof(signature)) || header[5] != reu_detected) return 0;
-    for (slot = 0; slot < reu_slots; ++slot) {
-        if (!directory_dma(slot + 1, 0x91)) return 0;
-        if (!record.name[0] && record.first && !krnl_reu_delete(slot + 1)) return 0;
-    }
+    /* CHKDSK checks ownership before reclaiming unpublished chains. */
     return 1;
 }
 

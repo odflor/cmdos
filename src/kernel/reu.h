@@ -2,6 +2,17 @@
 #define CMDOS_REU_H
 
 #define REU_BLOCK_SIZE 512
+#define REU_DIRECTORY_STRIDE 32u
+#define REU_END_OF_CHAIN 0xffffu
+#define REU_MAX_BLOCKS 32768u
+#define REU_MAX_SLOTS 255
+
+typedef struct {
+    char name[16];
+    unsigned int size;
+    unsigned char type;
+    unsigned int first;
+} ReuRecord;
 
 extern char reu_dir_name[17];
 extern unsigned char reu_dir_type;
@@ -14,6 +25,7 @@ unsigned char krnl_reu_delete(unsigned char slot);
 unsigned char krnl_reu_rename(unsigned char slot, const char* name);
 unsigned int krnl_reu_used_blocks(void);
 unsigned int krnl_reu_data_blocks(void);
+void krnl_reu_invalidate_cache(void);
 unsigned char krnl_reu_publish(unsigned char slot, const char* name,
                                unsigned int size, unsigned char type);
 

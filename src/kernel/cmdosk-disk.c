@@ -245,6 +245,11 @@ void krnl_disk_dispatch(void)
             break;
         case KRNL_REU_STATUS:
             KRNL_REQUEST.result = reu_detected;
+            KRNL_REQUEST.x = mounted;
+            KRNL_REQUEST.count = reu_slots;
+            break;
+        case KRNL_REU_RESCAN:
+            krnl_reu_invalidate_cache();
             break;
         case KRNL_DISK_COMMAND:
             if (krnl_disk_busy()) {
