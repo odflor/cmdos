@@ -42,8 +42,8 @@ En Windows, los lanzadores `build.cmd`, `run-vice.cmd`, `run-vice-es.cmd`, `baja
 | --- | --- |
 | `A:`, `B:`, `C:`, `D:` | Seleccionan los dispositivos IEC 8, 9, 10 y 11. La consola inicia en `CMD-OS A:>`. |
 | `DIR [unidad:][patrón] [/B] [/W] [/P]` | Lista otra unidad sin seleccionarla y admite filtros. `/B` muestra nombres, `/W` columnas y `/P` pagina. En el listado detallado, IEC y M: comparten columnas de bloques, KiB entre paréntesis y alineados a la derecha, tipo y nombre. IEC calcula 254 bytes útiles por bloque. M: muestra los bloques de 512 bytes asignados y el tamaño real en KiB. |
-| `RUN nombre[.cmd]` | Abre el archivo en la unidad activa y agrega `.cmd` si el nombre carece de punto. El argumento conserva sus caracteres originales. |
-| `nombre[.cmd]` | Si no es un comando interno, busca una coincidencia exacta con el nombre de un archivo `.cmd` en la unidad activa y utiliza el mismo cargador que `RUN`. |
+| `RUN nombre` o `nombre` | Busca un nombre sin extensión como `.bat`, luego `.cmd` y finalmente `.prg` en la unidad indicada. Un PRG con cabecera de CMD-OS BASIC se ejecuta mediante BASRUN. Los argumentos conservan sus caracteres originales. |
+| `[unidad:]nombre[.cmd\|.prg]` | Los comandos internos tienen prioridad. El prefijo selecciona la unidad del ejecutable y conserva la unidad activa. |
 | `HELP` o tecla HELP | Carga `help.cmd` desde la unidad 8. La aplicación Bank 0 explica los comandos de la consola. |
 | `CLS` | Limpia la pantalla y vuelve al prompt en la esquina superior izquierda. |
 | F3 | Recupera la última línea enviada desde el intérprete para editarla antes de pulsar Enter. El historial se conserva al volver de una aplicación. |
@@ -127,13 +127,21 @@ El editor lee archivos SEQ de la unidad elegida, acepta finales CR, LF o CRLF y 
 
 ### Música SID y karaoke
 
-`COMPOSE` se ejecuta en el banco 1 y `PLAY` en el banco 0. Ambos enlazan el mismo motor y usan la ABI del kernel para pantalla, teclado y archivos. `KRNL_KEY_POLL` lee una tecla sin bloquear durante la reproducción. El motor usa el raster del VIC para temporizar las filas y ajusta el cálculo al reloj PAL o NTSC. Mono usa `$D400`. La reproducción estéreo requiere elegir la dirección del segundo SID y asigna tres pistas a cada chip.
+`COMPOSE` se ejecuta en el banco 1 y `PLAY` también se ejecuta en el banco 1. Ambos enlazan el mismo motor y usan la ABI del kernel para pantalla, teclado y archivos. `KRNL_KEY_POLL` lee una tecla sin bloquear durante la reproducción. El motor usa el raster del VIC para temporizar las filas y ajusta el cálculo al reloj PAL o NTSC. Mono usa `$D400`. La reproducción estéreo requiere elegir la dirección del segundo SID y asigna tres pistas a cada chip.
 
-COMPOSE escribe PRG en el formato histórico. `.mus` y `.str` guardan tres voces cada uno, con dirección de carga, longitudes de voz y comandos SIDPlayer. `.wds` guarda texto PETSCII sincronizado con los comandos de letra del `.mus`. El importador histórico adapta la música a la grilla del tracker. COMPOSE dispone de 512 filas y un búfer de 16 KiB para los tres archivos. Si el tema excede la grilla, importa las primeras 512 filas y reproduce el original con F5 hasta que se edite. PLAY admite hasta 36 KiB. El decodificador implementa parte de los comandos históricos y el importador de grilla simplifica el timbre. Quedan pendientes la equivalencia de audio con Enhanced Sidplayer y el WDS gráfico.
+COMPOSE escribe PRG en el formato histórico. `.mus` y `.str` guardan tres voces cada uno, con dirección de carga, longitudes de voz y comandos SIDPlayer. `.wds` guarda texto PETSCII sincronizado con los comandos de letra del `.mus`. El importador histórico adapta la música a la grilla del tracker. COMPOSE dispone de 512 filas y un búfer de 16 KiB para los tres archivos. Si el tema excede la grilla, importa las primeras 512 filas y reproduce el original con F5 hasta que se edite. PLAY admite hasta 33 KiB. El decodificador implementa parte de los comandos históricos y el importador de grilla simplifica el timbre. Quedan pendientes la equivalencia de audio con Enhanced Sidplayer y el WDS gráfico.
 
-F7 abre los menús de COMPOSE. Se mantienen los atajos análogos de EDIT y se reservan los mensajes y el nombre para la barra de estado. PLAY muestra barras de actividad con un color distinto por voz y una línea de karaoke. El código de PLAY vive en banco 0 y guarda temporalmente los datos históricos en `$2000–$AFFF` del banco 1 mediante las rutinas `INDFET` e `INDSTA` del KERNAL. La memoria temporal se usa mientras no hay un CMDP de banco 1 activo. Ver el [manual de COMPOSE y PLAY](compose-play-es.md).
+F7 abre los menús de COMPOSE. Se mantienen los atajos análogos de EDIT y se reservan los mensajes y el nombre para la barra de estado. PLAY muestra barras de actividad con un color distinto por voz y una línea de karaoke. PLAY aloja su código, estado de reproducción y búfer de música en la ventana CMDP del banco 1. La cabecera CMDP activa el bit `$04` para que el kernel conserve la salida de la consola al volver. Ver el [manual de COMPOSE y PLAY](compose-play-es.md).
 
 En VICE se comprobaron la importación a la grilla, la escritura del conjunto `.mus`/`.str`/`.wds`, la reproducción de la exportación, y las barras y la letra al reproducir con dos SID.
+
+### Compilador y ejecutor de BASIC
+
+Un prefijo como `A:` en `A:COMPOSE musica` selecciona la unidad del ejecutable y conserva la unidad activa para sus argumentos. `RUN` reconoce la cabecera completa de p-code y delega la ejecución a `BASRUN` del disco del sistema. En `RUN nombre` la extensión `.cmd` tiene prioridad y `.prg` sirve como alternativa.
+
+`BASIC` se construye a partir del código de EDIT con un búfer de fuente de 12 KiB. El compilador lee directamente el búfer del editor y resuelve los destinos de salto antes de publicar el programa. Las fuentes son archivos SEQ con extensión `.bas`. El resultado es un archivo PRG con dirección de carga, cabecera de p-code versionada e instrucciones compiladas. `BASRUN` carga hasta 8 KiB y ejecuta el p-code con pilas propias para operandos y retornos. Los dos comandos se ejecutan por separado en el banco 1 y usan los servicios residentes de consola, teclado y disco por la ABI del kernel.
+
+`BASIC` también puede ejecutar el contenido actual desde el menú Run después de compilarlo y guardar el PRG. El editor y `BASRUN` comparten la máquina de p-code. Dentro del editor, la compilación y la ejecución reutilizan la misma memoria del banco 1 para las etiquetas de salto y hasta siete arreglos. El búfer de código fuente permite volver al punto de edición. Los discos incluyen las fuentes de los juegos originales `circuit.bas` y `sky-arc.bas`. Consulta el [manual de BASIC](basic-es.md).
 
 ### Lotes y ejecución nativa
 
@@ -157,7 +165,9 @@ El runtime de la aplicación (`src/runtime/cmdos-app-crt0.s`) selecciona el mapa
 | Desde `$1300` hasta el fin de la BSS | Área residente de CMD-OS, incluido el búfer de menús de 1 KiB en la BSS. El final se calcula en cada compilación. |
 | Fin de CMD-OS hasta `$73FF` | Margen para el crecimiento del kernel. |
 | `$7400–$B7FF` | Ventana de 17 KiB para un CMDP o el intérprete, incluidas su pila y su memoria de trabajo. |
-| `$B800–$BFFF` | Reserva de la pila de C del kernel. |
+| `$B800–$B84F` | Historial de comandos del intérprete. |
+| `$B850–$BC4F` | Búfer residente de menús TUI. |
+| `$BC50–$BFFF` | Reserva de la pila de C del kernel. |
 
 El diseño prioriza el kernel, el intérprete y los programas y áreas de apoyo en el banco 0. El banco 1 es el espacio principal para las aplicaciones CMDP y su memoria de trabajo. La ventana CMDP del banco 0 aprovecha la RAM disponible. Su ubicación y tamaño actuales pueden cambiar. Cuando un área del banco 0 necesite crecer, se puede reducir o reubicar esa ventana y reasignar el espacio necesario. Si cambia el mapa, actualizar juntos el cargador, las configuraciones de enlace, la salida de MEM y los binarios afectados.
 
@@ -184,7 +194,7 @@ Comparar la firma como bytes fijos. Los literales de caracteres de CC65 para C12
 | --- | --- | --- |
 | `00–03` | Firma | Bytes `43 4D 44 50` (`CMDP`). |
 | `04` | Versión del formato | `01`. |
-| `05` | Bancos | `01` para Bank 0, `02` para Bank 1 y `03` para ambos. `03` se ejecuta en Bank 0. |
+| `05` | Bancos y consola | `01` para banco 0, `02` para banco 1 y `03` para ambos. `03` se ejecuta en banco 0. `06` ejecuta en banco 1 y conserva la salida de consola al volver. |
 | `06–07` | Dirección de carga | `$7400` para Bank 0 y `$1000` para Bank 1. |
 | `08–09` | Desplazamiento de entrada | Relativo a la dirección de carga. El empaquetador escribe cero. El cargador exige que esté dentro del contenido. |
 | `0A–0B` | Tamaño del ejecutable en disco | Cantidad de bytes que se leen y se copian a partir de la dirección de carga. |
@@ -252,11 +262,14 @@ La imagen D71 y los demás resultados compilados se regeneran con `build.ps1`, p
 .\run-vice.ps1
 ```
 
-Adaptar las rutas a la instalación de cada equipo. La comprobación básica usa `dir`, `run hello`, `run mem` y `run edit`. Escribir en minúsculas los nombres de los archivos tal como figuran en el disco. Quedan pendientes el préstamo de recursos entre bancos, las pruebas intensivas y optimizaciones de los lotes y la validación de RUN128 en una C128 real y las pruebas de nombres entre comillas en RUN128 y RUN64.
+Adaptar las rutas a la instalación de cada equipo. Para comprobar la compilación, usar `DIR`, `HELP`, `MEM` y `BASIC circuit.bas`. Compilar el ejemplo, salir de BASIC y ejecutar `circuit` desde el prompt o desde un lote SEQ. Probar `PLAY B:canon-in-d D420` con el disco musical montado en B:. Escribir los nombres como figuran en el disco. La ejecución de PRG admite ambas grafías PETSCII de las letras.
 
 ## Estado de la publicación del 7 de diciembre de 2026
 
-Se incorporaron COMPOSE y PLAY, el disco B: de ejemplos, la selección de unidad en EDIT y COMPOSE, CLS, la recuperación con F3, el alias de unidad actual y el intercambio de sesiones desde COMPOSE. Se verificaron las tres imágenes y los 13 archivos del disco musical. Las pruebas de importación parcial, edición de duraciones y ciclo de unidades se hicieron con el simulador 6502. La comparación auditiva con el reproductor histórico y la prueba integrada de los últimos cambios de sesiones y diálogos en VICE siguen pendientes.
+- BASIC y BASRUN se ejecutan en el banco 1. BASIC comparte el editor de código de EDIT y guarda p-code versionado en PRG. En el menú **Run**, Compilar y Ejecutar usan el mismo flujo de guardado. BASIC reemplaza un PRG existente después de escribir el nuevo y, al cerrar un aviso de compilación, lleva el cursor a la línea con error. Los discos del sistema incluyen los ejemplos originales `circuit.bas` y `sky-arc.bas`.
+- El intérprete busca los nombres sin extensión como `.bat`, `.cmd` y `.prg`. Un prefijo como `A:COMPOSE` conserva la unidad activa y los PRG de BASIC se ejecutan mediante BASRUN. RUN128 y RUN64 siguen lanzando programas nativos. DEL muestra cada nombre coincidente y su resultado. La etiqueta de M: es **Expanded Memory**.
+- HELP tiene siete páginas temáticas en ambos idiomas. PLAY pasó al banco 1 con un búfer de 33 KiB y conserva la salida al volver. Se verificaron en VICE las barras mono y estéreo, la compilación y ejecución de BASIC, la continuación de lotes, los prefijos de unidad, el borrado con comodines y la navegación de HELP.
+- Queda pendiente probar RUN128 en una C128 real, verificar de extremo a extremo los nombres nativos entre comillas y comparar la temporización y modulación del SID con reproductores históricos. NeoRAM Remix y el préstamo de recursos entre bancos siguen previstos.
 
 ## Orden de evolución propuesto
 

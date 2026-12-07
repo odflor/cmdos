@@ -32,8 +32,11 @@ enum cmdosk_shell_operation {
     KRNL_SHELL_FORMAT, KRNL_SHELL_BATCH, KRNL_SHELL_MATCH
 };
 enum cmdosk_shell_action {
-    KRNL_SHELL_RUN = 1, KRNL_SHELL_SESSIONS, KRNL_SHELL_EXIT
+    KRNL_SHELL_RUN = 1, KRNL_SHELL_SESSIONS, KRNL_SHELL_EXIT, KRNL_SHELL_BASIC
 };
+/* ARGS returns the exact source device in x when the kernel delegates to
+ * BASRUN, or KRNL_ARGS_DEFAULT for ordinary calls. */
+#define KRNL_ARGS_DEFAULT 255
 /* SHELL_BATCH keeps interpreter state while a CMDP owns Bank 0.
  * x selects an operation, count is the frame size for GET/PUT/PUSH. */
 enum cmdosk_batch_operation {

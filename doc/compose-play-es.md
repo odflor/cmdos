@@ -2,7 +2,7 @@
 
 [English manual](compose-play.md)
 
-COMPOSE es un tracker SID de banco 1 para la pantalla de 80 columnas del C128. PLAY se ejecuta en banco 0. Las ediciones española e inglesa comparten los mismos archivos.
+COMPOSE es un tracker SID de banco 1 para la pantalla de 80 columnas del C128. PLAY también se ejecuta en el banco 1. Las ediciones española e inglesa comparten los mismos archivos.
 
 ## De la partitura a la grilla
 
@@ -93,6 +93,6 @@ PLAY reproduce archivos SIDPlayer históricos. Busca archivos `.str` y `.wds` co
 
 Los lanzadores de VICE montan `music.d71` en la unidad 9 (**B:**) y habilitan el segundo SID en `$D420`. Probá `play b:canon-in-d d420` o `play b:when-a-man d420`. Los nombres en disco respetan el límite de 16 caracteres y mantienen juntos los archivos de cada tema.
 
-PLAY admite hasta 36 KiB y COMPOSE hasta 16 KiB para la suma de los archivos `.mus`, `.str` y `.wds` de un tema. Los nombres siguen las reglas de CMD-OS y admiten 16 caracteres contando la extensión.
+PLAY admite hasta 33 KiB y COMPOSE hasta 16 KiB para la suma de los archivos `.mus`, `.str` y `.wds` de un tema. Los nombres siguen las reglas de CMD-OS y admiten 16 caracteres contando la extensión.
 
 Referencia del formato: [Sidplayer Music File Contents, de Dick Thornton](https://svn.code.sf.net/p/vice-emu/code/testprogs/vsid/sidplayer/filestru2.txt).

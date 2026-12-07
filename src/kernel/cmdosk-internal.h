@@ -2,10 +2,12 @@
 #define CMDOSK_INTERNAL_H
 
 #include "cmdosk-abi.h"
+#include "cmdosk-memory.h"
 #include "disk-api.h"
 
 extern unsigned char reu_detected, reu_slots, mounted;
 extern const char* cmdp_arguments;
+extern unsigned char cmdp_basic_drive;
 extern unsigned char current_drive;
 
 #define KRNL_BANK1_COMMON_SAVE_SIZE 0x1F7
@@ -26,7 +28,7 @@ void krnl_tui_box(unsigned char x, unsigned char y, unsigned char width,
              unsigned char height, const char* title, const char* keys);
 void krnl_tui_pick_file(void);
 void krnl_tui_menu(const char* title);
-extern unsigned char krnl_menu_payload[KRNL_MENU_MAX_SIZE];
+#define krnl_menu_payload ((unsigned char*)CMDOS_MENU_START)
 extern unsigned int krnl_menu_size;
 void krnl_tui_menu_chunk(void);
 void krnl_disk_dispatch(void);

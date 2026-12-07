@@ -8,14 +8,12 @@
 
 /* Raw files remain data. Neither the PRG load word nor voice bytes are executed. */
 #ifdef MUS_PLAYER
-#define SID_FILE_SPACE 0x9000u
-unsigned char __fastcall__ sid_read_byte(unsigned int offset);
-void __fastcall__ sid_write_byte(unsigned int offset, unsigned char value);
+#define SID_FILE_SPACE (33u * 1024u)
 #else
 #define SID_FILE_SPACE 16384u
+#endif
 static unsigned char files[SID_FILE_SPACE];
 #define sid_read_byte(offset) files[(offset)]
-#endif
 static unsigned int starts[6], ends[6], words_start, words_end, word_pos;
 
 struct voice {
@@ -47,9 +45,6 @@ static unsigned char read_file(const char* name, unsigned char device,
 {
     unsigned int offset = start;
     unsigned char handle, count, result = MUS_OK;
-#ifdef MUS_PLAYER
-    unsigned char i;
-#endif
 
     handle = mus_open(name, device, CBM_T_PRG, KRNL_DISK_READ_OPEN);
     if (!handle) {
@@ -66,10 +61,8 @@ static unsigned char read_file(const char* name, unsigned char device,
             break;
         }
         if (!count) break;
-#ifdef MUS_PLAYER
-        for (i = 0; i < count; ++i) sid_write_byte(offset + i, KRNL_REQUEST.data[i]);
-#else
         memcpy(files + offset, KRNL_REQUEST.data, count);
+#ifndef MUS_PLAYER
         file_progress_tick();
 #endif
         offset += count;

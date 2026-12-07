@@ -36,6 +36,7 @@ void krnl_service_dispatch(void)
         case KRNL_ARGS:
             strcpy((char*)KRNL_REQUEST.data, cmdp_arguments);
             KRNL_REQUEST.y = current_drive;
+            KRNL_REQUEST.x = cmdp_basic_drive;
             break;
         case KRNL_NATIVE_EXIT:
             if (krnl_disk_busy()) cputs(TXT_SESSION_CLOSE_FILES "\r\n");

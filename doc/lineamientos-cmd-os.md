@@ -38,9 +38,9 @@ On Windows, run `build.cmd`, `run-vice.cmd`, `run-vice-es.cmd`, `bajar-cambios.c
 | --- | --- |
 | `A:`, `B:`, `C:`, `D:` | Select IEC devices 8, 9, 10, and 11. The shell starts at `CMD-OS A:>`. |
 | `DIR [drive:][pattern] [/B] [/W] [/P]` | Lists another drive without selecting it. `/B` shows names, `/W` uses columns, and `/P` pauses between pages. The detailed IEC and M: listings share columns for blocks, right-aligned KiB in parentheses, file type, and name. IEC uses 254 payload bytes per block. M: shows allocated 512-byte blocks and the actual file size in KiB. |
-| `RUN name[.cmd]` | Opens a file on the active drive and appends `.cmd` if the name has no period. The argument tail is preserved. |
-| `name[.cmd]` | Built-in commands take priority. Other names are matched exactly on the active drive and passed to the RUN loader. |
-| `HELP` or the HELP key | Loads the three-page `help.cmd` guide from device 8. |
+| `RUN name` or `name` | Resolves a bare name as `.bat`, then `.cmd`, then `.prg` on the selected drive. A PRG with the CMD-OS BASIC header runs through BASRUN. The argument tail is preserved. |
+| `[drive:]name[.cmd\|.prg]` | Built-in commands take priority. A drive prefix selects the executable's drive while keeping the active drive. |
+| `HELP` or the HELP key | Loads `help.cmd` from device 8. Its pages cover commands, files, programs and batches, EDIT, BASIC and BASRUN, COMPOSE and PLAY, and M: sessions. |
 | F3 | Recalls the last line submitted at the shell prompt for editing before pressing Enter. The line is retained when returning from an application. |
 | `VER` | Shows the system version. |
 | `CLS` | Clears the screen and returns to the prompt at the top left. |
@@ -114,13 +114,21 @@ EDIT reads CR, LF, and CRLF and saves PETSCII SEQ with CR line endings. The 31 K
 
 ### SID music and karaoke
 
-`COMPOSE` runs in Bank 1 and `PLAY` in Bank 0. Both link the same playback engine and use the kernel ABI for display, keyboard, and file services. `KRNL_KEY_POLL` reads a pending key without blocking during playback. The engine times rows against the VIC raster and adjusts for PAL or NTSC. Mono uses `$D400`. Stereo requires selecting the second SID address and assigns three tracks to each chip.
+`COMPOSE` runs in Bank 1 and `PLAY` also runs in Bank 1. Both link the same playback engine and use the kernel ABI for display, keyboard, and file services. `KRNL_KEY_POLL` reads a pending key without blocking during playback. The engine times rows against the VIC raster and adjusts for PAL or NTSC. Mono uses `$D400`. Stereo requires selecting the second SID address and assigns three tracks to each chip.
 
-COMPOSE writes historical PRG files. `.mus` and `.str` each store three voices with a load address, voice lengths, and SIDPlayer commands. `.wds` holds PETSCII lyrics synchronized by commands in `.mus`. Historical import adapts notes to the tracker grid. COMPOSE has 512 editable rows and a 16 KiB source buffer shared by the three files. When a tune exceeds the grid, it imports the first 512 rows and F5 plays the original until the grid is edited. PLAY accepts up to 36 KiB. The decoder implements part of the historical instruction set, and grid import simplifies the sound. Audio equivalence with Enhanced Sidplayer and graphical WDS frames remain pending.
+COMPOSE writes historical PRG files. `.mus` and `.str` each store three voices with a load address, voice lengths, and SIDPlayer commands. `.wds` holds PETSCII lyrics synchronized by commands in `.mus`. Historical import adapts notes to the tracker grid. COMPOSE has 512 editable rows and a 16 KiB source buffer shared by the three files. When a tune exceeds the grid, it imports the first 512 rows and F5 plays the original until the grid is edited. PLAY accepts up to 33 KiB. The decoder implements part of the historical instruction set, and grid import simplifies the sound. Audio equivalence with Enhanced Sidplayer and graphical WDS frames remain pending.
 
-F7 opens the COMPOSE menus. Equivalent actions use EDIT's shortcuts and the status bar shows the filename and messages. PLAY draws voice activity bars with a distinct color for each voice and a karaoke line. PLAY code runs in Bank 0 and temporarily stages historical music in `$2000–$AFFF` of Bank 1 through the KERNAL `INDFET` and `INDSTA` routines. This space is used while no Bank 1 CMDP is active. See the [COMPOSE and PLAY manual](compose-play.md).
+F7 opens the COMPOSE menus. Equivalent actions use EDIT's shortcuts and the status bar shows the filename and messages. PLAY draws voice activity bars with a distinct color for each voice and a karaoke line. PLAY keeps its code, playback state and song buffer in its Bank 1 CMDP window. Its CMDP header sets bit `$04` so the kernel preserves the console output on return. See the [COMPOSE and PLAY manual](compose-play.md).
 
 VICE tests covered grid import, saving the `.mus`/`.str`/`.wds` set, playback of the export, and the meters and lyrics with two SIDs.
+
+### BASIC compiler and runner
+
+A prefix such as `A:` in `A:COMPOSE song` selects the executable's drive and preserves the active drive for its arguments. `RUN` recognizes the complete p-code header and delegates execution to `BASRUN` on the system disk. `RUN name` tries `.cmd` first and can fall back to `.prg`.
+
+`BASIC` builds from the EDIT source with a 12 KiB source buffer. The compiler reads the editor's gap buffer directly and resolves branch labels before publishing the generated program. Sources are SEQ files with extension `.bas`. The output is a PRG file with a load word, versioned p-code header and bytecode. `BASRUN` loads up to 8 KiB and executes the bytecode with its own operand and return stacks. Both commands run separately in Bank 1 and access the resident console, keyboard and disk services through the kernel ABI.
+
+`BASIC` can also run the current buffer from its Run menu after compiling it and publishing the PRG. The editor and `BASRUN` share the p-code machine. Inside the editor, compilation and execution reuse the same bank 1 workspace for branch labels and up to seven arrays. The source buffer stays in place so execution can return to the current edit. The release disks include the original game sources `circuit.bas` and `sky-arc.bas`. See the [BASIC manual](basic.md).
 
 ### Batch files and native execution
 
@@ -142,7 +150,9 @@ The startup in `src/runtime/cmdos-app-crt0.s` selects the Bank 0 cc65 memory map
 | `$1300` through the end of BSS | Resident kernel, including the 1 KiB menu buffer in BSS. The end is calculated at build time. |
 | Kernel end through `$73FF` | Space available for kernel growth. |
 | `$7400–$B7FF` | 17 KiB window for a CMDP or the shell, including stack and workspace. |
-| `$B800–$BFFF` | Kernel C stack. |
+| `$B800–$B84F` | Shell command history. |
+| `$B850–$BC4F` | Resident TUI menu buffer. |
+| `$BC50–$BFFF` | Kernel C stack reservation. |
 
 The design prioritizes the kernel, shell, and support programs and areas in Bank 0. Bank 1 is the primary space for CMDP applications and their workspace. The Bank 0 CMDP window makes use of available RAM. Its current location and size can change. When an area in Bank 0 needs to grow, the window can shrink or move to free the required space. When the map changes, update the loader, linker configurations, MEM output, and affected binaries together.
 
@@ -162,7 +172,7 @@ The 16-byte header is followed by the raw executable. Two-byte fields are little
 | --- | --- | --- |
 | `00–03` | Magic | Bytes `43 4D 44 50` (`CMDP`). |
 | `04` | Format version | `01`. |
-| `05` | Banks | `01` for Bank 0, `02` for Bank 1, and `03` for both. `03` runs in Bank 0. |
+| `05` | Banks and console | `01` for Bank 0, `02` for Bank 1, and `03` for both. `03` runs in Bank 0. `06` is Bank 1 with console output preserved on return. |
 | `06–07` | Load address | `$7400` for Bank 0 and `$1000` for Bank 1. |
 | `08–09` | Entry offset | Added to the load address. The packer writes zero. The loader requires it to be within the payload. |
 | `0A–0B` | On-disk payload size | Number of bytes to load. |
@@ -223,11 +233,14 @@ On another machine, clone the repository or update `main` with `git pull --ff-on
 .\run-vice.ps1
 ```
 
-Adjust the tool paths to match the installation. Check the build with `dir`, `run hello`, `run mem`, and `run edit`. Type filenames in the case shown by the drive. Cross-bank resource lending, extensive batch testing and optimization, and real C128 validation of RUN128, and quoted-filename tests for both RUN128 and RUN64 remain pending.
+Adjust the tool paths to match the installation. Check the build with `DIR`, `HELP`, `MEM`, and `BASIC circuit.bas`. Compile the example, exit BASIC, and run `circuit` from the prompt or from a SEQ batch file. Try `PLAY B:canon-in-d D420` with the music disk mounted on B:. Type filenames as listed by the drive. PRG execution also matches shifted and unshifted PETSCII letters.
 
 ## Release status, December 7, 2026
 
-This release adds COMPOSE and PLAY, the sample disk on B:, drive selection in EDIT and COMPOSE, CLS, F3 command recall, the active-drive alias, and session switching from COMPOSE. All three images and the 13 music files were verified. Partial import, note duration editing, and drive cycling were checked with the 6502 simulator. Audio comparison with the historical player and integrated VICE checks for the latest session and dialog changes remain pending.
+- BASIC and BASRUN run in Bank 1. BASIC shares EDIT's source editor and writes versioned p-code in PRG files. In the **Run** menu, Compile and Run use the same publication flow. BASIC replaces an existing PRG after writing the new version and positions the cursor on a compilation error after the dialog closes. The system disks carry the original examples `circuit.bas` and `sky-arc.bas`.
+- The shell resolves bare names as `.bat`, `.cmd`, and `.prg`. An executable prefix such as `A:COMPOSE` preserves the active drive, and BASIC PRGs are delegated to BASRUN. RUN128 and RUN64 still launch native programs. DEL reports each matching filename and result. The mounted M: label is **Expanded Memory**.
+- HELP has seven bilingual topic pages. PLAY moved to Bank 1 with a 33 KiB song buffer and preserves the display on return. VICE verified mono and stereo displays, BASIC compilation and launching, batch continuation, drive prefixes, wildcard deletion, and HELP navigation.
+- Outstanding work includes real C128 testing of RUN128, end-to-end verification of quoted native filenames, and comparison of SID timing and modulation with historical players. NeoRAM Remix and cross-bank resource lending remain planned.
 
 ## Suggested development order
 

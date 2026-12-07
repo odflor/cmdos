@@ -103,11 +103,25 @@ void file_progress_tick(void)
 
 void file_progress_start(const char* name, unsigned char saving)
 {
+#ifdef CMDOS_BASIC_EDITOR
+#if CMDOS_LANGUAGE_ID == 2
+    const char* title = saving == 2 ? " Compilando BASIC" :
+                        saving == 3 ? " Generando archivo PRG" :
+#else
+    const char* title = saving == 2 ? " Compiling BASIC" :
+                        saving == 3 ? " Writing PRG file" :
+#endif
+                        saving ? TXT_FILE_SAVING : TXT_FILE_OPENING;
+#endif
     KRNL_REQUEST.x = BOX_X;
     KRNL_REQUEST.y = BOX_Y;
     KRNL_REQUEST.count = BOX_WIDTH;
     KRNL_REQUEST.data[0] = 6;
+#ifdef CMDOS_BASIC_EDITOR
+    strcpy((char*)KRNL_REQUEST.data + 1, title);
+#else
     strcpy((char*)KRNL_REQUEST.data + 1, saving ? TXT_FILE_SAVING : TXT_FILE_OPENING);
+#endif
     KRNL_REQUEST.data[61] = 0;
     call(KRNL_TUI_BOX);
 

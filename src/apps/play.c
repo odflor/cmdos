@@ -1,5 +1,3 @@
-#include <conio.h>
-#include <stdio.h>
 #include <string.h>
 #include "../locale/locale.h"
 #include "music.h"
@@ -33,15 +31,16 @@ int main(void)
     }
     result = sidplayer_load(name, device);
     if (result) {
-        cputs(result == MUS_INVALID ? TXT_MUS_INVALID "\r\n" : TXT_MUS_READ_FAILED "\r\n");
+        mus_print(result == MUS_INVALID ? TXT_MUS_INVALID "\r\n" : TXT_MUS_READ_FAILED "\r\n");
         return 1;
     }
-    cputs(name);
-    cputs("\r\n");
+    mus_print(name);
+    mus_print("\r\n");
     sidplayer_play(mode);
     return 0;
 
 usage:
-    cputs(TXT_MUS_USAGE "\r\n");
+    mus_print(TXT_MUS_USAGE "\r\n");
+    mus_print(TXT_PLAY_HELP "\r\n");
     return 1;
 }

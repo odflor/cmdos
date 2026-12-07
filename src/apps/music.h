@@ -52,6 +52,7 @@ unsigned char mus_disk_command(const char* command, const char* name,
 const char* mus_sound_name(unsigned char mode);
 #ifdef MUS_PLAYER
 unsigned char mus_sound_mode(const char* name);
+void mus_print(const char* text);
 #endif
 unsigned int mus_frequency(unsigned char note, unsigned char fps);
 unsigned char mus_audio_start(unsigned char mode, unsigned char tracks);

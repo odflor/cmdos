@@ -6,7 +6,48 @@
 #include "../kernel/cmdosk-abi.h"
 #include "file-progress.h"
 
+#ifdef CMDOS_BASIC_EDITOR
+#include "basic-code.h"
+#define CAPACITY (12u * 1024u)
+#define SOURCE_EXT ".bas"
+#define SAVE_TEMP "cmdos-bas.tmp"
+#define SAVE_BACKUP "cmdos-bas.bak"
+#define COMPILE_TEMP "cmdos-prg.tmp"
+#define COMPILE_BACKUP "cmdos-prg.bak"
+#define KEY_COMPILE 2
+#define KEY_RUN 18
+static unsigned char compiled[BASIC_CODE_LIMIT];
+static char compile_status[40];
+#if CMDOS_LANGUAGE_ID == 2
+#define EDIT_BAR " Archivo   Edicion   Run       Ayuda    CMD-OS / BASIC        F7 MENU"
+#define COMPILE_MENU "Compilar Ctrl+B\0"
+#define RUN_MENU "Ejecutar Ctrl+R\0"
+#define NAV_MENU "Inicio linea F6\0Fin linea F8\0Inicio programa F2\0Fin programa F4\0\0"
+#define BASIC_HELP_TITLE " Ayuda de BASIC"
+#define COMPILE_HELP " Ctrl+B Compilar .prg   Ctrl+R Compilar y ejecutar"
+#define BASIC_FILE_HELP " Menu Run: Compilar / Ejecutar. F3 guarda la fuente .bas."
+#define COMPILE_ERROR "Error en linea "
+#define COMPILE_NAME "Guarda la fuente .bas con F3."
+#define COMPILE_DONE "Compilado: "
+#else
+#define EDIT_BAR " File      Edit      Run       Help     CMD-OS / BASIC        F7 MENU"
+#define COMPILE_MENU "Compile Ctrl+B\0"
+#define RUN_MENU "Run Ctrl+R\0"
+#define NAV_MENU "Line start F6\0Line end F8\0Program start F2\0Program end F4\0\0"
+#define BASIC_HELP_TITLE " BASIC Help"
+#define COMPILE_HELP " Ctrl+B Compile .prg   Ctrl+R Compile and run"
+#define BASIC_FILE_HELP " Run menu: Compile / Run. F3 saves the .bas source."
+#define COMPILE_ERROR "Error at line "
+#define COMPILE_NAME "Save the .bas source with F3."
+#define COMPILE_DONE "Compiled: "
+#endif
+#else
 #define CAPACITY (31u * 1024u)
+#define SOURCE_EXT ".txt"
+#define SAVE_TEMP "cmdos-edit.tmp"
+#define SAVE_BACKUP "cmdos-edit.bak"
+#define EDIT_BAR TXT_EDIT_BAR
+#endif
 #define CLIPBOARD_SIZE 512
 #define NO_SELECTION 0xffffu
 #define COLUMNS KRNL_TUI_WIDTH
@@ -27,8 +68,6 @@
 #define KEY_PAGE_UP 21
 #define KEY_PAGE_DOWN 4
 #define REVERSE 0x80
-#define SAVE_TEMP "cmdos-edit.tmp"
-#define SAVE_BACKUP "cmdos-edit.bak"
 #include "../kernel/filename.h"
 
 /* The cursor is the gap. Text after it starts at tail. */
@@ -37,7 +76,17 @@ static unsigned char dirty;
 static unsigned char active_device, document_device, file_device;
 static unsigned char fast_edit, edit_y;
 static unsigned int edit_row, edit_end;
+#ifdef CMDOS_BASIC_EDITOR
+#define STATUS_ROW 22
+#define SIZE_ROW 23
+#define CURSOR_ONLY 2
+static char screen[SIZE_ROW + 1][COLUMNS + 2];
+static unsigned int displayed_size;
+static unsigned char displayed_dirty, displayed_mark;
+static const char* displayed_status;
+#else
 static char screen[ROWS + 1][COLUMNS + 2];
+#endif
 static unsigned char marked_from[24], marked_to[24];
 static char filename[FILENAME_MAX + 1];
 static unsigned char document[CAPACITY];
@@ -127,6 +176,25 @@ static void move_to(unsigned int position)
 
 static unsigned int row_end(unsigned int start)
 {
+#ifdef CMDOS_BASIC_EDITOR
+    unsigned int size = length();
+    unsigned int count, before_gap;
+    const unsigned char* found;
+    if (start >= size) return start;
+    count = size - start;
+    if (count > COLUMNS) count = COLUMNS;
+    if (start < head) {
+        before_gap = head - start;
+        if (before_gap > count) before_gap = count;
+        found = memchr(document + start, CH_ENTER, before_gap);
+        if (found) return found - document;
+        start += before_gap;
+        count -= before_gap;
+    }
+    if (!count) return start;
+    found = memchr(document + start + (tail - head), CH_ENTER, count);
+    return found ? found - document - (tail - head) : start + count;
+#else
     unsigned int end = start;
     unsigned int size = length();
 
@@ -134,6 +202,7 @@ static unsigned int row_end(unsigned int start)
         ++end;
     }
     return end;
+#endif
 }
 
 static unsigned char next_row(unsigned int* start)
@@ -292,9 +361,17 @@ static void render_document(void)
             edit_end = end;
             edit_y = y;
         }
+#ifdef CMDOS_BASIC_EDITOR
+        if (end < length()) {
+            row = end + (byte_at(end) == CH_ENTER);
+        } else {
+            row = length() + 1;
+        }
+#else
         if (!next_row(&row)) {
             row = length() + 1;
         }
+#endif
     }
 }
 
@@ -302,17 +379,46 @@ static void render(void)
 {
     char line[79];
     unsigned int column;
+#ifdef CMDOS_BASIC_EDITOR
+    unsigned int size = length();
+    unsigned char marked = selection != NO_SELECTION;
 
+    if (fast_edit == 1) {
+        render_line(edit_row, edit_end, edit_y);
+    } else if (!fast_edit) {
+#else
     if (fast_edit) {
         edit_end = row_end(edit_row);
         render_line(edit_row, edit_end, edit_y);
     } else {
+#endif
         if (!screen[0][CACHE_VALID]) {
-            draw(0, 0, 79, KRNL_TUI_ACCENT | REVERSE, TXT_EDIT_BAR);
+            draw(0, 0, 79, KRNL_TUI_ACCENT | REVERSE, EDIT_BAR);
             screen[0][CACHE_VALID] = 1;
         }
         render_document();
     }
+#ifdef CMDOS_BASIC_EDITOR
+    if (!fast_edit || !screen[STATUS_ROW][CACHE_VALID] || displayed_status != status) {
+        strcpy(line, TXT_EDIT_FILENAME);
+        strcat(line, filename[0] ? filename : TXT_EDIT_UNNAMED);
+        strcat(line, "  |  ");
+        strcat(line, status);
+        draw_row(0, STATUS_ROW, 79, KRNL_TUI_ACCENT | REVERSE, line);
+        displayed_status = status;
+    }
+    if (!screen[SIZE_ROW][CACHE_VALID] || displayed_size != size ||
+        displayed_dirty != dirty || displayed_mark != marked) {
+        strcpy(line, dirty ? TXT_EDIT_DIRTY : "  ");
+        utoa(size, line + strlen(line), 10);
+        strcat(line, " / 12288");
+        strcat(line, marked ? TXT_EDIT_SELECTED : " bytes");
+        draw_row(0, SIZE_ROW, 79, KRNL_TUI_TEXT, line);
+        displayed_size = size;
+        displayed_dirty = dirty;
+        displayed_mark = marked;
+    }
+#else
     strcpy(line, TXT_EDIT_FILENAME);
     strcat(line, filename[0] ? filename : TXT_EDIT_UNNAMED);
     strcat(line, "  |  ");
@@ -324,11 +430,26 @@ static void render(void)
     utoa(CAPACITY, line + strlen(line), 10);
     strcat(line, selection == NO_SELECTION ? " bytes" : TXT_EDIT_SELECTED);
     draw(0, 23, 79, KRNL_TUI_TEXT, line);
+#endif
     column = head - edit_row;
     KRNL_REQUEST.x = column < COLUMNS ? (unsigned char)column : COLUMNS - 1;
     KRNL_REQUEST.y = edit_y;
     call(KRNL_TUI_CURSOR);
 }
+
+#ifdef CMDOS_BASIC_EDITOR
+static void move_cursor(unsigned int position)
+{
+    if (selection == NO_SELECTION && screen[edit_y][CACHE_VALID] &&
+        position >= edit_row && position <= edit_end &&
+        (position != edit_end || edit_end == length() || byte_at(edit_end) == CH_ENTER)) {
+        fast_edit = CURSOR_ONLY;
+    }
+    move_to(position);
+}
+#else
+#define move_cursor move_to
+#endif
 
 static void popup(const char* title, const char* message, const char* keys, unsigned char input)
 {
@@ -359,18 +480,32 @@ static void show_help(unsigned char about)
     unsigned char row;
 
     if (about) {
+#ifdef CMDOS_BASIC_EDITOR
+        popup(" BASIC - Command-OS", TXT_ABOUT_CREDIT, TXT_RETURN_KEY, 0);
+#else
         popup(" EDIT - Command-OS", TXT_ABOUT_CREDIT, TXT_RETURN_KEY, 0);
+#endif
     } else {
         KRNL_REQUEST.x = 10;
         KRNL_REQUEST.y = 5;
         KRNL_REQUEST.count = 60;
+#ifdef CMDOS_BASIC_EDITOR
+        KRNL_REQUEST.data[0] = 14;
+        strcpy((char*)KRNL_REQUEST.data + 1, BASIC_HELP_TITLE);
+#else
         KRNL_REQUEST.data[0] = 13;
         strcpy((char*)KRNL_REQUEST.data + 1, TXT_EDIT_HELP_TITLE);
+#endif
         strcpy((char*)KRNL_REQUEST.data + 61, TXT_RETURN_KEY);
         call(KRNL_TUI_BOX);
         for (row = 0; row < sizeof(lines) / sizeof(lines[0]); ++row) {
             draw(11, row + 7, 58, KRNL_TUI_POPUP, lines[row]);
         }
+#ifdef CMDOS_BASIC_EDITOR
+        draw(11, 15, 58, KRNL_TUI_POPUP, COMPILE_HELP);
+        draw(11, 16, 58, KRNL_TUI_POPUP, BASIC_FILE_HELP);
+        screen[18][CACHE_VALID] = 0;
+#endif
         for (row = 5; row <= 17; ++row) screen[row][CACHE_VALID] = 0;
     }
     key();
@@ -387,6 +522,8 @@ static unsigned char discard(void)
     answer = key();
     return answer == CMDOS_YES_LOWER || answer == CMDOS_YES_UPPER;
 }
+
+static unsigned char complete_name(char* name);
 
 static unsigned char browse_name(char* name)
 {
@@ -406,6 +543,12 @@ static unsigned char browse_name(char* name)
         return 0;
     }
     strcpy(name, (char*)KRNL_REQUEST.data);
+#ifdef CMDOS_BASIC_EDITOR
+    if (!strchr(name, '.') || !complete_name(name)) {
+        status = TXT_EDIT_BAD_NAME;
+        return 0;
+    }
+#endif
     render();
     return 2;
 }
@@ -414,10 +557,14 @@ static unsigned char complete_name(char* name)
 {
     if (!krnl_valid_filename(name)) return 0;
     if (!strchr(name, '.')) {
-        if (strlen(name) + sizeof(".txt") - 1 > FILENAME_MAX) return 0;
-        strcat(name, ".txt");
+        if (strlen(name) + sizeof(SOURCE_EXT) - 1 > FILENAME_MAX) return 0;
+        strcat(name, SOURCE_EXT);
     }
+#ifdef CMDOS_BASIC_EDITOR
+    return strcasecmp(strchr(name, '.'), SOURCE_EXT) == 0;
+#else
     return 1;
+#endif
 }
 
 static unsigned char ask_name(const char* title, char* name, const char* suggestion)
@@ -435,14 +582,29 @@ static unsigned char ask_name(const char* title, char* name, const char* suggest
     return 0;
 }
 
+#ifdef CMDOS_BASIC_EDITOR
+static unsigned char open_typed(const char* name, unsigned char write, unsigned char type)
+#else
 static unsigned char open_file(const char* name, unsigned char write)
+#endif
 {
     strcpy((char*)KRNL_REQUEST.data, name);
     KRNL_REQUEST.y = file_device;
+#ifdef CMDOS_BASIC_EDITOR
+    KRNL_REQUEST.style = type;
+#else
     KRNL_REQUEST.style = CBM_T_SEQ;
+#endif
     call(write ? KRNL_DISK_WRITE_OPEN : KRNL_DISK_READ_OPEN);
     return KRNL_REQUEST.x;
 }
+
+#ifdef CMDOS_BASIC_EDITOR
+static unsigned char open_file(const char* name, unsigned char write)
+{
+    return open_typed(name, write, CBM_T_SEQ);
+}
+#endif
 
 static void start_progress(const char* name, unsigned char saving)
 {
@@ -533,6 +695,23 @@ static unsigned char disk_command(const char* command, const char* name,
     return KRNL_REQUEST.result;
 }
 
+static unsigned char confirm_replace(void)
+{
+    unsigned char answer;
+    popup(TXT_EDIT_REPLACE, TXT_EDIT_REPLACE_ASK, TXT_YES_NO_KEYS, 0);
+    answer = key();
+    return answer == CMDOS_YES_LOWER || answer == CMDOS_YES_UPPER;
+}
+
+#ifdef CMDOS_BASIC_EDITOR
+static unsigned char publish(const char* name, unsigned char replace,
+                             const unsigned char* bytes, unsigned int size)
+{
+    unsigned char handle, count, failed = 0, backed_up = 0, result;
+    unsigned int offset = 0;
+    const char* temporary = bytes ? COMPILE_TEMP : SAVE_TEMP;
+    const char* backup = bytes ? COMPILE_BACKUP : SAVE_BACKUP;
+#else
 static void save_document(unsigned char save_as)
 {
     char name[FILENAME_MAX + 1];
@@ -540,29 +719,43 @@ static void save_document(unsigned char save_as)
     unsigned int offset = 0;
 
     result = ask_name(save_as ? TXT_EDIT_SAVE_AS : TXT_EDIT_SAVE, name, filename);
-    if (!result) {
-        return;
-    }
+    if (!result) return;
     replace = file_device == document_device && strcmp(name, filename) == 0;
     if (result == 2 && !replace) {
-        popup(TXT_EDIT_REPLACE, TXT_EDIT_REPLACE_ASK, TXT_YES_NO_KEYS, 0);
-        result = key();
-        if (result != CMDOS_YES_LOWER && result != CMDOS_YES_UPPER) {
-            return;
-        }
+        if (!confirm_replace()) return;
         replace = 1;
     }
+#define temporary SAVE_TEMP
+#define backup SAVE_BACKUP
+#endif
+#ifdef CMDOS_BASIC_EDITOR
+    start_progress(name, bytes ? 3 : 1);
+#define SAVE_FAILURE return 0
+    if (strcmp(name, temporary) == 0 || strcmp(name, backup) == 0 ||
+        !(handle = open_typed(temporary, 1, bytes ? CBM_T_PRG : CBM_T_SEQ))) {
+#else
     start_progress(name, 1);
-    if (strcmp(name, SAVE_TEMP) == 0 || strcmp(name, SAVE_BACKUP) == 0 ||
-        !(handle = open_file(SAVE_TEMP, 1))) {
+#define SAVE_FAILURE return
+    if (strcmp(name, temporary) == 0 || strcmp(name, backup) == 0 ||
+        !(handle = open_file(temporary, 1))) {
+#endif
         status = TXT_EDIT_TEMP_FAILED;
-        return;
+        SAVE_FAILURE;
     }
+#ifdef CMDOS_BASIC_EDITOR
+    while (offset < size) {
+        count = 0;
+        while (count < KRNL_BUFFER_SIZE && offset < size) {
+            KRNL_REQUEST.data[count++] = bytes ? bytes[offset] : byte_at(offset);
+            ++offset;
+        }
+#else
     while (offset < length()) {
         count = 0;
         while (count < KRNL_BUFFER_SIZE && offset < length()) {
             KRNL_REQUEST.data[count++] = byte_at(offset++);
         }
+#endif
         KRNL_REQUEST.x = handle;
         KRNL_REQUEST.count = count;
         call(KRNL_DISK_WRITE);
@@ -576,49 +769,157 @@ static void save_document(unsigned char save_as)
     KRNL_REQUEST.count = failed;
     call(KRNL_DISK_CLOSE);
     if (failed || KRNL_REQUEST.result) {
-        disk_command("s0:", SAVE_TEMP, 0);
+        disk_command("s0:", temporary, 0);
         status = TXT_EDIT_WRITE_FAILED;
-        return;
+        SAVE_FAILURE;
     }
     if (replace) {
-        result = disk_command("r0:", SAVE_BACKUP, name);
+        result = disk_command("r0:", backup, name);
         backed_up = result == 0;
         if (!backed_up && result != 62) {
-            disk_command("s0:", SAVE_TEMP, 0);
+            disk_command("s0:", temporary, 0);
             status = TXT_EDIT_BACKUP_FAILED;
-            return;
+            SAVE_FAILURE;
         }
     }
-    if (disk_command("r0:", name, SAVE_TEMP)) {
-        if (backed_up && disk_command("r0:", name, SAVE_BACKUP)) {
+    if (disk_command("r0:", name, temporary)) {
+        if (backed_up && disk_command("r0:", name, backup)) {
             status = TXT_EDIT_RECOVER;
-            return;
+            SAVE_FAILURE;
         }
-        disk_command("s0:", SAVE_TEMP, 0);
+        disk_command("s0:", temporary, 0);
         status = TXT_EDIT_SAVE_FAILED;
-        return;
+        SAVE_FAILURE;
     }
+#ifndef CMDOS_BASIC_EDITOR
     strcpy(filename, name);
     document_device = file_device;
     dirty = 0;
-    result = backed_up ? disk_command("s0:", SAVE_BACKUP, 0) : 0;
+#endif
+    result = backed_up ? disk_command("s0:", backup, 0) : 0;
     status = result > 1 ? TXT_EDIT_BACKUP_REMAINS : TXT_EDIT_SAVED;
+#ifdef CMDOS_BASIC_EDITOR
+    return result > 1 ? 2 : 1;
+#else
+#undef temporary
+#undef backup
+#endif
+#undef SAVE_FAILURE
 }
+
+#ifdef CMDOS_BASIC_EDITOR
+static void save_document(unsigned char save_as)
+{
+    char name[FILENAME_MAX + 1];
+    unsigned char result, replace;
+    result = ask_name(save_as ? TXT_EDIT_SAVE_AS : TXT_EDIT_SAVE, name, filename);
+    if (!result) return;
+    replace = file_device == document_device && strcmp(name, filename) == 0;
+    if (result == 2 && !replace) {
+        if (!confirm_replace()) return;
+        replace = 1;
+    }
+    if (!publish(name, replace, 0, length())) return;
+    strcpy(filename, name);
+    document_device = file_device;
+    dirty = 0;
+}
+
+static unsigned int compile_buffer(void (*progress)(void))
+{
+    unsigned int size = basic_compile(byte_at, length(), compiled, progress);
+    screen[STATUS_ROW][CACHE_VALID] = 0;
+    if (!size) {
+        strcpy(compile_status, COMPILE_ERROR);
+        utoa(basic_error_line, compile_status + strlen(compile_status), 10);
+        status = compile_status;
+    }
+    return size;
+}
+
+static void compile_notice(void)
+{
+    render();
+    popup(" BASIC", status, TXT_RETURN_KEY, 0);
+    key();
+}
+
+static void show_compile_error(void)
+{
+    compile_notice();
+    selection = NO_SELECTION;
+    move_to(basic_error_offset);
+}
+
+static void compile_document(unsigned char execute)
+{
+    unsigned int size;
+    unsigned char handle, published;
+    char name[FILENAME_MAX + 1];
+    if (!*filename || !strchr(filename, '.')) {
+        status = COMPILE_NAME;
+        compile_notice();
+        return;
+    }
+    start_progress(filename, 2);
+    size = compile_buffer(file_progress_tick);
+    if (!size) {
+        show_compile_error();
+        return;
+    }
+    strcpy(name, filename);
+    strcpy(strchr(name, '.'), ".prg");
+    file_device = document_device;
+    handle = open_typed(name, 0, CBM_T_PRG);
+    if (handle) {
+        KRNL_REQUEST.x = handle;
+        KRNL_REQUEST.count = 0;
+        call(KRNL_DISK_CLOSE);
+    }
+    published = publish(name, handle != 0, compiled, size);
+    if (published == 1) {
+        strcpy(compile_status, COMPILE_DONE);
+        strcat(compile_status, name);
+        status = compile_status;
+    }
+    compile_notice();
+    if (execute && published == 1) {
+        call(KRNL_TUI_CLEAR);
+        basic_vm_run(compiled, size);
+        call(KRNL_TUI_CLEAR);
+        memset(screen, 0, sizeof(screen));
+    }
+}
+#endif
 
 static unsigned char menu(void)
 {
     static const unsigned char definition[] =
-        "\x03"
-        "\x00\x06" TXT_EDIT_MENU_FILE
+#ifdef CMDOS_BASIC_EDITOR
+        "\x04\x00\x06" TXT_EDIT_MENU_FILE
+        "\x0a\x0c" NAV_MENU TXT_EDIT_MENU_EDIT
+        "\x14\x02" COMPILE_MENU RUN_MENU
+        "\x1e\x02" TXT_EDIT_MENU_HELP;
+#else
+        "\x03\x00\x06" TXT_EDIT_MENU_FILE
         "\x0a\x07" TXT_EDIT_MENU_EDIT
         "\x14\x02" TXT_EDIT_MENU_HELP;
+#endif
     static const unsigned char actions[] = {
-        0, MENU_NEW, CH_F1, CH_F3, MENU_SAVE_AS, 0, MENU_EXIT,
-        CH_F5, 0, KEY_COPY, KEY_CUT, KEY_PASTE, 0, CH_DEL, MENU_HELP, MENU_ABOUT
+        0,
+        MENU_NEW, CH_F1, CH_F3, MENU_SAVE_AS, 0, MENU_EXIT,
+#ifdef CMDOS_BASIC_EDITOR
+        CH_F6, CH_F8, CH_F2, CH_F4, 0,
+#endif
+        CH_F5, 0, KEY_COPY, KEY_CUT, KEY_PASTE, 0, CH_DEL,
+#ifdef CMDOS_BASIC_EDITOR
+        KEY_COMPILE, KEY_RUN,
+#endif
+        MENU_HELP, MENU_ABOUT
     };
     unsigned char row;
 
-#if CMDOS_LANGUAGE_ID == 2
+#if CMDOS_LANGUAGE_ID == 2 || defined(CMDOS_BASIC_EDITOR)
     _Static_assert(sizeof(definition) > KRNL_BUFFER_SIZE, "EDIT menu must use two chunks");
     _Static_assert(sizeof(definition) <= 2 * KRNL_BUFFER_SIZE, "EDIT menu must fit two chunks");
 #else
@@ -626,7 +927,7 @@ static unsigned char menu(void)
 #endif
     KRNL_REQUEST.y = 1;
     KRNL_REQUEST.style = 22;
-#if CMDOS_LANGUAGE_ID == 2
+#if CMDOS_LANGUAGE_ID == 2 || defined(CMDOS_BASIC_EDITOR)
     KRNL_REQUEST.x = 1;
     KRNL_REQUEST.count = KRNL_BUFFER_SIZE;
     memcpy(KRNL_REQUEST.data, definition, KRNL_BUFFER_SIZE);
@@ -641,7 +942,13 @@ static unsigned char menu(void)
     memcpy(KRNL_REQUEST.data, definition, sizeof(definition));
 #endif
     call(KRNL_TUI_MENU);
-    for (row = 1; row <= 9; ++row) {
+    for (row = 1; row <=
+#ifdef CMDOS_BASIC_EDITOR
+        14
+#else
+        9
+#endif
+        ; ++row) {
         screen[row][CACHE_VALID] = 0;
     }
     return KRNL_REQUEST.result < sizeof(actions) ? actions[KRNL_REQUEST.result] : 0;
@@ -701,6 +1008,10 @@ int main(void)
             }
         }
         switch (value) {
+#ifdef CMDOS_BASIC_EDITOR
+            case KEY_COMPILE: compile_document(0); break;
+            case KEY_RUN: compile_document(1); break;
+#endif
             case CH_F1: case 15: selection = NO_SELECTION; read_document(); break;
             case CH_F2: move_to(0); break;
             case CH_F3: case 19: save_document(0); break;
@@ -708,9 +1019,9 @@ int main(void)
             case CH_F5:
                 selection = selection == NO_SELECTION ? head : NO_SELECTION;
                 break;
-            case CH_F6: move_to(edit_row); break;
+            case CH_F6: move_cursor(edit_row); break;
             case CH_F8:
-                move_to(edit_end - (edit_end < length() && byte_at(edit_end) != CH_ENTER));
+                move_cursor(edit_end - (edit_end < length() && byte_at(edit_end) != CH_ENTER));
                 break;
             case KEY_PAGE_UP: page(0); break;
             case KEY_PAGE_DOWN: page(1); break;
@@ -721,6 +1032,11 @@ int main(void)
             case CH_ESC: selection = NO_SELECTION; break;
             case 9:
                 if (tail - head >= 4) {
+#ifdef CMDOS_BASIC_EDITOR
+                    fast_edit = selection == NO_SELECTION && screen[edit_y][CACHE_VALID] &&
+                                edit_end - edit_row < COLUMNS - 4;
+                    if (fast_edit) edit_end += 4;
+#endif
                     memset(document + head, ' ', 4);
                     head += 4;
                     selection = NO_SELECTION;
@@ -729,8 +1045,8 @@ int main(void)
                     status = TXT_EDIT_TAB_FULL;
                 }
                 break;
-            case CH_CURS_LEFT: if (head) move_to(head - 1); break;
-            case CH_CURS_RIGHT: if (tail < CAPACITY) move_to(head + 1); break;
+            case CH_CURS_LEFT: if (head) move_cursor(head - 1); break;
+            case CH_CURS_RIGHT: if (tail < CAPACITY) move_cursor(head + 1); break;
             case CH_CURS_UP: vertical(0); break;
             case CH_CURS_DOWN: vertical(1); break;
             case CH_DEL:
@@ -738,6 +1054,9 @@ int main(void)
                     fast_edit = selection == NO_SELECTION &&
                                     screen[DOCUMENT_TOP][CACHE_VALID] &&
                                 head > edit_row && edit_end - edit_row < COLUMNS;
+#ifdef CMDOS_BASIC_EDITOR
+                    if (fast_edit) --edit_end;
+#endif
                     --head;
                     selection = NO_SELECTION;
                     dirty = 1;
@@ -750,6 +1069,9 @@ int main(void)
                                     screen[DOCUMENT_TOP][CACHE_VALID] &&
                                     value != CH_ENTER && value != 10 &&
                                     edit_end - edit_row < COLUMNS - 1;
+#ifdef CMDOS_BASIC_EDITOR
+                        if (fast_edit) ++edit_end;
+#endif
                         document[head++] = value == 10 ? CH_ENTER : value;
                         selection = NO_SELECTION;
                         dirty = 1;

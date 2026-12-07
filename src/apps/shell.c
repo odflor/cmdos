@@ -363,10 +363,6 @@ static void show_directory(const Path* path, unsigned char bare,
 static void request_run(unsigned char device, const char* name,
                         const char* arguments, unsigned char flags)
 {
-    if (strlen(name) > 16) {
-        cputs(flags & KRNL_RUN_IMPLICIT ? TXT_BAD_COMMAND : TXT_BAD_NAME);
-        return;
-    }
     strcpy((char*)KRNL_REQUEST.data, name);
     strcpy((char*)KRNL_REQUEST.data + KRNL_SHELL_ARGUMENT_OFFSET, arguments);
     KRNL_REQUEST.x = KRNL_SHELL_RUN;
@@ -597,6 +593,10 @@ static void file_command(char* args, unsigned char rename)
         KRNL_REQUEST.device = src.device;
         call(KRNL_DISK_COMMAND);
         result = KRNL_REQUEST.result;
+        if (!rename) {
+            write_text(matched, 1);
+            cputs(": ");
+        }
         cputs(result == (rename ? 0 : 1) ? (rename ? TXT_RENAMED : TXT_DELETED)
                                          : TXT_DISK_ERROR);
     }
@@ -611,14 +611,16 @@ usage:
 static void request_command(char* command, unsigned char flags, unsigned char nested)
 {
     char* name = next_word(&command);
+    Path path;
 
     trim_left(&command);
     if (!*name) {
         cputs(nested ? TXT_BATCH_CALL : TXT_RUN_USAGE);
     } else if (!batch_start(name, command, nested)) {
         if (nested) cputs(TXT_BATCH_CALL);
-        else request_run(current_drive, name + (name[0] == '.' && name[1] == ':' ? 2 : 0),
-                         command, flags);
+        else if (dos_path(name, current_drive, 0, &path))
+            request_run(path.device, path.name, command, flags);
+        else cputs(flags & KRNL_RUN_IMPLICIT ? TXT_BAD_COMMAND : TXT_BAD_NAME);
     }
 }
 

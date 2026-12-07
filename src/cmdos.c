@@ -10,6 +10,7 @@
 #include "kernel/filename.h"
 #include "kernel/cmdosk-memory.h"
 #include "runtime/cmdos-boot.h"
+#include "apps/basic-code.h"
 
 #define DIR_LFN      2
 #define PROGRAM_LFN  3
@@ -17,6 +18,7 @@
 #define CMDP_HEADER_SIZE 16
 #define CMDP_FLAG_BANK0  0x01
 #define CMDP_FLAG_BANK1  0x02
+#define CMDP_FLAG_KEEP_SCREEN 0x04
 
 unsigned char current_drive = 8;
 static unsigned char program_drive;
@@ -25,6 +27,14 @@ static unsigned char shell_action, shell_run_flags;
 static int last_exit_code;
 static char shell_name[17], shell_arguments[KRNL_SHELL_ARGUMENT_SIZE];
 const char* cmdp_arguments = "";
+unsigned char cmdp_basic_drive = KRNL_ARGS_DEFAULT;
+
+static void queue_basic(unsigned char device, const char* name)
+{
+    cmdp_basic_drive = device;
+    strcpy(shell_arguments, name);
+    shell_action = KRNL_SHELL_BASIC;
+}
 
 static unsigned int little_endian_word(const unsigned char* bytes)
 {
@@ -92,6 +102,15 @@ static void close_program(void)
     if (program_drive) cbm_close(PROGRAM_LFN);
 }
 
+static unsigned char open_program(const char* name)
+{
+    if (program_drive) return cbm_open(PROGRAM_LFN, program_drive, CBM_READ, name);
+    program_slot = krnl_reu_find(name);
+    program_position = 0;
+    program_size = reu_dir_size;
+    return program_slot ? 0 : 4;
+}
+
 static int run_program(const char* requested)
 {
     unsigned char header[CMDP_HEADER_SIZE];
@@ -111,21 +130,21 @@ static int run_program(const char* requested)
         return 1;
     }
 
-    if (program_drive) {
-        result = cbm_open(PROGRAM_LFN, program_drive, CBM_READ, name);
-    } else {
-        program_slot = krnl_reu_find(name);
-        program_position = 0;
-        program_size = reu_dir_size;
-        result = program_slot ? 0 : 4;
-    }
+    result = open_program(name);
     if (result != 0) {
         directory_error((unsigned char)result, "RUN");
         return 1;
     }
 
-    result = read_program(header, CMDP_HEADER_SIZE);
-    if (result != CMDP_HEADER_SIZE) goto invalid_cmdp;
+    result = read_program(header, BASIC_HEADER_SIZE);
+    if (result != BASIC_HEADER_SIZE) goto invalid_cmdp;
+    if (cmdp_basic_drive == KRNL_ARGS_DEFAULT && !memcmp(header, BASIC_HEADER, BASIC_HEADER_SIZE)) {
+        close_program();
+        queue_basic(program_drive, name);
+        return 0;
+    }
+    if (read_program(header + BASIC_HEADER_SIZE, CMDP_HEADER_SIZE - BASIC_HEADER_SIZE) !=
+        CMDP_HEADER_SIZE - BASIC_HEADER_SIZE) goto invalid_cmdp;
 
     /* CMDP is an on-disk binary signature, not a PETSCII C string. */
     if (header[0] != 0x43 || header[1] != 0x4D ||
@@ -150,7 +169,7 @@ static int run_program(const char* requested)
     payload_size = little_endian_word(&header[10]);
     ram_size = little_endian_word(&header[13]);
 
-    bank1 = flags == CMDP_FLAG_BANK1;
+    bank1 = flags == CMDP_FLAG_BANK1 || flags == (CMDP_FLAG_BANK1 | CMDP_FLAG_KEEP_SCREEN);
     if (!bank1 && !(flags & CMDP_FLAG_BANK0)) {
         goto invalid_cmdp;
     }
@@ -186,7 +205,7 @@ static int run_program(const char* requested)
         exit_code = krnl_bank1_run(load_address + entry_offset);
         krnl_keyboard_editor_keys(0);
         krnl_bank1_finish();
-        krnl_tui_reset();
+        if (!(flags & CMDP_FLAG_KEEP_SCREEN)) krnl_tui_reset();
         return exit_code;
     }
 
@@ -210,22 +229,46 @@ invalid_cmdp:
     return 1;
 }
 
-static unsigned char iec_file_type(const char* name)
+/* The screen editor sends shifted letters as $C1–$DA. Use the directory
+ * spelling for the actual OPEN, since the drive can distinguish those bytes. */
+static unsigned char fold_filename_letter(unsigned char value)
+{
+    if (value >= 0xc1 && value <= 0xda) return value - 0x80;
+    return value;
+}
+
+static unsigned char same_prg_name(const char* left, const char* right)
+{
+    while (*left && fold_filename_letter(*left) == fold_filename_letter(*right)) {
+        ++left;
+        ++right;
+    }
+    return *left == *right;
+}
+
+static unsigned char iec_file_type(char* name, unsigned char fold_prg)
 {
     struct cbm_dirent entry;
     unsigned char type = 255;
+    char match[17];
 
     if (cbm_opendir(DIR_LFN, program_drive) == 0) {
         while (cbm_readdir(DIR_LFN, &entry) == 0) {
             entry.name[16] = '\0';
-            if (entry.type != CBM_T_HEADER && strcmp(entry.name, name) == 0) {
+            if (entry.type != CBM_T_HEADER && !strcmp(entry.name, name)) {
                 type = entry.type;
+                strcpy(match, entry.name);
                 break;
+            }
+            if (type == 255 && fold_prg && entry.type == CBM_T_PRG && same_prg_name(entry.name, name)) {
+                type = entry.type;
+                strcpy(match, entry.name);
             }
         }
         cbm_closedir(DIR_LFN);
     }
     cbm_k_clall();
+    if (type != 255) strcpy(name, match);
     return type;
 }
 
@@ -237,10 +280,28 @@ unsigned char krnl_reu_mount(void);
 void krnl_reu_format(void);
 unsigned char mounted;
 
+static unsigned char program_exists(char* name, unsigned char fold_prg)
+{
+    unsigned char slot;
+    if (program_drive) return iec_file_type(name, fold_prg) != 255;
+    if (krnl_reu_find(name)) return 1;
+    if (fold_prg) {
+        for (slot = 0; slot < reu_slots; ++slot) {
+            krnl_reu_dir_read(slot);
+            if (reu_dir_type == CBM_T_PRG && same_prg_name(reu_dir_name, name)) {
+                strcpy(name, reu_dir_name);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
 
 static unsigned char run_requested(void)
 {
     char name[17];
+    char* extension;
+    unsigned char prg, found;
 
     if (make_program_name(shell_name, name)) {
         cputs(shell_run_flags & KRNL_RUN_IMPLICIT ?
@@ -249,10 +310,19 @@ static unsigned char run_requested(void)
             !(shell_run_flags & KRNL_RUN_IMPLICIT)) last_exit_code = 1;
         return 0;
     }
-    if ((shell_run_flags & KRNL_RUN_IMPLICIT) &&
-        (program_drive ? iec_file_type(name) == 255 : !krnl_reu_find(name))) {
-        cputs(TXT_BAD_COMMAND);
-        return 0;
+    extension = strchr(name, '.');
+    prg = same_prg_name(extension, ".prg");
+    if (prg || (shell_run_flags & KRNL_RUN_IMPLICIT) || !strchr(shell_name, '.')) {
+        found = program_exists(name, prg);
+        if (!found && !strchr(shell_name, '.')) {
+            strcpy(extension, ".prg");
+            found = program_exists(name, 1);
+        }
+        if (found) strcpy(shell_name, name);
+        else if (shell_run_flags & KRNL_RUN_IMPLICIT) {
+            cputs(TXT_BAD_COMMAND);
+            return 0;
+        }
     }
     cmdp_arguments = shell_arguments;
     return 1;
@@ -404,8 +474,13 @@ void main(void)
 
         if (shell_action == KRNL_SHELL_RUN && run_requested()) {
             result = run_program(shell_name);
+            if (shell_action == KRNL_SHELL_BASIC) {
+                program_drive = 8;
+                result = run_program("basrun.cmd");
+            }
             if (!(shell_run_flags & KRNL_RUN_QUIET_STATUS)) last_exit_code = result;
             cmdp_arguments = "";
+            cmdp_basic_drive = KRNL_ARGS_DEFAULT;
         } else if (shell_action == KRNL_SHELL_SESSIONS) {
             krnl_session_switch_pending();
         } else if (shell_action == KRNL_SHELL_EXIT && krnl_session_confirm_exit(TXT_SESSION_ASK_EXIT)) {

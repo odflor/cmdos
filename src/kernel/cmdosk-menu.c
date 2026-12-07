@@ -6,7 +6,6 @@
 #define MAX_GROUPS 8
 #define MAX_ROWS 22
 
-unsigned char krnl_menu_payload[KRNL_MENU_MAX_SIZE];
 unsigned int krnl_menu_size;
 
 void krnl_tui_menu_chunk(void)

@@ -6,36 +6,38 @@
 
 Command-OS is a DOS-style working environment for the Commodore 128 in native mode. It boots from a D71 disk image on a 1571 at IEC device 8, uses the 80-column VDC display, and runs the CPU at 2 MHz. At startup, it reports installed video memory and whether a RAM Expansion Unit (REU) is present.
 
-Command-OS includes a command shell, a SEQ text editor, the COMPOSE SID tracker, the PLAY music player, and shared services for native applications. With a compatible REU of at least 128 KiB, it also provides the `M:` RAM drive and lets you suspend and resume Bank 1 applications. The default interface is English. A Spanish edition is also available. Batch files and the `RUN128` and `RUN64` commands are available. NeoRAM Remix support is planned.
+Command-OS includes a command shell with batch files, a SEQ text editor, a BASIC editor and p-code compiler, the COMPOSE SID tracker, and the PLAY music player. BASIC, BASRUN, COMPOSE and PLAY run in Bank 1. `RUN128` and `RUN64` launch native programs outside CMD-OS. With a compatible REU of at least 128 KiB, `M:` provides Expanded Memory storage and lets you suspend and resume Bank 1 applications. The default interface is English. A Spanish edition is also available.
 
 ## 2. User guide
 
-In VICE, mount `build/cmd-os.d71` on the 1571 at device 8 and use the 80-column display. The project launcher sets both up for you. At the prompt, type `HELP` or press the physical **HELP** key. The guide has three screens. Enter advances and Esc returns to the shell. Keep the boot image mounted at device 8 so the kernel can load the shell and system commands.
+In VICE, mount `build/cmd-os.d71` on the 1571 at device 8 and use the 80-column display. The project launcher sets both up for you. At the prompt, type `HELP` or press the physical **HELP** key. The guide has seven pages covering the console, files, programs and batches, EDIT, BASIC and BASRUN, COMPOSE and PLAY, and Expanded Memory. Enter advances and Esc returns to the shell. Keep the boot image mounted at device 8 so the kernel can load the shell and system commands.
 
 | Command | What it does |
 | --- | --- |
 | `A:`, `B:`, `C:`, `D:` | Select IEC devices 8, 9, 10, and 11, respectively. |
 | `DIR [drive:][pattern] [/B] [/W] [/P]` | Lists files on the specified drive without changing the active drive. `/B` shows names only, `/W` uses columns, and `/P` pauses between pages. |
-| `RUN name [arguments]` | Runs a program from the active drive. You can also type its name directly and omit the `.cmd` extension. |
+| `RUN [drive:]name [arguments]` | Runs a program on the selected drive. A bare name searches `.bat`, then `.cmd`, then `.prg`. The same search applies when you omit `RUN`. |
 | `COPY source [destination]` | Copies PRG, SEQ, or USR files. Omitted drive letters default to the active drive. A drive-only destination keeps the original filename. For example, `COPY *.txt M:` copies matching files into `M:`. Existing destination files are preserved. |
 | `REN source destination` | Renames files on the same drive. For example, `REN M:*.txt *.bak`. |
-| `DEL [drive:]pattern [/P]` | Deletes matching files. `ERASE` is an alias. `/P` asks before deleting each file. `DEL *` and `DEL *.*` ask for confirmation before deleting all matches. |
-| `FORMAT M: [/F]`, `M:` | Format the REU drive or select the mounted volume, respectively. `/F` allows reformatting a mounted volume. Formatting asks for confirmation and erases files and suspended sessions. |
+| `DEL [drive:]pattern [/P]` | Deletes matching files and displays each filename with its result. `ERASE` is an alias. `/P` asks before deleting each file. `DEL *` and `DEL *.*` ask for confirmation before deleting all matches. |
+| `FORMAT M: [/F]`, `M:` | Format the REU drive or select the mounted Expanded Memory volume, respectively. `/F` allows reformatting a mounted volume. Formatting asks for confirmation and erases files and suspended sessions. |
 | `STATUS`, `MEM`, `VER` | Show the last CMDP exit code, the memory map, and the system version, respectively. |
 | `CLS` | Clears the screen and returns to the prompt. |
 | **F3** | Recalls the last shell command for editing. |
 | `EXIT` | Tells you when you can switch the machine off. If sessions are suspended, it lists them and asks for confirmation. |
 
-Filenames are case-sensitive and can contain up to 16 PETSCII characters. Use letters, digits, hyphens, underscores, and an optional period before the extension. File commands accept `*` and `?` wildcards. Command-OS generates lowercase filenames.
+CMD-OS filenames can contain up to 16 PETSCII characters. Use letters, digits, hyphens, underscores, and an optional period before the extension. Match the spelling shown by `DIR`. PRG execution also matches shifted and unshifted PETSCII letters. File commands accept `*` and `?` wildcards.
 
-### Running batch files and native programs
+### Running batches, BASIC and native programs
 
-Store a batch file as SEQ with a `.bat` extension and run it by name or with `RUN task.bat argument`. It supports built-in commands and CMDPs in both banks, `ECHO`, `@`, `REM`, `GOTO`, `IF`, `CALL`, `SHIFT`, `PAUSE`, and arguments `%0` through `%9`. Lines may contain up to 79 characters, and up to three batch files can be active.
+Store a batch file as SEQ with a `.bat` extension and run it by name or with `RUN task.bat argument`. It supports built-in commands, CMDPs, and BASIC p-code programs by name, plus `ECHO`, `@`, `REM`, `GOTO`, `IF`, `CALL`, `SHIFT`, `PAUSE`, and arguments `%0` through `%9`. Lines may contain up to 79 characters, and up to three batch files can be active.
 
 - `RUN128 A:program.prg` exits CMD-OS and starts a native PRG in C128 mode with BASIC 7.
 - `RUN64 B:program.prg` exits CMD-OS, switches to C64 mode, and starts the PRG with BASIC V2 available. Use the 40-column video output for this mode.
-- `COMPOSE [song]` opens the Bank 1 tracker with a 512-row grid. `PLAY [drive:]song[.mus] [sid]` plays historical SIDPlayer files from Bank 0 with synchronized subtitles and one meter per voice. See the [COMPOSE and PLAY manual](doc/compose-play.md) for stereo SID setup and editing controls.
-- Both commands accept `BASIC` to force BASIC or a decimal machine-code entry address. If sessions are suspended, press Esc to cancel the exit.
+- `COMPOSE [song]` opens the Bank 1 tracker with a 512-row grid. `PLAY [drive:]song[.mus] [sid]` plays historical SIDPlayer files from Bank 1 with synchronized subtitles and one meter per voice. See the [COMPOSE and PLAY manual](doc/compose-play.md) for stereo SID setup and editing controls.
+- `BASIC [source.bas]` opens the Bank 1 editor and compiler. **Run → Compile** (**Ctrl+B**) writes a p-code `.prg`. **Run → Run** (**Ctrl+R**) writes it first and then executes it. From the shell, use `BASRUN program.prg`, `RUN program.prg` or the bare name. See the [BASIC manual and sample games](doc/basic.md).
+- `RUN` recognizes CMD-OS BASIC p-code and launches it through BASRUN while staying in CMD-OS. From `B:`, `A:COMPOSE song` launches COMPOSE from `A:` and leaves `B:` as the active drive. Prefixes also work with explicit commands such as `RUN B:program.prg`.
+- `RUN128` and `RUN64` accept `BASIC` to force BASIC or a decimal machine-code entry address. Put native filenames with spaces in quotes, as in `RUN64 B:"my game.prg"`. If sessions are suspended, press Esc to cancel the exit.
 
 ### Editing documents
 
@@ -82,11 +84,12 @@ $viceBin = 'D:\Program Files (x86)\GTK3VICE-3.9-win64\bin'
 
 `build` rebuilds both CMD-OS editions and `build/music.d71`. Use `-Language en` or `-Language es` to build one edition. Both VICE launchers mount the music disk on device 9 and enable a second SID at `$D420`.
 
-The default commands build and launch the English edition. Pass `-Language es`
-to both scripts to build and launch the Spanish edition at
-`build/cmd-os-es.d71`. Each D71 contains only its own language.
+The default launcher opens the English edition. Run `run-vice-es` or pass
+`-Language es` to `run-vice.ps1` for Spanish. Each D71 contains only its own language.
 
-The build creates `build/cmd-os.d71` and `build/cmd-os-es.d71` with the boot sector, `boot`, `kernel`, `shell`, and the CMDPs `hello.cmd`, `mem.cmd`, `copy.cmd`, `help.cmd`, `run128.cmd`, `run64.cmd`, `edit.cmd`, `compose.cmd`, and `play.cmd`. The musical examples are packaged in `build/music.d71` on B:. Intermediate files and the linker map `build/boot.map` also go in `build/`. The launcher attaches the image to a 1571 at device 8 and configures 80 columns, 16 KiB of VRAM, and a 16 MiB REU by default. Use `-ReuSize 128`, `-ReuSize 256`, or `-ReuSize 512` to test standard REU sizes. Try `DIR`, `HELP`, `MEM`, and `EDIT` at the prompt.
+The build creates `build/cmd-os.d71` and `build/cmd-os-es.d71` with the boot sector, `boot`, `kernel`, and `shell`. It packages EDIT, BASIC, BASRUN, COMPOSE and PLAY in Bank 1, and the shell utilities and native launchers in Bank 0. Both editions contain `circuit.bas` and `sky-arc.bas` as SEQ files. Musical examples go on `build/music.d71` at B:.
+
+The build recreates its target images. Keep working files on a separate disk or use `-Language en -ImageName test.d71` to build a separate system image. Intermediate files and the linker map go in `build/`. The launchers use 1571 drives, 80 columns, 16 KiB of VDC RAM and a 16 MiB REU by default. Use `-ReuSize 128`, `-ReuSize 256` or `-ReuSize 512` to test smaller REUs.
 
 ## 5. Project philosophy
 

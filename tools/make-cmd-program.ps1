@@ -12,7 +12,8 @@ param(
     [int] $ApiVersion = 1,
     [int] $RamSize = 0,
     [ValidateSet(0, 1, 2)]
-    [int] $LanguageId = 0
+    [int] $LanguageId = 0,
+    [switch] $KeepScreen
 )
 
 $ErrorActionPreference = 'Stop'
@@ -43,6 +44,10 @@ $flags = switch ($Bank) {
     'BANK0' { 0x01 }
     'BANK1' { 0x02 }
     'BOTH'  { 0x03 }
+}
+if ($KeepScreen) {
+    if ($Bank -ne 'BANK1') { throw 'KeepScreen requiere BANK1.' }
+    $flags = $flags -bor 0x04
 }
 
 # CMDP v1:

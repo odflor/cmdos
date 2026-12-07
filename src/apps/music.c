@@ -112,6 +112,15 @@ const char* mus_sound_name(unsigned char mode)
 }
 
 #ifdef MUS_PLAYER
+void mus_print(const char* text)
+{
+    unsigned char count = strlen(text);
+    memcpy(KRNL_REQUEST.data, text, count);
+    KRNL_REQUEST.count = count;
+    KRNL_REQUEST.style = 0;
+    mus_call(KRNL_CONSOLE_WRITE);
+}
+
 unsigned char mus_sound_mode(const char* name)
 {
     unsigned char mode;
@@ -227,13 +236,15 @@ unsigned char mus_audio_start(unsigned char mode, unsigned char tracks)
     memset(meter_peak, 0, sizeof(meter_peak));
     memset(meter_drawn, 0, sizeof(meter_drawn));
 #ifdef MUS_PLAYER
-    cputs(TXT_MUS_PLAY_TITLE);
-    cputs(" (");
-    cputs(mus_sound_name(mode));
-    cputs(")\r\n");
-    cputs(TXT_MUS_STOP "\r\n");
-    for (i = 0; i <= tracks; ++i) cputs("\r\n");
-    lyric_y = wherey() - 1;
+    mus_print(TXT_MUS_PLAY_TITLE);
+    mus_print(" (");
+    mus_print(mus_sound_name(mode));
+    mus_print(")\r\n");
+    mus_print(TXT_MUS_STOP "\r\n");
+    for (i = 0; i <= tracks; ++i) mus_print("\r\n");
+    KRNL_REQUEST.style = 0;
+    mus_call(KRNL_CONSOLE_POSITION);
+    lyric_y = KRNL_REQUEST.y - 1;
     meter_y = lyric_y - tracks;
     meter_spacing = 1;
     meter_x = 8;
@@ -305,8 +316,7 @@ void mus_audio_stop(void)
     sid_setup(mus_sid(0), 0);
     if (sound_mode) sid_setup(mus_sid(1), 0);
 #ifdef MUS_PLAYER
-    gotoxy(0, lyric_y + 1);
-    textcolor(KRNL_TUI_TEXT);
+    mus_draw(0, lyric_y + 1, 0, KRNL_TUI_TEXT, "");
 #else
     mus_call(KRNL_TUI_CLEAR);
 #endif

@@ -144,7 +144,7 @@ function Get-AppRamSize([string] $Labels, [int] $LoadAddress) {
 
 $musicSource = Join-Path $projectRoot 'src\apps\music.c'
 $sidplayerSource = Join-Path $projectRoot 'src\apps\sidplayer.c'
-foreach ($app in 'hello', 'mem', 'copy', 'help', 'run128', 'run64', 'play') {
+foreach ($app in 'hello', 'mem', 'copy', 'help', 'run128', 'run64') {
     $appSource = Join-Path $projectRoot "src\apps\$app.c"
     $appRaw = Join-Path $buildDir "$app.raw"
     $appCmd = Join-Path $buildDir "$app.cmd"
@@ -157,10 +157,6 @@ foreach ($app in 'hello', 'mem', 'copy', 'help', 'run128', 'run64', 'play') {
         $extraSources += Join-Path $projectRoot "src\runtime\cmdos-native$mode.s"
         if ($app -eq 'run64') { $appFlags = @('-D', 'CMDOS_RUN64') }
     }
-    if ($app -eq 'play') {
-        $extraSources += @($musicSource, $sidplayerSource, (Join-Path $projectRoot 'src\apps\sidplayer-bank.s'))
-        $appFlags = @('-D', 'MUS_PLAYER')
-    }
     & $cl65 -t c128 -O @localeFlags @appFlags -I $buildDir -C $appCfg -Ln $labels -o $appRaw $appSource $appCrt0 @extraSources
     if ($LASTEXITCODE -ne 0) { throw "CC65 no pudo compilar la aplicacion $app." }
 
@@ -168,24 +164,37 @@ foreach ($app in 'hello', 'mem', 'copy', 'help', 'run128', 'run64', 'play') {
         -InputFile $appRaw -OutputFile $appCmd -Bank BANK0 -RamSize (Get-AppRamSize $labels 0x7400) -LanguageId $languageId
 }
 
-foreach ($app in 'edit', 'compose') {
+foreach ($app in 'edit', 'compose', 'basic', 'basrun', 'play') {
     $appRaw = Join-Path $buildDir "$app.raw"
     $appCmd = Join-Path $buildDir "$app.cmd"
     $labels = Join-Path $buildDir "$app.lbl"
     $extraSources = @((Join-Path $projectRoot 'src\apps\file-progress.c'))
     $linkFlags = @()
+    $appFlags = @()
+    $packageFlags = @{}
+    $source = Join-Path $projectRoot "src\apps\$app.c"
     if ($app -eq 'compose') {
         $extraSources += @($musicSource, $sidplayerSource)
         $linkFlags = @('-Wl', '-D,__STACKSIZE__=0x0110')
-    } else {
+    } elseif ($app -eq 'edit') {
         $linkFlags = @('-Wl', '-D,__STACKSIZE__=0x0100')
+    } elseif ($app -eq 'basic') {
+        $source = Join-Path $projectRoot 'src\apps\edit.c'
+        $appFlags = @('-D', 'CMDOS_BASIC_EDITOR')
+        $extraSources += @((Join-Path $projectRoot 'src\apps\basic-compile.c'), (Join-Path $projectRoot 'src\apps\basic-vm.c'))
+    } elseif ($app -eq 'play') {
+        $extraSources = @($musicSource, $sidplayerSource)
+        $appFlags = @('-D', 'MUS_PLAYER')
+        $packageFlags.KeepScreen = $true
+    } else {
+        $extraSources = @((Join-Path $projectRoot 'src\apps\basic-vm.c'))
     }
-    & $cl65 -t c128 -O @localeFlags @linkFlags -C $bank1Cfg -Ln $labels -o $appRaw `
-        (Join-Path $projectRoot "src\apps\$app.c") $bank1Crt0 @extraSources
+    & $cl65 -t c128 -O @localeFlags @linkFlags @appFlags -C $bank1Cfg -Ln $labels -o $appRaw `
+        $source $bank1Crt0 @extraSources
     if ($LASTEXITCODE -ne 0) { throw "CC65 no pudo compilar $app." }
     & (Join-Path $projectRoot 'tools\make-cmd-program.ps1') `
         -InputFile $appRaw -OutputFile $appCmd -Bank BANK1 -LoadAddress 0x1000 `
-        -RamSize (Get-AppRamSize $labels 0x1000) -LanguageId $languageId
+        -RamSize (Get-AppRamSize $labels 0x1000) -LanguageId $languageId @packageFlags
 }
 
 & $cl65 -t c128 -C (Join-Path $projectRoot 'cfg\cmdos-boot-sector.cfg') -o $bootSector `
@@ -206,8 +215,37 @@ $c1541 = Join-Path $viceBin 'c1541.exe'
     -write (Join-Path $buildDir 'run64.cmd') run64.cmd `
     -write (Join-Path $buildDir 'edit.cmd') edit.cmd `
     -write (Join-Path $buildDir 'compose.cmd') compose.cmd `
+    -write (Join-Path $buildDir 'basic.cmd') basic.cmd `
+    -write (Join-Path $buildDir 'basrun.cmd') basrun.cmd `
+    -write (Join-Path $projectRoot 'examples\basic\circuit.bas') circuit.bas `
+    -write (Join-Path $projectRoot 'examples\basic\sky-arc.bas') sky-arc.bas `
     -write (Join-Path $buildDir 'play.cmd') play.cmd
 if ($LASTEXITCODE -ne 0) { throw "VICE c1541 no pudo crear la imagen D71." }
+
+# c1541 -write imports raw host files as PRG. Mark the BASIC sources as SEQ
+# in the directory, leaving their byte streams and block chains intact.
+$sourceNames = @('CIRCUIT.BAS', 'SKY-ARC.BAS')
+$image = [IO.File]::ReadAllBytes($disk)
+$directoryTrack = 357 * 256
+$sector = 1
+$visited = @{}
+while (!$visited.ContainsKey($sector) -and $sector -gt 0 -and $sector -lt 19) {
+    $visited[$sector] = $true
+    $block = $directoryTrack + $sector * 256
+    for ($slot = 0; $slot -lt 8; ++$slot) {
+        $entry = $block + $slot * 32 + 2
+        if ($image[$entry] -ne 0x82) { continue }
+        $name = [Text.Encoding]::GetEncoding(28591).GetString($image, $entry + 3, 16).TrimEnd([char]0xa0)
+        if ($name -in $sourceNames) {
+            $image[$entry] = 0x81
+            $sourceNames = @($sourceNames | Where-Object { $_ -ne $name })
+        }
+    }
+    if ($image[$block] -ne 18) { break }
+    $sector = [int]$image[$block + 1]
+}
+if ($sourceNames.Count) { throw "Faltan fuentes BASIC en el directorio D71: $sourceNames" }
+[IO.File]::WriteAllBytes($disk, $image)
 
 & (Join-Path $projectRoot 'tools\make-boot-sector.ps1') -DiskImage $disk -BootSector $bootSector
 if ($LASTEXITCODE -ne 0) { throw "No se pudo instalar el sector de autoboot C128." }

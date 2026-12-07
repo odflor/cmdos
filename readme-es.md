@@ -8,39 +8,41 @@ Esta es la versión de trabajo en español. Cuando se solicite actualizar este a
 
 Command-OS es un entorno de trabajo al estilo DOS para el Commodore 128 en modo nativo. Arranca desde una imagen D71 en la unidad 1571 del dispositivo 8, usa la pantalla VDC de 80 columnas y trabaja con la CPU a 2 MHz. Al iniciar, informa la memoria de video instalada y la presencia de una REU.
 
-El proyecto reúne una consola de comandos, un editor de texto SEQ, el tracker SID COMPOSE, el reproductor PLAY y servicios compartidos para aplicaciones nativas. Con una REU compatible de 128 KiB o más, también ofrece el disco en memoria `M:` y permite suspender aplicaciones de Bank 1 y retomarlas más tarde. Command-OS está en desarrollo. Incluye archivos por lotes y los comandos `RUN128` y `RUN64` para programas nativos. El soporte de NeoRAM Remix queda para una etapa posterior.
+El proyecto reúne un intérprete con archivos por lotes, un editor de texto SEQ, un editor y compilador de BASIC a p-code, el tracker SID COMPOSE y el reproductor PLAY. BASIC, BASRUN, COMPOSE y PLAY se ejecutan en el banco 1. `RUN128` y `RUN64` lanzan programas nativos fuera de CMD-OS. Con una REU compatible de 128 KiB o más, `M:` ofrece almacenamiento en Expanded Memory y permite suspender y reanudar aplicaciones del banco 1.
 
 La edición predeterminada está en inglés. Para usar la interfaz en español,
 montá `build/cmd-os-es.d71` o iniciá VICE con `-Language es`.
 
 ## 2. Ayuda para el usuario final
 
-En VICE, montá `build/cmd-os-es.d71` en la 1571 del dispositivo 8 y usá la pantalla de 80 columnas. El lanzador configura ambas. En el prompt, escribí `HELP` o pulsá **HELP**. La guía tiene tres pantallas. Enter avanza y Esc vuelve a la consola. Conservá la imagen en el dispositivo 8 para que el kernel pueda cargar el intérprete y los comandos del sistema.
+En VICE, montá `build/cmd-os-es.d71` en la 1571 del dispositivo 8 y usá la pantalla de 80 columnas. El lanzador configura ambas. En el prompt, escribí `HELP` o pulsá **HELP**. La guía tiene siete páginas sobre la consola, archivos, programas y lotes, EDIT, BASIC y BASRUN, COMPOSE y PLAY, y Expanded Memory. Enter avanza y Esc vuelve al intérprete. Conservá la imagen en el dispositivo 8 para que el kernel pueda cargar el intérprete y los comandos del sistema.
 
 | Comando | Uso |
 | --- | --- |
 | `A:`, `B:`, `C:`, `D:` | Seleccionan los dispositivos IEC 8, 9, 10 y 11. |
 | `DIR [unidad:][patrón] [/B] [/W] [/P]` | Lista otra unidad sin cambiar la activa y admite filtros. `/B` muestra nombres, `/W` muestra columnas y `/P` pagina. |
-| `RUN nombre [argumentos]` | Ejecuta un programa de la unidad activa. También podés escribir directamente su nombre y omitir la extensión `.cmd`. |
+| `RUN [unidad:]nombre [argumentos]` | Ejecuta un programa de la unidad indicada. Si omitís la extensión, busca `.bat`, luego `.cmd` y finalmente `.prg`. La misma búsqueda funciona al omitir `RUN`. |
 | `COPY origen [destino]` | Copia PRG, SEQ o USR. Si omitís una unidad, usa la activa. Si el destino es solo una unidad, conserva el nombre. Ejemplo `COPY *.txt M:`. Rechaza destinos existentes. |
 | `REN origen destino` | Renombra dentro de la misma unidad. Ejemplo `REN M:*.txt *.bak`. |
-| `DEL [unidad:]patrón [/P]` | Borra archivos. `ERASE` es un alias. `/P` confirma cada archivo y `DEL *` o `DEL *.*` pide confirmación general. |
-| `FORMAT M: [/F]`, `M:` | Inicializan el disco REU y seleccionan el volumen montado, respectivamente. `/F` permite reformatear un volumen montado. El formateo siempre pide confirmación y borra los archivos y las sesiones suspendidas. |
+| `DEL [unidad:]patrón [/P]` | Borra los archivos que coinciden y muestra el nombre y el resultado de cada uno. `ERASE` es un alias. `/P` confirma cada archivo y `DEL *` o `DEL *.*` pide confirmación general. |
+| `FORMAT M: [/F]`, `M:` | Inicializan el disco REU y seleccionan el volumen de Expanded Memory montado, respectivamente. `/F` permite reformatearlo. El formateo pide confirmación y borra archivos y sesiones suspendidas. |
 | `STATUS`, `MEM`, `VER` | Muestran el último código de salida de un CMDP, el mapa de memoria y la versión del sistema, respectivamente. |
 | `CLS` | Limpia la pantalla y vuelve al prompt. |
 | **F3** | Recupera el último comando del intérprete para editarlo. |
 | `EXIT` | Indica cuándo se puede apagar. Si hay sesiones suspendidas, las lista y pide confirmación. |
 
-Los nombres de archivo distinguen mayúsculas y minúsculas. Admiten hasta 16 caracteres PETSCII con letras, dígitos, guiones y guiones bajos, más un punto opcional para separar la extensión. Escribilos sin espacios. Los comandos de archivo admiten patrones con `*` y `?`. Los archivos que genera Command-OS usan minúsculas.
+Los nombres de CMD-OS admiten hasta 16 caracteres PETSCII con letras, dígitos, guiones y guiones bajos, más un punto opcional para separar la extensión. Escribilos como aparecen en `DIR`. Al ejecutar un PRG se admiten ambas grafías PETSCII de las letras. Los comandos de archivo admiten patrones con `*` y `?`.
 
-### Ejecutar lotes y programas nativos
+### Ejecutar lotes, BASIC y programas nativos
 
-Guardá un lote como archivo SEQ con extensión `.bat` y ejecutalo por nombre o con `RUN tarea.bat argumento`. Admite comandos internos y CMDP de ambos bancos, `ECHO`, `@`, `REM`, `GOTO`, `IF`, `CALL`, `SHIFT`, `PAUSE` y los argumentos `%0` a `%9`. Cada línea admite hasta 79 caracteres y puede haber hasta tres lotes activos.
+Guardá un lote como archivo SEQ con extensión `.bat` y ejecutalo por nombre o con `RUN tarea.bat argumento`. Admite comandos internos, CMDP y programas BASIC compilados por nombre, además de `ECHO`, `@`, `REM`, `GOTO`, `IF`, `CALL`, `SHIFT`, `PAUSE` y los argumentos `%0` a `%9`. Cada línea admite hasta 79 caracteres y puede haber hasta tres lotes activos.
 
 - `RUN128 A:programa.prg` sale de CMD-OS y ejecuta un PRG nativo en modo C128 con BASIC 7.
 - `RUN64 B:programa.prg` sale de CMD-OS, cambia a modo C64 y ejecuta el PRG con BASIC V2 disponible. Usá la salida de video de 40 columnas para ver ese modo.
-- `COMPOSE [tema]` abre el tracker del banco 1 con una grilla de 512 filas. `PLAY [unidad:]tema[.mus] [sid]` reproduce archivos SIDPlayer históricos desde el banco 0 con subtítulos sincronizados y una barra por voz. El [manual de COMPOSE y PLAY](doc/compose-play-es.md) explica las teclas y la configuración del SID estéreo.
-- En ambos comandos, podés agregar `BASIC` para forzar BASIC o una dirección decimal para indicar la entrada de código máquina. Si hay sesiones suspendidas, podés cancelar la salida con Esc.
+- `COMPOSE [tema]` abre el tracker del banco 1 con una grilla de 512 filas. `PLAY [unidad:]tema[.mus] [sid]` reproduce archivos SIDPlayer históricos desde el banco 1 con subtítulos sincronizados y una barra por voz. El [manual de COMPOSE y PLAY](doc/compose-play-es.md) explica las teclas y la configuración del SID estéreo.
+- `BASIC [fuente.bas]` abre el editor y compilador del banco 1. **Run → Compilar** (**Ctrl+B**) genera un `.prg` de p-code. **Run → Ejecutar** (**Ctrl+R**) lo genera y luego lo ejecuta. Desde el intérprete, usá `BASRUN programa.prg`, `RUN programa.prg` o solo el nombre. Consulta el [manual de BASIC y los juegos de ejemplo](doc/basic-es.md).
+- `RUN` reconoce el p-code de CMD-OS BASIC y lo ejecuta con BASRUN sin salir de CMD-OS. Desde `B:`, `A:COMPOSE musica` carga COMPOSE desde `A:` y deja `B:` como unidad activa. Los prefijos también sirven con comandos explícitos como `RUN B:programa.prg`.
+- En `RUN128` y `RUN64` podés agregar `BASIC` para forzar BASIC o una dirección decimal para indicar la entrada de código máquina. Escribí entre comillas los nombres nativos con espacios, como en `RUN64 B:"mi juego.prg"`. Si hay sesiones suspendidas, podés cancelar la salida con Esc.
 
 ### Editar documentos
 
@@ -91,7 +93,9 @@ Los comandos anteriores usan la edición inglesa. Agregá `-Language es` a ambos
 para compilar y ejecutar la edición española. Cada D71 contiene solo los textos
 de su idioma.
 
-El build genera `build/cmd-os.d71` y `build/cmd-os-es.d71` con el sector de arranque, `boot`, `kernel`, `shell` y los CMDP `hello.cmd`, `mem.cmd`, `copy.cmd`, `help.cmd`, `run128.cmd`, `run64.cmd`, `edit.cmd`, `compose.cmd` y `play.cmd`. Los ejemplos musicales se empaquetan en `build/music.d71` para B:. También deja los binarios intermedios y el mapa de enlace `build/boot.map`. El lanzador abre la imagen principal en la 1571 del dispositivo 8 y configura el emulador con 80 columnas, 16 KiB de VRAM y 16 MiB de REU por defecto. Usá `-ReuSize 128`, `-ReuSize 256` o `-ReuSize 512` para probar los tamaños estándar. Para probar el arranque, ejecutá `DIR`, `HELP`, `MEM` y `EDIT` en la consola.
+El build genera `build/cmd-os.d71` y `build/cmd-os-es.d71` con el sector de arranque, `boot`, `kernel` y `shell`. Empaqueta EDIT, BASIC, BASRUN, COMPOSE y PLAY en el banco 1, y las utilidades del intérprete y los lanzadores nativos en el banco 0. Ambos discos incluyen `circuit.bas` y `sky-arc.bas` como archivos SEQ. Los ejemplos musicales van en `build/music.d71` para B:.
+
+El build vuelve a crear las imágenes de destino. Conservá tus archivos de trabajo en otro disco o usá `-Language es -ImageName prueba.d71` para generar una imagen aparte. Los intermedios y mapas de enlace quedan en `build/`. Los lanzadores usan unidades 1571, 80 columnas, 16 KiB de memoria de video y 16 MiB de REU. Usá `-ReuSize 128`, `-ReuSize 256` o `-ReuSize 512` para probar tamaños menores.
 
 ## 5. Filosofía de Command-OS
 
