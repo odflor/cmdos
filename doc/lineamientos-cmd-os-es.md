@@ -287,7 +287,7 @@ Adaptar las rutas a la instalación de cada equipo. Para comprobar la compilaci�
 - Si los últimos 16 KiB de M: están libres, el kernel los reserva durante la sesión para recargar el intérprete al volver de un CMDP de banco 0. La reserva queda fuera del espacio libre de `DIR` y la FAT en disco se conserva. Después de formatear M:, la primera recarga desde A: prepara la caché. En VICE se ejecutó HELLO desde M: y se volvió al prompt tras retirar el disco de A:, tanto con REU como con GeoRAM.
 - CLR/HOME salta al inicio en EDIT, BASIC y COMPOSE. Ctrl+U y Ctrl+D aparecen en los tres menús. COMPOSE permite saltar de página entre patrones. En EDIT y BASIC, Marcar F5 encabeza el grupo de Copiar, Cortar y Pegar.
 - En BASIC, Ctrl+R compila, guarda y ejecuta inmediatamente si se generó el PRG. Ctrl+B conserva el aviso de éxito. `PRINT` vuelve a la columna 0 al cambiar de fila. Un punto y coma al final conserva la posición para la próxima impresión.
-- El [manual ilustrado](CMD-OS_1.0.0_Manual_del_usuario.pdf) se mantiene en [HTML](CMD-OS_1.0.0_Manual_del_usuario.html). Utiliza capturas reales de VICE y reemplaza el manual de la versión anterior.
+- El manual ilustrado está disponible en [español](CMD-OS_1.0.0_Manual_del_usuario.pdf) e [inglés](CMD-OS_1.0.0_User_Manual.pdf). Cada edición mantiene una fuente HTML editable y capturas de VICE en su idioma.
 
 ### Orden de evolución propuesto
 

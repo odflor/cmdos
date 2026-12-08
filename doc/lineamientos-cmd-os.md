@@ -258,7 +258,7 @@ Adjust the tool paths to match the installation. Check the build with `DIR`, `HE
 - If the final 16 KiB of M: are free, the kernel reserves them for the session to reload the shell after Bank 0 programs. The reservation reduces free space in `DIR` and preserves the on-disk FAT. After formatting M:, the first reload from A: fills the cache. VICE verified running HELLO from M: and returning to the prompt with the A: disk removed, with both REU and GeoRAM.
 - CLR/HOME goes to the start in EDIT, BASIC and COMPOSE. Ctrl+U and Ctrl+D appear in all three menus. COMPOSE pages across patterns. In EDIT and BASIC, Mark F5 heads the Copy, Cut and Paste group.
 - In BASIC, Ctrl+R compiles, saves and immediately runs the generated PRG. Ctrl+B still confirms a successful build. `PRINT` returns to column 0 on the next row. A final semicolon leaves the cursor in place for the next print.
-- The Spanish [illustrated manual](CMD-OS_1.0.0_Manual_del_usuario.pdf) is maintained in [HTML](CMD-OS_1.0.0_Manual_del_usuario.html). It uses real VICE captures and supersedes the previous manual.
+- The illustrated manual is available in [English](CMD-OS_1.0.0_User_Manual.pdf) and [Spanish](CMD-OS_1.0.0_Manual_del_usuario.pdf). Both editions have editable HTML sources and use VICE captures in their respective languages.
 
 ### Suggested development order
 

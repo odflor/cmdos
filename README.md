@@ -2,7 +2,7 @@
 
 [Español](readme-es.md) · [Developer guidelines](doc/lineamientos-cmd-os.md)
 
-[Illustrated user manual in Spanish (PDF)](doc/CMD-OS_1.0.0_Manual_del_usuario.pdf)
+[Illustrated user manual (PDF)](doc/CMD-OS_1.0.0_User_Manual.pdf) · [HTML source](doc/CMD-OS_1.0.0_User_Manual.html) · [Manual en español (PDF)](doc/CMD-OS_1.0.0_Manual_del_usuario.pdf)
 
 ## 1. Overview
 

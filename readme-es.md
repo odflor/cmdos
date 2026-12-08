@@ -2,7 +2,7 @@
 
 [English README](README.md) · [Lineamientos de trabajo](doc/lineamientos-cmd-os-es.md)
 
-[Manual ilustrado del usuario (PDF)](doc/CMD-OS_1.0.0_Manual_del_usuario.pdf) · [Fuente HTML](doc/CMD-OS_1.0.0_Manual_del_usuario.html)
+[Manual ilustrado del usuario (PDF)](doc/CMD-OS_1.0.0_Manual_del_usuario.pdf) · [Fuente HTML](doc/CMD-OS_1.0.0_Manual_del_usuario.html) · [English manual (PDF)](doc/CMD-OS_1.0.0_User_Manual.pdf)
 
 Esta es la versión de trabajo en español. Cuando se solicite actualizar este archivo, actualizar también `README.md` en inglés en el mismo cambio.
 
