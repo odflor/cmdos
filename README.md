@@ -4,9 +4,9 @@
 
 ## 1. Overview
 
-Command-OS is a DOS-style working environment for the Commodore 128 in native mode. It boots from a D71 disk image on a 1571 at IEC device 8, uses the 80-column VDC display, and runs the CPU at 2 MHz. At startup, it reports installed video memory and whether a RAM Expansion Unit (REU) is present.
+Command-OS is a DOS-style working environment for the Commodore 128 in native mode. It boots from a D71 disk image on a 1571 at IEC device 8, uses the 80-column VDC display, and runs the CPU at 2 MHz. At startup, it reports installed video memory and the detected REU or GeoRAM-compatible expansion.
 
-Command-OS includes a command shell with batch files, a SEQ text editor, a BASIC editor and p-code compiler, the COMPOSE SID tracker, and the PLAY music player. BASIC, BASRUN, COMPOSE and PLAY run in Bank 1. `RUN128` and `RUN64` launch native programs outside CMD-OS. With a compatible REU of at least 128 KiB, `M:` provides Expanded Memory storage and lets you suspend and resume Bank 1 applications. The default interface is English. A Spanish edition is also available.
+Command-OS includes a command shell with batch files, a SEQ text editor, a BASIC editor and p-code compiler, the COMPOSE SID tracker, and the PLAY music player. BASIC, BASRUN, COMPOSE and PLAY run in Bank 1. `RUN128` and `RUN64` launch native programs outside CMD-OS. With a supported REU or GeoRAM-compatible expansion of at least 128 KiB, `M:` provides Expanded Memory storage and lets you suspend and resume Bank 1 applications. The default interface is English. A Spanish edition is also available.
 
 ## 2. User guide
 
@@ -21,7 +21,7 @@ In VICE, mount `build/cmd-os.d71` on the 1571 at device 8 and use the 80-column 
 | `CHKDSK drive:` | Checks and repairs an IEC disk or the mounted Expanded Memory volume. For example, use `CHKDSK B:`, `CHKDSK M:`, or `CHKDSK .` for the active drive. |
 | `REN source destination` | Renames files on the same drive. For example, `REN M:*.txt *.bak`. |
 | `DEL [drive:]pattern [/P]` | Deletes matching files and displays each filename with its result. `ERASE` is an alias. `/P` asks before deleting each file. `DEL *` and `DEL *.*` ask for confirmation before deleting all matches. |
-| `FORMAT M: [/F]`, `M:` | Format the REU drive or select the mounted Expanded Memory volume, respectively. `/F` allows reformatting a mounted volume. Formatting asks for confirmation and erases files and suspended sessions. |
+| `FORMAT M: [/F]`, `M:` | Format the expanded-memory drive or select the mounted Expanded Memory volume, respectively. `/F` allows reformatting a mounted volume. Formatting asks for confirmation and erases files and suspended sessions. |
 | `STATUS`, `MEM`, `VER` | Show the last CMDP exit code, the memory map, and the system version, respectively. |
 | `CLS` | Clears the screen and returns to the prompt. |
 | **F3** | Recalls the last shell command for editing. |
@@ -53,16 +53,16 @@ Store a batch file as SEQ with a `.bat` extension and run it by name or with `RU
 
 `M:` allocates 512-byte blocks for files and sessions. A 128 KiB REU provides 126.5 KiB of usable space, while a 16 MiB REU provides 16,312 KiB. Each file can hold up to 65,535 bytes. `DIR` shows each file's size along with allocated and free space. Run `FORMAT M:` to initialize a volume that uses the previous format.
 
-With `M:` mounted, press **Alt+Tab** from EDIT, COMPOSE, or the shell to open **Switch session**. Use **Ctrl+Y** in VICE if the host captures Alt+Tab. From either application, choose **Shell** or another suspended session. Session slots use the executable name and an index, such as `compose0`. From the shell, you can resume a session or select **Discard** and confirm its removal. The session dialogs show the available keys in their footers. Saving and restoring a session shows a 46-character multicolor bar with a percentage. **Esc** returns to the active screen. Close open disk channels before switching sessions. If the REU retains its contents across a restart, Command-OS announces sessions compatible with the running build and language.
+With `M:` mounted, press **Alt+Tab** from EDIT, COMPOSE, or the shell to open **Switch session**. Use **Ctrl+Y** in VICE if the host captures Alt+Tab. From either application, choose **Shell** or another suspended session. Session slots use the executable name and an index, such as `compose0`. From the shell, you can resume a session or select **Discard** and confirm its removal. The session dialogs show the available keys in their footers. Saving and restoring a session shows a 46-character multicolor bar with a percentage. **Esc** returns to the active screen. Close open disk channels before switching sessions. If expanded memory retains its contents across a restart, Command-OS announces sessions compatible with the running build and language.
 
 ## 3. Architecture for developers
 
-The kernel starts at `$1300` in **Bank 0**. The separate `shell` binary parses commands and requests services through ABI 1. The kernel keeps the active drive and the last exit code. `src/apps/` contains the shell and applications. `src/kernel/` contains the service dispatcher, console, file services, and session manager.
+The kernel starts at `$1400` in **Bank 0**. The separate `shell` binary parses commands and requests services through ABI 1. The kernel keeps the active drive and the last exit code. `src/apps/` contains the shell and applications. `src/kernel/` contains the service dispatcher, console, file services, and session manager.
 
 - **Application loading.** Bank 0 provides a 17 KiB window at `$7400–$B7FF` for either a CMDP or the shell. The kernel reloads the shell from device 8 after running a Bank 0 CMDP. Bank 1 provides 44 KiB at `$1000–$BFFF`. Each CMDP divides its window among code, data, and stack and declares its total RAM requirement and on-disk payload size in its v1 header.
 - **ABI 1.** CMDPs call services through a gateway at `$0E00` and a mailbox at `$0F70` with a 128-byte buffer. The gateway saves the Bank 1 context, switches the MMU map to service the call, and restores the application's map. See the [C interface](src/kernel/cmdosk-abi.h).
 - **Menus.** EDIT displays shortcuts in English and Spanish. Applications can send definitions of up to 1024 bytes in chunks of up to 128 bytes.
-- **Disk I/O.** The kernel provides two concurrent channels shared by IEC and the REU. An open operation returns a handle for reads, writes, and close. `EDIT` uses the mailbox, and `COPY` uses the same file services inside the kernel. `CHKDSK` runs in Bank 0 and writes filesystem repairs. On IEC drives, DOS validation can discard improperly closed files. On `M:`, a damaged chain may require shortening the file to the blocks that can be recovered.
+- **Disk I/O.** The kernel provides two concurrent channels shared by IEC and expanded memory. An open operation returns a handle for reads, writes, and close. `EDIT` uses the mailbox, and `COPY` uses the same file services inside the kernel. `CHKDSK` runs in Bank 0 and writes filesystem repairs. On IEC drives, DOS validation can discard improperly closed files. On `M:`, a damaged chain may require shortening the file to the blocks that can be recovered.
 - **Sessions.** The kernel saves the Bank 1 range declared by the CMDP and its execution context in a `.swp` file. It verifies the snapshot before restoring it and frees its blocks after resuming.
 
 Development uses a single ABI. When the contract changes, rebuild the kernel, shell, and CMDPs together and update any application copies stored on `M:`. The [developer guidelines](doc/lineamientos-cmd-os.md) describe the memory map, mailbox fields, and CMDP format. The [examples directory](examples/) contains source code, programs, disk images, and archives.
@@ -88,9 +88,19 @@ $viceBin = 'D:\Program Files (x86)\GTK3VICE-3.9-win64\bin'
 The default launcher opens the English edition. Run `run-vice-es` or pass
 `-Language es` to `run-vice.ps1` for Spanish. Each D71 contains only its own language.
 
+| Expansion | English | Spanish |
+| --- | --- | --- |
+| None | `run-vice` | `run-vice-es` |
+| REU, 16 MiB by default | `run-vice-reu` | `run-vice-reu-es` |
+| GeoRAM for NeoRAM Remix, 2 MiB by default | `run-vice-georam` | `run-vice-georam-es` |
+
+Use `-ReuSize` or `-GeoRamSize` to select capacity in KiB. The GeoRAM launcher accepts 512, 1024 and 2048 KiB to match the NeoRAM Remix configurations. At boot, a temporary probe tests REU DMA first, then GeoRAM. The OS loads neither driver when no supported cartridge responds.
+
+The six launchers were tested in VICE. With either expansion active, `FORMAT M:`, a file copy to and from `M:`, and `CHKDSK M:` were verified. The NeoRAM Remix cartridge still needs a physical C128 test. The versioned 0.7.0 manual describes that release. Use this README and the built-in `HELP` for current behavior.
+
 The build creates `build/cmd-os.d71` and `build/cmd-os-es.d71` with the boot sector, `boot`, `kernel`, and `shell`. It packages EDIT, BASIC, BASRUN, COMPOSE and PLAY in Bank 1, and the shell utilities and native launchers in Bank 0. Both editions contain `circuit.bas` and `sky-arc.bas` as SEQ files. Musical examples go on `build/music.d71` at B:.
 
-The build recreates its target images. Keep working files on a separate disk or use `-Language en -ImageName test.d71` to build a separate system image. Intermediate files and the linker map go in `build/`. The launchers use 1571 drives, 80 columns, 16 KiB of VDC RAM and a 16 MiB REU by default. Use `-ReuSize 128`, `-ReuSize 256` or `-ReuSize 512` to test smaller REUs.
+The build recreates its target images. Keep working files on a separate disk or use `-Language en -ImageName test.d71` to build a separate system image. Intermediate files and the linker map go in `build/`. The launchers use 1571 drives, 80 columns and 16 KiB of VDC RAM.
 
 ## 5. Project philosophy
 

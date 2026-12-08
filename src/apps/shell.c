@@ -100,7 +100,7 @@ static void show_version(void)
         TXT_VER_HOST,
         "CPU: MOS 8502 @ 2 MHz",
         TXT_VER_VIDEO,
-        "REU: ",
+        "M: ",
         TXT_VER_DRIVE
     };
     unsigned char row, column, vram, reu;

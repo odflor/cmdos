@@ -25,7 +25,7 @@ if ($payload.Length -eq 0) {
 if ($LoadAddress -lt 0 -or $LoadAddress -gt 0xFFFF) {
     throw "La direccion de carga no es valida: $LoadAddress."
 }
-$bankSize = if ($Bank -eq 'BANK1') { 0xB000 } else { 0x4500 }
+$bankSize = if ($Bank -eq 'BANK1') { 0xB000 } else { 0x4400 }
 if (-not $PSBoundParameters.ContainsKey('RamSize')) { $RamSize = $payload.Length }
 if ($RamSize -lt $payload.Length -or $RamSize -gt $bankSize) {
     throw "La reserva de RAM debe cubrir el ejecutable y caber en el banco ($bankSize bytes)."

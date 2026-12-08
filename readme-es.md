@@ -6,9 +6,9 @@ Esta es la versión de trabajo en español. Cuando se solicite actualizar este a
 
 ## 1. Resumen ejecutivo
 
-Command-OS es un entorno de trabajo al estilo DOS para el Commodore 128 en modo nativo. Arranca desde una imagen D71 en la unidad 1571 del dispositivo 8, usa la pantalla VDC de 80 columnas y trabaja con la CPU a 2 MHz. Al iniciar, informa la memoria de video instalada y la presencia de una REU.
+Command-OS es un entorno de trabajo al estilo DOS para el Commodore 128 en modo nativo. Arranca desde una imagen D71 en la unidad 1571 del dispositivo 8, usa la pantalla VDC de 80 columnas y trabaja con la CPU a 2 MHz. Al iniciar, informa la memoria de video instalada y la expansión detectada, REU o compatible con GeoRAM.
 
-El proyecto reúne un intérprete con archivos por lotes, un editor de texto SEQ, un editor y compilador de BASIC a p-code, el tracker SID COMPOSE y el reproductor PLAY. BASIC, BASRUN, COMPOSE y PLAY se ejecutan en el banco 1. `RUN128` y `RUN64` lanzan programas nativos fuera de CMD-OS. Con una REU compatible de 128 KiB o más, `M:` ofrece almacenamiento en Expanded Memory y permite suspender y reanudar aplicaciones del banco 1.
+El proyecto reúne un intérprete con archivos por lotes, un editor de texto SEQ, un editor y compilador de BASIC a p-code, el tracker SID COMPOSE y el reproductor PLAY. BASIC, BASRUN, COMPOSE y PLAY se ejecutan en el banco 1. `RUN128` y `RUN64` lanzan programas nativos fuera de CMD-OS. Con una REU o expansión compatible con GeoRAM de 128 KiB o más, `M:` ofrece almacenamiento en Expanded Memory y permite suspender y reanudar aplicaciones del banco 1.
 
 La edición predeterminada está en inglés. Para usar la interfaz en español,
 montá `build/cmd-os-es.d71` o iniciá VICE con `-Language es`.
@@ -26,7 +26,7 @@ En VICE, montá `build/cmd-os-es.d71` en la 1571 del dispositivo 8 y usá la pan
 | `CHKDSK unidad:` | Revisa y repara un disco IEC o el volumen montado de Expanded Memory. Usá `CHKDSK B:`, `CHKDSK M:` o `CHKDSK .` para la unidad activa. |
 | `REN origen destino` | Renombra dentro de la misma unidad. Ejemplo `REN M:*.txt *.bak`. |
 | `DEL [unidad:]patrón [/P]` | Borra los archivos que coinciden y muestra el nombre y el resultado de cada uno. `ERASE` es un alias. `/P` confirma cada archivo y `DEL *` o `DEL *.*` pide confirmación general. |
-| `FORMAT M: [/F]`, `M:` | Inicializan el disco REU y seleccionan el volumen de Expanded Memory montado, respectivamente. `/F` permite reformatearlo. El formateo pide confirmación y borra archivos y sesiones suspendidas. |
+| `FORMAT M: [/F]`, `M:` | Inicializan el disco de memoria expandida y seleccionan el volumen de Expanded Memory montado, respectivamente. `/F` permite reformatearlo. El formateo pide confirmación y borra archivos y sesiones suspendidas. |
 | `STATUS`, `MEM`, `VER` | Muestran el último código de salida de un CMDP, el mapa de memoria y la versión del sistema, respectivamente. |
 | `CLS` | Limpia la pantalla y vuelve al prompt. |
 | **F3** | Recupera el último comando del intérprete para editarlo. |
@@ -58,16 +58,16 @@ Guardá un lote como archivo SEQ con extensión `.bat` y ejecutalo por nombre o 
 
 `M:` asigna bloques de 512 bytes a los archivos y las sesiones. Una REU de 128 KiB ofrece 126,5 KiB útiles y una de 16 MiB ofrece 16.312 KiB útiles. Cada archivo admite hasta 65.535 bytes. `DIR` indica el tamaño de cada archivo y el espacio asignado y libre. Si el volumen todavía usa el formato anterior, inicializalo con `FORMAT M:`.
 
-Con `M:` montado, pulsá **Alt+Tab** desde EDIT, COMPOSE o la consola para abrir **Cambiar sesión en M:**. En VICE, usá **Ctrl+Y** si el sistema anfitrión captura el atajo. Desde cualquiera de las aplicaciones podés elegir el intérprete u otra sesión suspendida. Cada sesión lleva el nombre del ejecutable y un índice, como `compose0`. Desde la consola podés reanudar una sesión o elegir **Descartar** y confirmar su eliminación. Los cuadros de sesiones muestran las teclas disponibles en el pie. Al guardar o cargar una sesión aparece una barra multicolor de 46 caracteres con el porcentaje debajo. **Esc** vuelve a la pantalla activa. El cambio de sesión requiere que los canales de disco estén cerrados. Si la REU conserva su contenido al reiniciar, Command-OS anuncia las sesiones compatibles con el idioma y la compilación en uso.
+Con `M:` montado, pulsá **Alt+Tab** desde EDIT, COMPOSE o la consola para abrir **Cambiar sesión en M:**. En VICE, usá **Ctrl+Y** si el sistema anfitrión captura el atajo. Desde cualquiera de las aplicaciones podés elegir el intérprete u otra sesión suspendida. Cada sesión lleva el nombre del ejecutable y un índice, como `compose0`. Desde la consola podés reanudar una sesión o elegir **Descartar** y confirmar su eliminación. Los cuadros de sesiones muestran las teclas disponibles en el pie. Al guardar o cargar una sesión aparece una barra multicolor de 46 caracteres con el porcentaje debajo. **Esc** vuelve a la pantalla activa. El cambio de sesión requiere que los canales de disco estén cerrados. Si la memoria expandida conserva su contenido al reiniciar, Command-OS anuncia las sesiones compatibles con el idioma y la compilación en uso.
 
 ## 3. Estructura interna para desarrolladores
 
-El kernel comienza en `$1300` del **banco 0**. El intérprete es un binario separado, `shell`, que procesa la línea de comandos y pide servicios por la ABI 1. El kernel conserva la unidad activa y el último código de salida. `src/apps/` contiene el intérprete y las aplicaciones. `src/kernel/` contiene el despacho de servicios, la consola, los archivos y las sesiones.
+El kernel comienza en `$1400` del **banco 0**. El intérprete es un binario separado, `shell`, que procesa la línea de comandos y pide servicios por la ABI 1. El kernel conserva la unidad activa y el último código de salida. `src/apps/` contiene el intérprete y las aplicaciones. `src/kernel/` contiene el despacho de servicios, la consola, los archivos y las sesiones.
 
 - **Carga de aplicaciones.** Bank 0 presta 17 KiB en `$7400–$B7FF` a un CMDP o al intérprete. El kernel recarga el intérprete desde la unidad 8 después de un CMDP de Bank 0. Bank 1 presta 44 KiB en `$1000–$BFFF`. Cada CMDP reparte su ventana entre código, datos y pila y declara en su cabecera v1 la RAM que necesita y los bytes que se cargan desde el disco.
 - **ABI 1.** Los CMDP invocan servicios mediante la puerta en `$0E00` y el buzón en `$0F70`, con un búfer de 128 bytes. El puente conserva el contexto de Bank 1, cambia el mapa de la MMU para atender el servicio y restaura el mapa de la aplicación. El contrato en C está en [`src/kernel/cmdosk-abi.h`](src/kernel/cmdosk-abi.h).
 - **Menús.** EDIT muestra los atajos en español e inglés. Las aplicaciones pueden enviar definiciones de hasta 1024 bytes en fragmentos de hasta 128 bytes.
-- **Disco.** El kernel ofrece dos canales simultáneos compartidos entre IEC y la REU. Cada apertura devuelve un identificador para leer, escribir y cerrar. `EDIT` usa esos servicios mediante el buzón y `COPY` usa las mismas rutinas dentro del kernel. `CHKDSK` se ejecuta en el banco 0 y escribe las reparaciones. En IEC, la validación DOS puede descartar archivos mal cerrados. En `M:`, una cadena dañada puede obligar a acortar el archivo a los bloques recuperables.
+- **Disco.** El kernel ofrece dos canales simultáneos compartidos entre IEC y la memoria expandida. Cada apertura devuelve un identificador para leer, escribir y cerrar. `EDIT` usa esos servicios mediante el buzón y `COPY` usa las mismas rutinas dentro del kernel. `CHKDSK` se ejecuta en el banco 0 y escribe las reparaciones. En IEC, la validación DOS puede descartar archivos mal cerrados. En `M:`, una cadena dañada puede obligar a acortar el archivo a los bloques recuperables.
 - **Sesiones.** El kernel guarda el rango declarado por el CMDP de Bank 1 y su contexto en un `.swp`. Verifica la integridad antes de restaurar y libera los bloques tras reanudar.
 
 Durante el desarrollo se mantiene una sola ABI. Recompilá el kernel, el intérprete y los CMDP juntos al cambiar el contrato y actualizá las copias de aplicaciones que hayas guardado en `M:`. El [documento de lineamientos](doc/lineamientos-cmd-os-es.md) detalla el mapa, los campos del buzón y el formato CMDP. La carpeta [`examples/`](examples/) reúne proyectos y material de referencia en código fuente, programas, imágenes de disco y archivos comprimidos.
@@ -94,9 +94,19 @@ Los comandos anteriores usan la edición inglesa. Agregá `-Language es` a ambos
 para compilar y ejecutar la edición española. Cada D71 contiene solo los textos
 de su idioma.
 
+| Expansión | Inglés | Español |
+| --- | --- | --- |
+| Ninguna | `run-vice` | `run-vice-es` |
+| REU, 16 MiB por defecto | `run-vice-reu` | `run-vice-reu-es` |
+| GeoRAM para NeoRAM Remix, 2 MiB por defecto | `run-vice-georam` | `run-vice-georam-es` |
+
+Usá `-ReuSize` o `-GeoRamSize` para elegir la capacidad en KiB. El lanzador GeoRAM admite 512, 1024 y 2048 KiB, las configuraciones de NeoRAM Remix. Al arrancar, un detector temporal prueba primero el DMA de la REU y luego GeoRAM. Si ninguna expansión compatible responde, CMD-OS arranca sin cargar controladores de expansión.
+
+En VICE se probaron los seis lanzadores. Con ambas expansiones se verificaron `FORMAT M:`, la copia de un archivo de ida y vuelta por `M:` y `CHKDSK M:`. Queda pendiente probar NeoRAM Remix en una C128 física. El manual versionado 0.7.0 describe esa edición. Para el funcionamiento actual, consultá este README y la ayuda de `HELP`.
+
 El build genera `build/cmd-os.d71` y `build/cmd-os-es.d71` con el sector de arranque, `boot`, `kernel` y `shell`. Empaqueta EDIT, BASIC, BASRUN, COMPOSE y PLAY en el banco 1, y las utilidades del intérprete y los lanzadores nativos en el banco 0. Ambos discos incluyen `circuit.bas` y `sky-arc.bas` como archivos SEQ. Los ejemplos musicales van en `build/music.d71` para B:.
 
-El build vuelve a crear las imágenes de destino. Conservá tus archivos de trabajo en otro disco o usá `-Language es -ImageName prueba.d71` para generar una imagen aparte. Los intermedios y mapas de enlace quedan en `build/`. Los lanzadores usan unidades 1571, 80 columnas, 16 KiB de memoria de video y 16 MiB de REU. Usá `-ReuSize 128`, `-ReuSize 256` o `-ReuSize 512` para probar tamaños menores.
+El build vuelve a crear las imágenes de destino. Conservá tus archivos de trabajo en otro disco o usá `-Language es -ImageName prueba.d71` para generar una imagen aparte. Los intermedios y mapas de enlace quedan en `build/`. Los lanzadores usan unidades 1571, 80 columnas y 16 KiB de memoria de video.
 
 ## 5. Filosofía de Command-OS
 

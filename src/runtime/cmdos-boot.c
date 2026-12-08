@@ -7,6 +7,7 @@
 #include "cmdos-branding.h"
 #include "../kernel/cmdosk-abi.h"
 #include "../kernel/cmdosk-memory.h"
+#include "../kernel/reu.h"
 #include "../locale/locale.h"
 
 #define BOOT_LFN 3
@@ -18,6 +19,7 @@
 #define KERNAL_IO_STATUS (*(volatile unsigned char*)0x90)
 
 static unsigned char phase;
+static unsigned char expansion_banks, expansion_hardware;
 void boot_bind_keys(void);
 
 static void splash(void)
@@ -98,8 +100,9 @@ unsigned char boot_load_shell(void)
     return load_image("shell", CMDP_BANK0_START, SHELL_IMAGE_SIZE, &language, 1);
 }
 
-void __fastcall__ boot_status(unsigned char reu)
+unsigned int boot_status(void)
 {
+    unsigned char reu = expansion_banks;
     unsigned char device, status;
     char capacity[5];
 
@@ -121,7 +124,8 @@ void __fastcall__ boot_status(unsigned char reu)
     }
     KERNAL_IO_STATUS = 0;
     if (reu) {
-        cputs(TXT_REU_DETECTED);
+        cputs(expansion_hardware == KRNL_EXPANDED_REU ? TXT_REU_DETECTED
+                                                      : TXT_GEORAM_DETECTED);
         if (reu >= 16) {
             cputs(utoa(reu == KRNL_REU_16MIB ? 16 : reu >> 4, capacity, 10));
             cputs(" MB.\r\n");
@@ -131,6 +135,36 @@ void __fastcall__ boot_status(unsigned char reu)
         }
     }
     boot_bind_keys();
+    return reu | ((unsigned int)expansion_hardware << 8);
+}
+
+static void load_expansion(void)
+{
+    static const unsigned char header[] = {
+        (unsigned char)EXPANDED_DRIVER_ADDRESS, EXPANDED_DRIVER_ADDRESS >> 8
+    };
+    static const unsigned char probe_header[] = {
+        (unsigned char)CMDP_BANK0_START, CMDP_BANK0_START >> 8
+    };
+    unsigned int detected;
+
+    if (!load_image("ramprobe", CMDP_BANK0_START, EXPANDED_PROBE_SIZE,
+                    probe_header, sizeof(probe_header))) goto failed;
+    detected = ((unsigned int (*)(void))CMDP_BANK0_START)();
+    expansion_hardware = detected >> 8;
+    expansion_banks = detected;
+    if (expansion_hardware == KRNL_EXPANDED_REU) {
+        if (load_image("reu.drv", EXPANDED_DRIVER_ADDRESS, REU_DRIVER_SIZE,
+                       header, sizeof(header))) return;
+    } else if (expansion_hardware == KRNL_EXPANDED_GEO) {
+        if (load_image("geo.drv", EXPANDED_DRIVER_ADDRESS, GEO_DRIVER_SIZE,
+                       header, sizeof(header))) return;
+    } else return;
+
+failed:
+    cputsxy(8, 23, TXT_EXPANSION_LOAD_ERROR);
+    cgetc();
+    expansion_banks = expansion_hardware = 0;
 }
 
 void main(void)
@@ -149,5 +183,6 @@ void main(void)
         splash();
         boot_tick();
     }
+    load_expansion();
     ((void (*)(void))CMDOS_KERNEL_ADDRESS)();
 }

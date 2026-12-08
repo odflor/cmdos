@@ -2,12 +2,6 @@
 #include "cmdosk-internal.h"
 #include "reu.h"
 
-#define REU_STATUS (*(volatile unsigned char*)0xDF00)
-
-extern unsigned char reu_offset[3];
-extern unsigned int reu_length;
-extern void* reu_buffer;
-void __fastcall__ krnl_reu_transfer(unsigned char command);
 
 /* A directory record occupies the first 21 bytes of its 32-byte slot. */
 static ReuRecord record;
@@ -19,29 +13,29 @@ char reu_dir_name[17];
 unsigned char reu_dir_type;
 unsigned int reu_dir_size;
 
-static unsigned char dma(unsigned int address, unsigned char bank, void* data,
-                         unsigned int size, unsigned char command)
+unsigned char krnl_expanded_transfer(unsigned int address, unsigned char bank,
+                                     void* buffer, unsigned int size, unsigned char command)
 {
-    unsigned char status;
-    reu_offset[0] = (unsigned char)address;
-    reu_offset[1] = address >> 8;
-    reu_offset[2] = bank;
-    reu_buffer = data;
-    reu_length = size;
-    status = REU_STATUS;
-    krnl_reu_transfer(command);
-    return (REU_STATUS & 0x60) == 0x40;
+    unsigned char* const params = (unsigned char*)EXPANDED_DRIVER_ADDRESS;
+
+    if (!reu_detected || !size) return 0;
+    *(void**)params = buffer;
+    params[2] = address;
+    params[3] = address >> 8;
+    params[4] = bank;
+    *(unsigned int*)(params + 5) = size;
+    return ((unsigned char (__fastcall__ *)(unsigned char))EXPANDED_DRIVER_ENTRY)(command);
 }
 
 static unsigned char block_dma(unsigned int block, unsigned int offset,
                                void* data, unsigned int size, unsigned char command)
 {
-    return dma((block << 9) + offset, block >> 7, data, size, command);
+    return krnl_expanded_transfer((block << 9) + offset, block >> 7, data, size, command);
 }
 
 static unsigned char directory_dma(unsigned char slot, unsigned char command)
 {
-    return dma((unsigned int)slot * REU_DIRECTORY_STRIDE, 0,
+    return krnl_expanded_transfer((unsigned int)slot * REU_DIRECTORY_STRIDE, 0,
                &record, sizeof(record), command);
 }
 
@@ -53,7 +47,7 @@ static unsigned char valid_block(unsigned int block)
 static unsigned int link(unsigned int block)
 {
     unsigned int value, address = fat_base + (block << 1);
-    if (!dma(address, address < fat_base, &value, sizeof(value), 0x91))
+    if (!krnl_expanded_transfer(address, address < fat_base, &value, sizeof(value), 0x91))
         return REU_END_OF_CHAIN;
     return value;
 }
@@ -61,7 +55,7 @@ static unsigned int link(unsigned int block)
 static unsigned char set_link(unsigned int block, unsigned int value)
 {
     unsigned int address = fat_base + (block << 1);
-    return dma(address, address < fat_base, &value, sizeof(value), 0x90);
+    return krnl_expanded_transfer(address, address < fat_base, &value, sizeof(value), 0x90);
 }
 
 static unsigned int allocate(void)
@@ -223,7 +217,7 @@ unsigned char krnl_reu_mount(void)
     first_data = (fat_base >> 9) + (total_blocks >> 8);
     next_free = first_data;
     cursor_slot = 0;
-    if (!dma(0, 0, header, sizeof(header), 0x91) ||
+    if (!krnl_expanded_transfer(0, 0, header, sizeof(header), 0x91) ||
         memcmp(header, signature, sizeof(signature)) || header[5] != reu_detected) return 0;
     /* CHKDSK checks ownership before reclaiming unpublished chains. */
     return 1;
@@ -240,5 +234,5 @@ void krnl_reu_format(void)
             if (!block_dma(block, offset, zeros, sizeof(zeros), 0x90)) return;
     memcpy(header, signature, sizeof(signature));
     header[5] = reu_detected;
-    dma(0, 0, header, sizeof(header), 0x90);
+    krnl_expanded_transfer(0, 0, header, sizeof(header), 0x90);
 }

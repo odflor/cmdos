@@ -20,19 +20,19 @@ seleccionar un destino.
 
 Al cancelar el menú de sesiones con Esc, el intérprete conserva el texto en edición y la posición del cursor. **Descartar** abre un selector con título propio y solicita confirmación antes de eliminar la sesión.
 
-- `M:` es un volumen privado del kernel. La suspensión requiere una REU compatible y un volumen montado. Si falta el volumen, el kernel muestra el motivo en un diálogo.
-- El intercambio usa DMA de la REU. Los diálogos de M: muestran una barra multicolor de 46 caracteres y el porcentaje. Los `.swp` usan la raíz del ejecutable y un índice, por ejemplo `compose0.swp`. Cada `.swp` ocupa bloques de 512 bytes que el gestor libera al reanudar. Si falla el guardado, se puede volver a la aplicación activa.
+- `M:` es un volumen privado del kernel. La suspensión requiere memoria expandida compatible y un volumen montado. Si falta el volumen, el kernel muestra el motivo en un diálogo.
+- El intercambio usa el controlador de la expansión detectada. Los diálogos de M: muestran una barra multicolor de 46 caracteres y el porcentaje. Los `.swp` usan la raíz del ejecutable y un índice, por ejemplo `compose0.swp`. Cada `.swp` ocupa bloques de 512 bytes que el gestor libera al reanudar. Si falla el guardado, se puede volver a la aplicación activa.
 - El archivo guarda la longitud declarada por el CMDP, los bytes de Bank 1 desde `$1000` hasta cubrir esa longitud y el contexto de ejecución. El contexto incluye la página cero de CC65, la pila del procesador, el mapa MMU y la unidad de la aplicación. El gestor verifica el CRC antes de restaurar y `EDIT` repinta la pantalla completa al reanudar.
 - El cargador cierra su canal antes de transferir el control al CMDP. El gestor bloquea el cambio de sesión si hay un archivo abierto en `M:` o un canal de disco IEC en la tabla de archivos lógicos del KERNAL.
 - `EXIT` lista las sesiones suspendidas y pide confirmar el apagado. N y Esc vuelven al intérprete. En el menú de sesiones, **Descartar** permite elegir una sesión y liberar sus bloques después de confirmar.
-- Si la REU conserva el volumen al reiniciar, el arranque anuncia las sesiones cuya cabecera coincide con la ABI, el tamaño de contexto, el idioma y el identificador de compilación. La reanudación comprueba además el CRC y el contexto antes de transferir el control. El swap ya se probó en hardware real. La recuperación de sesiones tras reiniciar se verificó satisfactoriamente en una C128 real con la persistencia de REU de la 1541 Ultimate II+. El controlador para NeoRAM Remix sigue pendiente.
+- Si la memoria expandida conserva el volumen al reiniciar, el arranque anuncia las sesiones cuya cabecera coincide con la ABI, el tamaño de contexto, el idioma y el identificador de compilación. La reanudación comprueba además el CRC y el contexto antes de transferir el control. El swap ya se probó en hardware real. La recuperación de sesiones tras reiniciar se verificó satisfactoriamente en una C128 real con la persistencia de REU de la 1541 Ultimate II+. NeoRAM Remix usa el controlador GeoRAM.
 
 ## Plataforma y arranque del prototipo actual
 
 - Desarrollar para Commodore 128 en modo nativo, con CC65 (`-t c128`), C para el intérprete y ca65 para el arranque de aplicaciones. La consola usa el VDC de 80 columnas y las rutinas de pantalla, teclado y disco de CC65/KERNAL.
-- El artefacto principal es `build/cmd-os.d71` para la 1571 del dispositivo 8. `build.ps1` empaqueta `boot`, `kernel`, `shell`, `hello.cmd`, `mem.cmd`, `copy.cmd`, `chkdsk.cmd`, `help.cmd`, `run128.cmd`, `run64.cmd`, `edit.cmd`, `compose.cmd` y `play.cmd` con `c1541`. `tools/make-boot-sector.ps1` instala y reserva la pista 1, sector 0. El sector carga `BOOT` mediante el KERNAL y salta a `$B380`. `BOOT` muestra en el VDC un logo cian centrado con caracteres PETSCII de medio bloque y una barra centrada de 46 caracteres en la línea 22, con ocho colores en tramos de tres caracteres, en orden blanco, gris claro, gris oscuro, azul claro, azul oscuro, rojo claro, rojo oscuro y amarillo. Carga `KERNEL` en `$1300`. El kernel invoca al cargador para leer el primer `SHELL` sin interrumpir la animación. El arranque prescinde de BASIC 7.0.
+- El artefacto principal es `build/cmd-os.d71` para la 1571 del dispositivo 8. `build.ps1` empaqueta `boot`, `kernel`, `shell`, `ramprobe`, `reu.drv`, `geo.drv`, `hello.cmd`, `mem.cmd`, `copy.cmd`, `chkdsk.cmd`, `help.cmd`, `run128.cmd`, `run64.cmd`, `edit.cmd`, `compose.cmd` y `play.cmd` con `c1541`. `tools/make-boot-sector.ps1` instala y reserva la pista 1, sector 0. El sector carga `BOOT` mediante el KERNAL y salta a `$B380`. `BOOT` muestra en el VDC un logo cian centrado con caracteres PETSCII de medio bloque y una barra centrada de 46 caracteres en la línea 22, con ocho colores en tramos de tres caracteres, en orden blanco, gris claro, gris oscuro, azul claro, azul oscuro, rojo claro, rojo oscuro y amarillo. Carga `KERNEL` en `$1400`. El kernel invoca al cargador para leer el primer `SHELL` sin interrumpir la animación. El arranque prescinde de BASIC 7.0.
 - La MMU deja visible la RAM en `$4000–$BFFF` y conserva el KERNAL, el editor de pantalla y la E/S. CMD-OS selecciona el VDC de 80 columnas, desactiva la salida de 40 columnas y activa el modo de 2 MHz.
-- `run-vice.ps1` monta la imagen con `x128`. El parámetro `-ReuSize` selecciona la capacidad de la REU virtual en KiB. El valor predeterminado es 16384. `build.ps1` genera las dos ediciones y el disco musical por defecto. `run-vice` inicia la edición inglesa y `run-vice-es` la española. Los dos montan CMD-OS en A: y `music.d71` en B: usando dos unidades 1571, con el segundo SID en `$D420`. `boot.cmd` es otro lanzador de VICE con rutas absolutas y un disco adicional en el dispositivo 9.
+- Los lanzadores usan dos unidades 1571 y el segundo SID en `$D420`. `run-vice` y `run-vice-es` desactivan ambas expansiones. Las variantes `-reu` y `-georam` habilitan la expansión correspondiente, con o sin el sufijo `-es`. `boot.cmd` arranca con el lanzador normal.
 
 En Windows, los lanzadores `build.cmd`, `run-vice.cmd`, `run-vice-es.cmd`, `bajar-cambios.cmd` y `subir-cambios.cmd` se pueden invocar desde PowerShell. Llaman al script correspondiente con `-NoProfile -ExecutionPolicy Bypass` para ese proceso.
 
@@ -49,7 +49,7 @@ En Windows, los lanzadores `build.cmd`, `run-vice.cmd`, `run-vice-es.cmd`, `baja
 | F3 | Recupera la última línea enviada desde el intérprete para editarla antes de pulsar Enter. El historial se conserva al volver de una aplicación. |
 | `VER` | Muestra la versión. |
 | `EXIT` | Enumera las sesiones suspendidas y pide confirmación si las hay. Después indica que se puede apagar. |
-| `M:` | Selecciona el volumen REU montado. |
+| `M:` | Selecciona el volumen de memoria expandida montado. |
 | `FORMAT M: [/F]` | Inicializa el volumen tras pedir confirmación. `/F` permite reformatear un volumen montado y borrar sus archivos y sesiones suspendidas. |
 | `COPY origen [destino]` | Copia PRG, SEQ o USR usando la unidad activa cuando se omite. Si el destino solo indica unidad, conserva el nombre de origen. Mantiene los destinos existentes. |
 | `CHKDSK unidad:` | Mantenimiento de disco desde el banco 0. Acepta `A:` a `D:`, `M:` montada y `.` o `.:` para la unidad activa. Devuelve error si la revisión queda incompleta o persisten errores de lectura. |
@@ -85,13 +85,13 @@ Las definiciones de hasta 128 bytes caben directamente en el buzón. Para defini
 | `$0000–$0FFF` | RAM común temporal durante carga y ejecución. El puente empieza en `$0E00` y el buzón en `$0F70`. CMD-OS conserva y restaura la zona de sprites que usa el puente. |
 | `$1000–$BFFF` | Ventana de 44 KiB para el CMDP, incluida su pila y sus datos de trabajo. |
 
-Las operaciones de texto están en `$20–$28`, teclado y sesiones en `$30–$32`, archivos y directorios en `$40–$4A`, estado y descarte de caché de la REU en `$50` y `$52`, y argumentos y control del intérprete en `$60–$64`. Los resultados de `COPY` ocupan `$30–$37` y `$3F`. Los estados DOS de IEC conservan su numeración.
+Las operaciones de texto están en `$20–$28`, teclado y sesiones en `$30–$32`, archivos y directorios en `$40–$4A`, estado, descarte de caché y E/S directa de memoria expandida en `$50`, `$52` y `$53`, y argumentos y control del intérprete en `$60–$64`. Los resultados de `COPY` ocupan `$30–$37` y `$3F`. Los estados DOS de IEC conservan su numeración.
 
 La ABI 1 usa un buzón común con operaciones y un búfer de 128 bytes. El puente preserva la página cero de CC65 y cambia al mapa de Bank 0 antes de ejecutar un servicio. Los servicios invocados desde Bank 1 usan la pila de C del kernel. Al volver, el puente restaura el contexto del CMDP y su mapa. La puerta ofrece limpiar, pintar un tramo de texto, posicionar el cursor, leer una tecla, dibujar un diálogo y abrir, transferir y cerrar archivos de la unidad indicada en cada apertura. Las IRQ se habilitan dentro del servicio de Bank 0.
 
 La paleta de `src/kernel/cmdosk-abi.h` usa texto cian sobre negro y amarillo para menús y cuadros de diálogo. F7 abre Archivo, Edición y Ayuda. HELP y **Ayuda → Ayuda** muestran los atajos en un recuadro amarillo. **Acerca de** debe mostrar siempre el nombre del programa y debajo «Hecho por Crazy Retro Boy».
 
-`VER` muestra el logo del arranque junto a la versión, el equipo, CPU, VDC y VRAM, REU y unidad activa. La paleta queda debajo de los datos y el intérprete recupera el cian al terminar. La versión y el logo se definen en `src/runtime/cmdos-branding.h`.
+`VER` muestra el logo del arranque junto a la versión, el equipo, CPU, VDC y VRAM, capacidad de M: y unidad activa. La paleta queda debajo de los datos y el intérprete recupera el cian al terminar. La versión y el logo se definen en `src/runtime/cmdos-branding.h`.
 
 En todo menú, una raya horizontal unida a ambos bordes laterales debe separar la opción **Salir** de las demás opciones.
 
@@ -164,10 +164,13 @@ El runtime de la aplicación (`src/runtime/cmdos-app-crt0.s`) selecciona el mapa
 
 ### Mapa efectivo y límites de Bank 0
 
+Antes de cargar el intérprete, BOOT ejecuta `ramprobe` en `$7400`. Primero comprueba el DMA de la REU y luego prueba las páginas y capacidad de GeoRAM. El detector restaura los bytes de expansión que usa para las pruebas. BOOT lee únicamente el controlador que corresponde y lo ubica en `$1300–$13FF`. El intérprete ocupa después la zona del detector. Ambos controladores usan el formato v3 de M: para archivos, sesiones y CHKDSK. GeoRAM transfiere por la ventana de 256 bytes en `$DE00` con selectores en `$DFFE` y `$DFFF`.
+
 | Rango | Uso o reserva actual |
 | --- | --- |
 | `$0002–$001B` | Reserva del enlazador para la página cero de CC65. El runtime guarda y restaura los bytes de trabajo de CC65. |
-| Desde `$1300` hasta el fin de la BSS | Área residente de CMD-OS, incluido el búfer de menús de 1 KiB en la BSS. El final se calcula en cada compilación. |
+| `$1300–$13FF` | Ventana para el controlador opcional de M:. |
+| Desde `$1400` hasta el fin de la BSS | Área residente de CMD-OS, incluido el búfer de menús de 1 KiB en la BSS. El final se calcula en cada compilación. |
 | Fin de CMD-OS hasta `$73FF` | Margen para el crecimiento del kernel. |
 | `$7400–$B7FF` | Ventana de 17 KiB para un CMDP o el intérprete, incluidas su pila y su memoria de trabajo. |
 | `$B800–$B84F` | Historial de comandos del intérprete. |
@@ -182,7 +185,7 @@ En Bank 1 se mantiene la misma idea de área temporal. Lo que cambia es el banco
 
 ### Estado confirmado de M: y memoria
 
-El arranque informa la VRAM del VDC y la capacidad de la REU. `M:` usa el formato v3, con directorio, tabla de asignación y bloques encadenados de 512 bytes. Los archivos y las sesiones comparten la misma asignación. Un archivo puede tener hasta 65.535 bytes. `DIR` muestra los tamaños lógicos y los totales de espacio asignado y libre. Las REU de 128 KiB y 16 MiB tienen 126,5 KiB y 16.312 KiB útiles, respectivamente. El volumen anterior se inicializa con `FORMAT M:`.
+El arranque informa la VRAM del VDC y la capacidad de la memoria expandida. `M:` usa el formato v3, con directorio, tabla de asignación y bloques encadenados de 512 bytes. Los archivos y las sesiones comparten la misma asignación. Un archivo puede tener hasta 65.535 bytes. `DIR` muestra los tamaños lógicos y los totales de espacio asignado y libre. Las REU de 128 KiB y 16 MiB tienen 126,5 KiB y 16.312 KiB útiles, respectivamente. El volumen anterior se inicializa con `FORMAT M:`.
 
 El kernel puede crecer hasta `$73FF`. Los CMDP Bank 0 enlazados para
 una dirección anterior deben recompilarse para `$7400`. CMD-OS usa `$0400–$05F6`
@@ -274,7 +277,7 @@ Adaptar las rutas a la instalación de cada equipo. Para comprobar la compilaci�
 - BASIC y BASRUN se ejecutan en el banco 1. BASIC comparte el editor de código de EDIT y guarda p-code versionado en PRG. En el menú **Run**, Compilar y Ejecutar usan el mismo flujo de guardado. BASIC reemplaza un PRG existente después de escribir el nuevo y, al cerrar un aviso de compilación, lleva el cursor a la línea con error. Los discos del sistema incluyen los ejemplos originales `circuit.bas` y `sky-arc.bas`.
 - El intérprete busca los nombres sin extensión como `.bat`, `.cmd` y `.prg`. Un prefijo como `A:COMPOSE` conserva la unidad activa y los PRG de BASIC se ejecutan mediante BASRUN. RUN128 y RUN64 siguen lanzando programas nativos. DEL muestra cada nombre coincidente y su resultado. La etiqueta de M: es **Expanded Memory**.
 - HELP tiene siete páginas temáticas en ambos idiomas. PLAY pasó al banco 1 con un búfer de 33 KiB y conserva la salida al volver. Se verificaron en VICE las barras mono y estéreo, la compilación y ejecución de BASIC, la continuación de lotes, los prefijos de unidad, el borrado con comodines y la navegación de HELP.
-- Queda pendiente probar RUN128 en una C128 real, verificar de extremo a extremo los nombres nativos entre comillas y comparar la temporización y modulación del SID con reproductores históricos. NeoRAM Remix y el préstamo de recursos entre bancos siguen previstos.
+- Queda pendiente probar RUN128 en una C128 real, verificar de extremo a extremo los nombres nativos entre comillas, comparar la temporización y modulación del SID con reproductores históricos y definir el préstamo de recursos entre bancos.
 
 ## Orden de evolución propuesto
 
@@ -282,6 +285,6 @@ Adaptar las rutas a la instalación de cada equipo. Para comprobar la compilaci�
 2. Adaptar las aplicaciones de banco 0 a los servicios comunes y definir cómo prestar y recuperar RAM entre bancos.
 3. Probar los lotes con más aplicaciones antes de optimizarlos. Evaluar la caché privada de SHELL en REU para evitar recargas desde IEC cuando un CMDP usa banco 0.
 4. Revisar más adelante la velocidad del swap con REU.
-5. Agregar el controlador opcional para NeoRAM Remix.
+5. Verificar la detección de NeoRAM Remix y el funcionamiento de M: en una C128 física. En VICE se probaron los dos idiomas sin expansión, con GeoRAM de 512 KiB y 2 MiB, y con REU de 128 KiB y 16 MiB.
 6. Probar RUN128 en una C128 real y verificar RUN128 y RUN64 con nombres entre comillas que contengan espacios y otros caracteres admitidos.
 7. Comparar los eventos y escrituras al SID de PLAY con un reproductor histórico. Usar los ejemplos para detectar diferencias de ritmo y timbre. Conservar el original durante la vista previa y documentar la simplificación de la exportación desde la grilla.

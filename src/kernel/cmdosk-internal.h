@@ -6,6 +6,7 @@
 #include "disk-api.h"
 
 extern unsigned char reu_detected, reu_slots, mounted;
+extern unsigned char expanded_hardware;
 extern const char* cmdp_arguments;
 extern unsigned char cmdp_basic_drive;
 extern unsigned char current_drive;

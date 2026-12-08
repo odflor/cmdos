@@ -104,7 +104,7 @@
 #define HELP_MEMORY \
     "Command-OS - EXPANDED MEMORY AND SESSIONS\r\n" \
     "\r\n" \
-    "FORMAT M: initializes the REU volume. /F reformats after confirmation.\r\n" \
+    "FORMAT M: initializes REU or GeoRAM/NeoRAM. /F allows reformatting.\r\n" \
     "M: selects Expanded Memory. It stores files and .swp sessions.\r\n" \
     "Files use 512-byte blocks on M:.\r\n" \
     "Alt+Tab or Ctrl+Y opens the session menu when M: is mounted.\r\n" \
@@ -113,7 +113,7 @@
     "Session names start with the executable name, for example compose0.\r\n" \
     "Discard removes a suspended session after confirmation.\r\n" \
     "Esc returns to the current screen. Close disk channels before switching.\r\n" \
-    "If the REU retains its contents after reset, sessions can be resumed.\r\n"
+    "If expanded memory survives a reset, sessions can be resumed.\r\n"
 
 #define HELP_NEXT "\r\nEnter: next    Esc: return"
 #define HELP_END "\r\nEnter or Esc: return"

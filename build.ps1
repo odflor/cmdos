@@ -57,6 +57,20 @@ $bootSector = Join-Path $buildDir 'boot-sector.bin'
 New-Item -ItemType Directory -Force $buildDir | Out-Null
 
 $cl65 = Join-Path $Cc65Bin 'cl65.exe'
+foreach ($driver in 'reu', 'geo') {
+    & $cl65 -t c128 -C (Join-Path $projectRoot 'cfg\cmdos-expanded.cfg') `
+        -o (Join-Path $buildDir "$driver.drv") (Join-Path $projectRoot "src\kernel\expanded-$driver.s")
+    if ($LASTEXITCODE) { throw "CC65 no pudo compilar $driver.drv." }
+}
+$reuDriverSize = (Get-Item (Join-Path $buildDir 'reu.drv')).Length - 2
+$geoDriverSize = (Get-Item (Join-Path $buildDir 'geo.drv')).Length - 2
+$probe = Join-Path $buildDir 'ramprobe.prg'
+& $cl65 -t c128 -C (Join-Path $projectRoot 'cfg\cmdos-probe.cfg') -o $probe `
+    (Join-Path $projectRoot 'src\runtime\expanded-probe.s') `
+    (Join-Path $projectRoot 'src\kernel\reu.s') `
+    (Join-Path $projectRoot 'src\runtime\geo-probe.s')
+if ($LASTEXITCODE) { throw 'CC65 no pudo compilar el detector de memoria expandida.' }
+$probeSize = (Get-Item -LiteralPath $probe).Length - 2
 & $cl65 -t c128 -O @localeFlags -Wl '-D,__STACKSIZE__=0x0380' -C $appCfg -o $shell `
     (Join-Path $projectRoot 'src\apps\shell.c') $appCrt0
 if ($LASTEXITCODE -ne 0) { throw 'CC65 no pudo compilar el interprete.' }
@@ -69,7 +83,7 @@ if ($shellSize -gt (0xB380 - 0x7400)) {
 # A persisted session contains executable code and a saved kernel call context.
 $otherCatalog = if ($languageId -eq 1) { 'es.h' } else { 'en.h' }
 $inputs = Get-ChildItem -LiteralPath (Join-Path $projectRoot 'src'), (Join-Path $projectRoot 'cfg') -Recurse -File |
-    Where-Object { $_.Extension -in '.c', '.h', '.s', '.cfg' -and $_.Name -ne $otherCatalog } |
+    Where-Object { $_.Extension -in '.c', '.h', '.s', '.cfg', '.inc' -and $_.Name -ne $otherCatalog } |
     Sort-Object FullName
 $fingerprint = ($inputs | Get-FileHash | ForEach-Object Hash) -join ''
 $fingerprint += (Get-FileHash -LiteralPath $cl65).Hash
@@ -95,13 +109,13 @@ $tag = [BitConverter]::ToString($digest, 0, 4).Replace('-', '')
     (Join-Path $projectRoot 'src\kernel\cmdosk-sessions.c') `
     (Join-Path $projectRoot 'src\kernel\cmdosk-bank1.c') `
     (Join-Path $projectRoot 'src\kernel\bank1-gate.s') `
-    (Join-Path $projectRoot 'src\kernel\reu.s') `
     (Join-Path $projectRoot 'src\kernel\reu-volume.c') `
     (Join-Path $projectRoot 'src\kernel\vdc-probe.s')
 if ($LASTEXITCODE -ne 0) { throw "CC65 no pudo compilar CMD-OS." }
 
 $kernelSize = (Get-Item -LiteralPath $program).Length - 2
 & $cl65 -t c128 -O @localeFlags -D "KERNEL_IMAGE_SIZE=$kernelSize" -D "SHELL_IMAGE_SIZE=$shellSize" `
+    -D "REU_DRIVER_SIZE=$reuDriverSize" -D "GEO_DRIVER_SIZE=$geoDriverSize" -D "EXPANDED_PROBE_SIZE=$probeSize" `
     -C (Join-Path $projectRoot 'cfg\cmdos-boot.cfg') -o $boot `
     (Join-Path $projectRoot 'src\runtime\cmdos-boot-crt0.s') `
     (Join-Path $projectRoot 'src\kernel\cmdosk-keyboard.s') `
@@ -131,6 +145,7 @@ if ($residentEnd -lt 0x73FF) {
     $memoryRows += '    {{ TXT_MEM_KERNEL_FREE, 0x{0:X4}, 0x73FF, 1 }},' -f ($residentEnd + 1)
 }
 $memoryRows += '    { TXT_MEM_VIC_BACKUP, 0x0400, 0x05F6, 0 },',
+    '    { "M: DRV", 0x1300, 0x13FF, 0 },',
     '    { TXT_MEM_SHELL_WINDOW, 0x7400, 0xB7FF, 0 },',
     '    { TXT_MEM_KERNEL_STACK, 0xB800, 0xBFFF, 0 },'
 Set-Content -LiteralPath $memoryInclude -Value $memoryRows -Encoding Ascii
@@ -153,7 +168,6 @@ foreach ($app in 'hello', 'mem', 'copy', 'chkdsk', 'help', 'run128', 'run64') {
     $appFlags = @()
     if ($app -eq 'chkdsk') {
         $extraSources += Join-Path $projectRoot 'src\apps\chkdsk-reu.c'
-        $extraSources += Join-Path $projectRoot 'src\kernel\reu.s'
     }
     if ($app -in 'run128', 'run64') {
         $appSource = Join-Path $projectRoot 'src\apps\run-native.c'
@@ -211,6 +225,9 @@ $c1541 = Join-Path $viceBin 'c1541.exe'
     -write $boot boot `
     -write $program kernel `
     -write $shellImage shell `
+    -write $probe ramprobe `
+    -write (Join-Path $buildDir 'reu.drv') reu.drv `
+    -write (Join-Path $buildDir 'geo.drv') geo.drv `
     -write (Join-Path $buildDir 'hello.cmd') hello.cmd `
     -write (Join-Path $buildDir 'mem.cmd') mem.cmd `
     -write (Join-Path $buildDir 'chkdsk.cmd') chkdsk.cmd `

@@ -6,15 +6,9 @@
 #include "../kernel/reu.h"
 #include "chkdsk-reu.h"
 
-#define REU_STATUS (*(volatile unsigned char*)0xDF00)
 #define DMA_READ 0x91
 #define DMA_WRITE 0x90
 #define FAT_PAGE_LINKS 64
-
-extern unsigned char reu_offset[3];
-extern unsigned int reu_length;
-extern void* reu_buffer;
-void __fastcall__ krnl_reu_transfer(unsigned char command);
 
 static unsigned char name_hashes[REU_MAX_SLOTS];
 static unsigned char owned[REU_MAX_BLOCKS / 8];
@@ -24,14 +18,17 @@ static unsigned int total_blocks, first_data, fat_base, page_start;
 static unsigned char dma(unsigned int address, unsigned char bank, void* buffer,
                          unsigned int length, unsigned char command)
 {
-    reu_offset[0] = address;
-    reu_offset[1] = address >> 8;
-    reu_offset[2] = bank;
-    reu_buffer = buffer;
-    reu_length = length;
-    (void)REU_STATUS;
-    krnl_reu_transfer(command);
-    return (REU_STATUS & 0x60) == 0x40;
+    KRNL_REQUEST.x = address;
+    KRNL_REQUEST.y = address >> 8;
+    KRNL_REQUEST.device = bank;
+    KRNL_REQUEST.style = command;
+    KRNL_REQUEST.count = length;
+    if (command == DMA_WRITE) memcpy(KRNL_REQUEST.data, buffer, length);
+    KRNL_REQUEST.operation = KRNL_EXPANDED_RAW;
+    ((void (*)(void))0x0E00)();
+    if (!KRNL_REQUEST.result) return 0;
+    if (command == DMA_READ) memcpy(buffer, KRNL_REQUEST.data, length);
+    return 1;
 }
 
 static unsigned char directory_io(unsigned int index, ReuRecord* entry,

@@ -247,6 +247,15 @@ void krnl_disk_dispatch(void)
             KRNL_REQUEST.result = reu_detected;
             KRNL_REQUEST.x = mounted;
             KRNL_REQUEST.count = reu_slots;
+            KRNL_REQUEST.style = expanded_hardware;
+            break;
+        case KRNL_EXPANDED_RAW:
+            if (mounted && KRNL_REQUEST.count <= KRNL_BUFFER_SIZE &&
+                (KRNL_REQUEST.style == 0x90 || KRNL_REQUEST.style == 0x91))
+                KRNL_REQUEST.result = krnl_expanded_transfer(
+                    KRNL_REQUEST.x | ((unsigned int)KRNL_REQUEST.y << 8),
+                    KRNL_REQUEST.device, KRNL_REQUEST.data, KRNL_REQUEST.count,
+                    KRNL_REQUEST.style);
             break;
         case KRNL_REU_RESCAN:
             krnl_reu_invalidate_cache();

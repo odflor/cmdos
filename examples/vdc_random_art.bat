@@ -1,2 +1,3 @@
-cl65 -O -t c128 vdc_random_art.c -o vdc_random_art.prg
-pause
+@echo off
+call "%~dp0common\build-c128.cmd" "%~dp0vdc_random_art.c" "%~dp0vdc_random_art.prg"
+exit /b %errorlevel%

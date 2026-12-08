@@ -272,9 +272,8 @@ static unsigned char iec_file_type(char* name, unsigned char fold_prg)
     return type;
 }
 
-unsigned char reu_detected, reu_slots;
+unsigned char reu_detected, reu_slots, expanded_hardware;
 static unsigned char vdc_vram_kib;
-unsigned char krnl_reu_probe(void);
 unsigned char krnl_vdc_vram_kib(void);
 unsigned char krnl_reu_mount(void);
 void krnl_reu_format(void);
@@ -447,8 +446,9 @@ void main(void)
     vdc_vram_kib = krnl_vdc_vram_kib();
     cputs(vdc_vram_kib == 64 ? "64 KB" : "16 KB");
     cputs(TXT_BOOT_VRAM);
-    reu_detected = krnl_reu_probe();
-    CMDOS_BOOT_STATUS(reu_detected);
+    result = CMDOS_BOOT_STATUS();
+    reu_detected = (unsigned char)result;
+    expanded_hardware = result >> 8;
     if (reu_detected > 1) {
         reu_slots = reu_detected >= 16 ? 255 : (reu_detected << 4) - 1;
         mounted = krnl_reu_mount();

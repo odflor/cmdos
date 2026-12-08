@@ -3,6 +3,14 @@ param(
     [string] $ViceHome = 'D:\Program Files (x86)\GTK3VICE-3.9-win64'
 )
 $ErrorActionPreference = 'Stop'
+if (!$PSBoundParameters.ContainsKey('ViceHome') -and !(Test-Path "$ViceHome\bin\c1541.exe")) {
+    $ViceHome = if (Test-Path 'D:\temp\GTK3VICE-3.9-win64\bin\c1541.exe') {
+        'D:\temp\GTK3VICE-3.9-win64'
+    } else { 'C:\GTK3VICE-3.7-win32' }
+}
+if (!$PSBoundParameters.ContainsKey('Cc65Home') -and !(Test-Path "$Cc65Home\bin\cl65.exe")) {
+    $Cc65Home = if (Test-Path 'D:\temp\cc65\bin\cl65.exe') { 'D:\temp\cc65' } else { 'C:\cc65' }
+}
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $build = Join-Path $root 'build'
 $source = Join-Path $root 'src\lander.c'

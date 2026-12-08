@@ -6,6 +6,11 @@
 #define REU_END_OF_CHAIN 0xffffu
 #define REU_MAX_BLOCKS 32768u
 #define REU_MAX_SLOTS 255
+#define EXPANDED_DRIVER_ADDRESS 0x1300u
+#define EXPANDED_DRIVER_ENTRY 0x1307u
+
+unsigned char krnl_expanded_transfer(unsigned int address, unsigned char bank,
+                                     void* buffer, unsigned int size, unsigned char command);
 
 typedef struct {
     char name[16];

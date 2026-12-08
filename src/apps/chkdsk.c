@@ -208,8 +208,8 @@ static int check_memory(void)
     ok = chkdsk_reu(KRNL_REQUEST.result, KRNL_REQUEST.count, &report);
     call(KRNL_REU_RESCAN);
     if (!ok) {
-        cputs(MSG("REU transfer failed. Check incomplete.\r\n",
-                  "Fallo la transferencia REU. Revision incompleta.\r\n"));
+        cputs(MSG("Expanded memory transfer failed. Check incomplete.\r\n",
+                  "Fallo la transferencia de M:. Revision incompleta.\r\n"));
         return 1;
     }
     cprintf(MSG("Files: %u. Entries fixed: %u. Shortened: %u. Blocks freed: %u.\r\n",

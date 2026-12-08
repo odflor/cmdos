@@ -49,13 +49,16 @@ if ($LASTEXITCODE -ne 0) {
     throw 'No se pudieron descargar las referencias remotas.'
 }
 
-$pending = git rev-list --count origin/main..HEAD
-if ($LASTEXITCODE -ne 0) {
-    throw 'No se pudo comparar main con origin/main.'
-}
-if ($pending -eq '0') {
-    Write-Host 'No hay commits locales pendientes de subir.' -ForegroundColor Yellow
-    exit 0
+git show-ref --verify --quiet refs/remotes/origin/main
+if ($LASTEXITCODE -eq 0) {
+    $pending = git rev-list --count origin/main..HEAD
+    if ($LASTEXITCODE -ne 0) {
+        throw 'No se pudo comparar main con origin/main.'
+    }
+    if ($pending -eq '0') {
+        Write-Host 'No hay commits locales pendientes de subir.' -ForegroundColor Yellow
+        exit 0
+    }
 }
 
 Write-Host 'Subiendo cambios a origin/main...' -ForegroundColor Cyan

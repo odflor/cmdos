@@ -95,7 +95,9 @@ int main(void)
     KRNL_REQUEST.operation = KRNL_REU_STATUS;
     ((void (*)(void))0x0E00)();
     if (KRNL_REQUEST.result > 1) {
-        cprintf("REU: %u KiB\r\n", KRNL_REQUEST.result == KRNL_REU_16MIB ? 16384u :
+        cprintf("%s: %u KiB\r\n",
+                KRNL_REQUEST.style == KRNL_EXPANDED_GEO ? "GeoRAM/NeoRAM" : "REU",
+                KRNL_REQUEST.result == KRNL_REU_16MIB ? 16384u :
                 (unsigned int)KRNL_REQUEST.result << 6);
     } else {
         cputs(TXT_MEM_REU_ABSENT);

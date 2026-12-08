@@ -104,7 +104,7 @@
 #define HELP_MEMORY \
     "Command-OS - EXPANDED MEMORY Y SESIONES\r\n" \
     "\r\n" \
-    "FORMAT M: inicializa la REU. /F reformatea tras confirmar.\r\n" \
+    "FORMAT M: inicializa REU o GeoRAM/NeoRAM. /F permite reformatear.\r\n" \
     "M: selecciona Expanded Memory. Guarda archivos y sesiones .swp.\r\n" \
     "Los archivos de M: se asignan en bloques de 512 bytes.\r\n" \
     "Alt+Tab o Ctrl+Y abre el menu de sesiones con M: montada.\r\n" \
@@ -113,7 +113,7 @@
     "El nombre de la sesion empieza con el del ejecutable, como compose0.\r\n" \
     "Descartar elimina una sesion suspendida tras confirmar.\r\n" \
     "Esc vuelve a la pantalla anterior. Cierra los canales antes de cambiar.\r\n" \
-    "Si la REU conserva los datos al reiniciar, puedes reanudar las sesiones.\r\n"
+    "Si la memoria expandida conserva los datos, puedes reanudar las sesiones.\r\n"
 
 #define HELP_NEXT "\r\nEnter: siguiente    Esc: volver"
 #define HELP_END "\r\nEnter o Esc: volver"

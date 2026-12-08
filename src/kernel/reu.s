@@ -1,5 +1,4 @@
 .export _krnl_reu_probe
-.export _krnl_reu_transfer, _reu_offset, _reu_buffer, _reu_length
 
 .bss
 saved: .res 9
@@ -7,9 +6,6 @@ sample: .res 8
 low: .res 1
 high: .res 2
 probe_bank: .res 1
-_reu_buffer: .res 2
-_reu_offset: .res 3
-_reu_length: .res 2
 
 .code
 ; Capacity in 64 KiB banks. $FF represents 256 banks (16 MiB).
@@ -39,8 +35,16 @@ save:   lda $df02,x
         sta $df09
         sta $df0a
         tax
+        sta probe_bank
+        lda $df00
         lda #$91
         jsr dma
+        ; GeoRAM mirrors its selectors into I/O2 on some implementations.
+        ; A responding register alone does not establish REU DMA support.
+        lda $df00
+        and #$60
+        cmp #$40
+        bne restore_registers
         lda sample
         sta low
         lda #1
@@ -114,27 +118,4 @@ dma:
         ldy #2
         sty $df07
         sta $df01
-        rts
-
-; Fastcall command: $90 writes, $91 reads. A zero length is a no-op.
-; Load the seven contiguous REU registers from the transfer parameters.
-_krnl_reu_transfer:
-        ldx _reu_length
-        bne transfer
-        ldx _reu_length+1
-        beq no_transfer
-transfer:
-        pha
-        ldx #6
-load_register:
-        lda _reu_buffer,x
-        sta $df02,x
-        dex
-        bpl load_register
-        ldx #0
-        stx $df09
-        stx $df0a
-        pla
-        sta $df01
-no_transfer:
         rts
