@@ -2,7 +2,7 @@
 
 [Lineamientos en español](lineamientos-cmd-os-es.md) · [English README](../README.md)
 
-This document records the project's decisions, current interfaces, and proposed next steps. The shell identifies itself as **CMD-OS 0.7.0**. Use the source code as the reference for the current implementation.
+This document records the project's decisions, current interfaces, and proposed next steps. The shell identifies itself as **CMD-OS 1.0.0**. Use the source code as the reference for the current implementation.
 
 ## Design and follow-up work
 
@@ -250,7 +250,12 @@ Adjust the tool paths to match the installation. Check the build with `DIR`, `HE
 - HELP has seven bilingual topic pages. PLAY moved to Bank 1 with a 33 KiB song buffer and preserves the display on return. VICE verified mono and stereo displays, BASIC compilation and launching, batch continuation, drive prefixes, wildcard deletion, and HELP navigation.
 - Outstanding work includes real C128 testing of RUN128, end-to-end verification of quoted native filenames, comparison of SID timing and modulation with historical players, and cross-bank resource lending.
 
-## Suggested development order
+## CMD-OS 1.0.0 and remaining work
+
+- Version 1.0.0 includes CHKDSK for IEC and M:, optional REU and GeoRAM drivers, and the six VICE launchers. Both language editions boot without loading an expansion driver when no supported hardware responds.
+- VICE verified the driver selected by each launcher, M: formatting, a file round trip checked by hash, and CHKDSK on both emulated expansions. The physical NeoRAM Remix test remains open.
+
+### Suggested development order
 
 1. Fix keyboard mappings that cause issues on a real C128.
 2. Move Bank 0 applications toward shared services and define how to lend and reclaim RAM across banks.

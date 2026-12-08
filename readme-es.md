@@ -1,4 +1,4 @@
-# Command-OS (cmd-os)
+# CMD-OS 1.0.0
 
 [English README](README.md) · [Lineamientos de trabajo](doc/lineamientos-cmd-os-es.md)
 

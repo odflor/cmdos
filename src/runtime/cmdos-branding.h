@@ -4,7 +4,7 @@
 #include <c128.h>
 #include "cmdos-progress.h"
 
-#define CMDOS_VERSION "0.7.0"
+#define CMDOS_VERSION "1.0.0"
 #define CMDOS_LOGO_PIXEL 0xA2
 #define CMDOS_LOGO_WIDTH 41
 
