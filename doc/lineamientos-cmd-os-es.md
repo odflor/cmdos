@@ -279,6 +279,18 @@ Adaptar las rutas a la instalación de cada equipo. Para comprobar la compilaci�
 - HELP tiene siete páginas temáticas en ambos idiomas. PLAY pasó al banco 1 con un búfer de 33 KiB y conserva la salida al volver. Se verificaron en VICE las barras mono y estéreo, la compilación y ejecución de BASIC, la continuación de lotes, los prefijos de unidad, el borrado con comodines y la navegación de HELP.
 - Queda pendiente probar RUN128 en una C128 real, verificar de extremo a extremo los nombres nativos entre comillas, comparar la temporización y modulación del SID con reproductores históricos y definir el préstamo de recursos entre bancos.
 
+## Versionado después de la salida a producción
+
+CMD-OS 1.0.0 es la primera versión de producción. El próximo cambio que afecte cualquiera de los siguientes componentes se publicará como **CMD-OS 1.5.0**.
+
+- El kernel de CMD-OS.
+- La ABI entre el kernel y las aplicaciones.
+- El formato del disco M:.
+- Las cabeceras de los ejecutables CMDP.
+- Las cabeceras de los programas compilados de CMD-OS BASIC.
+
+Esta regla fija la versión de la próxima publicación que incluya uno de esos cambios. La numeración de la ABI y de los formatos sigue su propio contrato.
+
 ## CMD-OS 1.0.0 y pendientes
 
 - La versión 1.0.0 incluye CHKDSK para IEC y M:, los controladores opcionales de REU y GeoRAM y los seis lanzadores de VICE. Ambas ediciones arrancan sin cargar controladores de expansión cuando no responde hardware compatible.

@@ -250,6 +250,18 @@ Adjust the tool paths to match the installation. Check the build with `DIR`, `HE
 - HELP has seven bilingual topic pages. PLAY moved to Bank 1 with a 33 KiB song buffer and preserves the display on return. VICE verified mono and stereo displays, BASIC compilation and launching, batch continuation, drive prefixes, wildcard deletion, and HELP navigation.
 - Outstanding work includes real C128 testing of RUN128, end-to-end verification of quoted native filenames, comparison of SID timing and modulation with historical players, and cross-bank resource lending.
 
+## Versioning after the production release
+
+CMD-OS 1.0.0 is the first production release. The next change affecting any of the following components will be released as **CMD-OS 1.5.0**.
+
+- The CMD-OS kernel.
+- The ABI between the kernel and applications.
+- The M: disk format.
+- CMDP executable headers.
+- Headers of compiled CMD-OS BASIC programs.
+
+This rule sets the release version for the next update that includes one of these changes. ABI and format version numbers follow their own contracts.
+
 ## CMD-OS 1.0.0 and remaining work
 
 - Version 1.0.0 includes CHKDSK for IEC and M:, optional REU and GeoRAM drivers, and the six VICE launchers. Both language editions boot without loading an expansion driver when no supported hardware responds.
