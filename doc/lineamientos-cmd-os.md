@@ -254,12 +254,17 @@ Adjust the tool paths to match the installation. Check the build with `DIR`, `HE
 
 - Version 1.0.0 includes CHKDSK for IEC and M:, optional REU and GeoRAM drivers, and the six VICE launchers. Both language editions boot without loading an expansion driver when no supported hardware responds.
 - VICE verified the driver selected by each launcher, M: formatting, a file round trip checked by hash, and CHKDSK on both emulated expansions. The physical NeoRAM Remix test remains open.
+- GeoRAM launchers default to 4 MiB and REU launchers default to 16 MiB. Both mount the music disk in B: and enable the second SID at `$D420`.
+- If the final 16 KiB of M: are free, the kernel reserves them for the session to reload the shell after Bank 0 programs. The reservation reduces free space in `DIR` and preserves the on-disk FAT. After formatting M:, the first reload from A: fills the cache. VICE verified running HELLO from M: and returning to the prompt with the A: disk removed, with both REU and GeoRAM.
+- CLR/HOME goes to the start in EDIT, BASIC and COMPOSE. Ctrl+U and Ctrl+D appear in all three menus. COMPOSE pages across patterns. In EDIT and BASIC, Mark F5 heads the Copy, Cut and Paste group.
+- In BASIC, Ctrl+R compiles, saves and immediately runs the generated PRG. Ctrl+B still confirms a successful build. `PRINT` returns to column 0 on the next row. A final semicolon leaves the cursor in place for the next print.
+- The Spanish [illustrated manual](CMD-OS_1.0.0_Manual_del_usuario.pdf) is maintained in [HTML](CMD-OS_1.0.0_Manual_del_usuario.html). It uses real VICE captures and supersedes the previous manual.
 
 ### Suggested development order
 
 1. Fix keyboard mappings that cause issues on a real C128.
 2. Move Bank 0 applications toward shared services and define how to lend and reclaim RAM across banks.
-3. Test batch files with more applications before optimizing them. Evaluate a private SHELL cache in the REU to avoid IEC reloads when a CMDP uses Bank 0.
+3. Test batch files with more applications before optimizing them. The shell cache already accelerates Bank 0 returns on mounted M:.
 4. Review swap performance with a REU later.
 5. Verify NeoRAM Remix detection and M: operation on a physical C128. VICE verified both languages with no expansion, GeoRAM at 512 KiB and 2 MiB, and REU at 128 KiB and 16 MiB.
 6. Test RUN128 on a real C128 and verify RUN128 and RUN64 with quoted filenames containing spaces and other accepted characters.

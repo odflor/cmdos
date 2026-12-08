@@ -422,12 +422,15 @@ static unsigned char load_shell(void)
     unsigned char language;
     int size;
 
+    if (krnl_reu_shell_cache(0)) return 1;
     if (cbm_open(PROGRAM_LFN, 8, CBM_READ, "shell")) return 0;
     size = cbm_read(PROGRAM_LFN, &language, 1);
     if (size == 1 && language == CMDOS_LANGUAGE_ID)
         size = cbm_read(PROGRAM_LFN, (void*)CMDP_BANK0_START, SHELL_IMAGE_SIZE);
     cbm_close(PROGRAM_LFN);
-    return size == SHELL_IMAGE_SIZE;
+    if (size != SHELL_IMAGE_SIZE) return 0;
+    krnl_reu_shell_cache(1);
+    return 1;
 }
 
 void main(void)
@@ -452,6 +455,7 @@ void main(void)
     if (reu_detected > 1) {
         reu_slots = reu_detected >= 16 ? 255 : (reu_detected << 4) - 1;
         mounted = krnl_reu_mount();
+        krnl_reu_shell_cache(1);
     }
     krnl_session_boot_notice();
     CMDOS_SHELL_HISTORY[0] = 0;

@@ -2,6 +2,8 @@
 
 [Español](readme-es.md) · [Developer guidelines](doc/lineamientos-cmd-os.md)
 
+[Illustrated user manual in Spanish (PDF)](doc/CMD-OS_1.0.0_Manual_del_usuario.pdf)
+
 ## 1. Overview
 
 Command-OS is a DOS-style working environment for the Commodore 128 in native mode. It boots from a D71 disk image on a 1571 at IEC device 8, uses the 80-column VDC display, and runs the CPU at 2 MHz. At startup, it reports installed video memory and the detected REU or GeoRAM-compatible expansion.
@@ -46,12 +48,14 @@ Store a batch file as SEQ with a `.bat` extension and run it by name or with `RU
 
 - **F1** opens the file dialog. Choose a drive with **F2**, then press **F1** or Enter on an empty name for its SEQ list. The save dialog also offers **F2** to change the drive.
 - **F3** saves. **F7** opens the File, Edit, and Help menus. **HELP** or **Help → Help** opens a yellow help window. **Help → About** shows the program name and the credit “Made by Crazy Retro Boy”.
-- **F2/F4** move to the start/end of the document. **F6/F8** move to the start/end of the current screen line. **Ctrl+U/Ctrl+D** move up/down a page. **Tab** inserts four spaces.
+- **F2/F4** move to the start/end of the document. **F6/F8** move to the start/end of the current screen line. **Ctrl+U/Ctrl+D** move up/down a page and are also available in **F7 → Edit**. **Tab** inserts four spaces.
 - **F5** marks the beginning of a selection. Move the cursor, then use **Ctrl+C**, **Ctrl+X**, or **Ctrl+V** to copy, cut, or paste. The clipboard holds 512 bytes. **Esc** cancels the selection.
 
 ### Using M: and switching sessions
 
 `M:` allocates 512-byte blocks for files and sessions. A 128 KiB REU provides 126.5 KiB of usable space, while a 16 MiB REU provides 16,312 KiB. Each file can hold up to 65,535 bytes. `DIR` shows each file's size along with allocated and free space. Run `FORMAT M:` to initialize a volume that uses the previous format.
+
+When the last 16 KiB of a mounted `M:` are free, CMD-OS uses them to cache the shell. Returning from a Bank 0 program then reloads the shell from expanded memory. The cache reduces the capacity reported by `DIR` while active. CMD-OS can still reload from drive A: when the cache is unavailable.
 
 With `M:` mounted, press **Alt+Tab** from EDIT, COMPOSE, or the shell to open **Switch session**. Use **Ctrl+Y** in VICE if the host captures Alt+Tab. From either application, choose **Shell** or another suspended session. Session slots use the executable name and an index, such as `compose0`. From the shell, you can resume a session or select **Discard** and confirm its removal. The session dialogs show the available keys in their footers. Saving and restoring a session shows a 46-character multicolor bar with a percentage. **Esc** returns to the active screen. Close open disk channels before switching sessions. If expanded memory retains its contents across a restart, Command-OS announces sessions compatible with the running build and language.
 
@@ -92,11 +96,11 @@ The default launcher opens the English edition. Run `run-vice-es` or pass
 | --- | --- | --- |
 | None | `run-vice` | `run-vice-es` |
 | REU, 16 MiB by default | `run-vice-reu` | `run-vice-reu-es` |
-| GeoRAM for NeoRAM Remix, 2 MiB by default | `run-vice-georam` | `run-vice-georam-es` |
+| GeoRAM, 4 MiB by default | `run-vice-georam` | `run-vice-georam-es` |
 
-Use `-ReuSize` or `-GeoRamSize` to select capacity in KiB. The GeoRAM launcher accepts 512, 1024 and 2048 KiB to match the NeoRAM Remix configurations. At boot, a temporary probe tests REU DMA first, then GeoRAM. The OS loads neither driver when no supported cartridge responds.
+Use `-ReuSize` or `-GeoRamSize` to select capacity in KiB. The GeoRAM launcher accepts 512, 1024, 2048 and 4096 KiB. Use 512, 1024 or 2048 KiB to match a physical NeoRAM Remix. At boot, a temporary probe tests REU DMA first, then GeoRAM. The OS loads neither driver when no supported cartridge responds.
 
-The six launchers were tested in VICE. With either expansion active, `FORMAT M:`, a file copy to and from `M:`, and `CHKDSK M:` were verified. The NeoRAM Remix cartridge still needs a physical C128 test. The versioned 0.7.0 manual describes that release. Use this README and the built-in `HELP` for current behavior.
+The six launchers were tested in VICE. With either expansion active, `FORMAT M:`, a file copy to and from `M:`, and `CHKDSK M:` were verified. The NeoRAM Remix cartridge still needs a physical C128 test.
 
 The build creates `build/cmd-os.d71` and `build/cmd-os-es.d71` with the boot sector, `boot`, `kernel`, and `shell`. It packages EDIT, BASIC, BASRUN, COMPOSE and PLAY in Bank 1, and the shell utilities and native launchers in Bank 0. Both editions contain `circuit.bas` and `sky-arc.bas` as SEQ files. Musical examples go on `build/music.d71` at B:.
 

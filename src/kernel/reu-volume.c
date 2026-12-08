@@ -8,6 +8,7 @@ static ReuRecord record;
 static unsigned int total_blocks, first_data, next_free, fat_base;
 static unsigned int cursor_block;
 static unsigned char cursor_slot, cursor_index;
+static unsigned char shell_cached;
 static const unsigned char signature[] = {0x43, 0x4d, 0x4f, 0x53, 3};
 char reu_dir_name[17];
 unsigned char reu_dir_type;
@@ -56,6 +57,30 @@ static unsigned char set_link(unsigned int block, unsigned int value)
 {
     unsigned int address = fat_base + (block << 1);
     return krnl_expanded_transfer(address, address < fat_base, &value, sizeof(value), 0x90);
+}
+
+/* Reserve the last 16 KiB only while a clean copy is held there. The
+ * persisted FAT stays unchanged and old volumes retain their geometry. */
+unsigned char __fastcall__ krnl_reu_shell_cache(unsigned char write)
+{
+    unsigned int block;
+    unsigned char count;
+
+    if (!mounted) return 0;
+    if (write) {
+        block = total_blocks;
+        for (count = 32; count; --count)
+            if (link(--block)) return 0;
+        total_blocks = block;
+        next_free = first_data;
+        shell_cached = 1;
+    }
+    if (!shell_cached) return 0;
+    if (block_dma(total_blocks, 0, (void*)CMDP_BANK0_START, SHELL_IMAGE_SIZE,
+                  write ? 0x90 : 0x91)) return 1;
+    total_blocks += 32;
+    shell_cached = 0;
+    return 0;
 }
 
 static unsigned int allocate(void)
@@ -211,6 +236,7 @@ unsigned int krnl_reu_used_blocks(void)
 unsigned char krnl_reu_mount(void)
 {
     unsigned char header[6];
+    shell_cached = 0;
     total_blocks = reu_detected == KRNL_REU_16MIB ? REU_MAX_BLOCKS :
                    (unsigned int)reu_detected << 7;
     fat_base = ((unsigned int)reu_slots + 1) * REU_DIRECTORY_STRIDE;

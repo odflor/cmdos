@@ -14,9 +14,9 @@ Use `circuit` at the prompt or as a command in a `.bat` file. CMD-OS looks for `
 
 `circuit.bas` is a snake game about collecting relays with W/A/S/D. `sky-arc.bas` is a two-player contest to service a weather beacon. A/D adjusts horizontal speed, W/S adjusts lift, and Space launches. The first team to service three beacons wins.
 
-**Ctrl+R** or **F7 → Run → Run** compiles the current buffer using the same dialogs as **Compile**. BASIC automatically replaces an existing `.prg` once the new file is saved. BASIC runs the program after the file is written successfully and you dismiss the result. You can test changes to a named source before saving them. Press **Esc** during execution or **Enter** when it finishes to return to the editor. Running from the editor supports up to seven arrays per program. Use `BASRUN` for programs that use more.
+**Ctrl+R** or **F7 → Run → Run** compiles the current buffer, saves the `.prg`, and runs it immediately. BASIC automatically replaces an existing `.prg` once the new file is saved. Compile and write errors still open a dialog. You can test changes to a named source before saving them. Press **Esc** during execution or **Enter** when it finishes to return to the editor. Running from the editor supports up to seven arrays per program. Use `BASRUN` for programs that use more.
 
-In **F7 → Edit**, **F6** and **F8** move to the start and end of the line. **F2** and **F4** move to the start and end of the program. **F5** marks the start of a selection.
+In **F7 → Edit**, **F6** and **F8** move to the start and end of the line. **F2** and **F4** move to the start and end of the program. **Ctrl+U** moves up one page and **Ctrl+D** moves down one page. **F5** marks the start of a selection.
 
 ## Language
 
@@ -29,7 +29,7 @@ Use one statement per line with strictly increasing numeric labels from 1 throug
 | `= <> < <= > >=` | Comparisons yield 1 or 0. Parentheses group expressions. |
 | `IF A>4 THEN 100`, `GOTO 100` | Branch to an existing line label. |
 | `GOSUB 100`, `RETURN` | Call and return from a subroutine, up to 32 nested calls. |
-| `PRINT "Score ";A` | Print text and numbers. A final semicolon suppresses the newline. |
+| `PRINT "Score ";A` | Print text and numbers, then move to column 0 of the next row. A final semicolon keeps the cursor on the same line. |
 | `CLS`, `LOCATE 4,10` | Clear the screen or position the cursor at row 4, column 10. Coordinates start at 1. |
 | `K=KEY()`, `R=RND(10)`, `WAIT 5` | Consume a pending PETSCII key or get 0, generate a number from 0 through 9, or wait five video frames. |
 | `REM comment`, `END` | Add a comment or end execution. An apostrophe also starts a comment. |

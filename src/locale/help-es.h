@@ -57,6 +57,7 @@
     "Archivo > Guardar como permite cambiar de nombre o unidad.\r\n" \
     "F2/F4: inicio y fin del documento. F6/F8: inicio y fin de la fila.\r\n" \
     "Ctrl+U/Ctrl+D: pagina anterior/siguiente. Tab inserta cuatro espacios.\r\n" \
+    "CLR/HOME va al inicio en EDIT, BASIC y COMPOSE.\r\n" \
     "F5 marca el inicio de la seleccion. Esc cancela la marca.\r\n" \
     "Ctrl+C/Ctrl+X/Ctrl+V: copiar, cortar y pegar. Portapapeles: 512 bytes.\r\n" \
     "\r\n" \
@@ -70,6 +71,7 @@
     "\r\n" \
     "BASIC [archivo.bas] edita fuentes SEQ. Extension por defecto: .bas.\r\n" \
     "Guarda con F3 para dar nombre a una fuente nueva antes de compilar.\r\n" \
+    "Ctrl+U/Ctrl+D retroceden o avanzan una pagina en el editor.\r\n" \
     "F7 > Run > Compilar (Ctrl+B) genera un .prg de p-code.\r\n" \
     "F7 > Run > Ejecutar (Ctrl+R) compila, guarda el .prg y lo ejecuta.\r\n" \
     "El .prg existente se reemplaza cuando se guarda el nuevo.\r\n" \
@@ -91,6 +93,7 @@
     "512 filas editables. Si el tema es mas largo, se importa su comienzo.\r\n" \
     "F7 abre menus. F1 Abrir, F3 Guardar, F5 Escuchar. Esc detiene el audio.\r\n" \
     "F2/F4 van a los extremos del tema. F6/F8 van a la primera/ultima voz.\r\n" \
+    "Ctrl+U/Ctrl+D retroceden o avanzan 16 filas entre patrones.\r\n" \
     "Z S X D C V G B H N J M introducen notas. < y > cambian de octava.\r\n" \
     "Espacio corta una nota. DEL borra la celda. +/- cambia los BPM.\r\n" \
     "Ctrl+I alarga una nota. Ctrl+K quita filas vacias debajo de la nota.\r\n" \

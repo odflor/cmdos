@@ -22,18 +22,18 @@ static char compile_status[40];
 #define EDIT_BAR " Archivo   Edicion   Run       Ayuda    CMD-OS / BASIC        F7 MENU"
 #define COMPILE_MENU "Compilar Ctrl+B\0"
 #define RUN_MENU "Ejecutar Ctrl+R\0"
-#define NAV_MENU "Inicio linea F6\0Fin linea F8\0Inicio programa F2\0Fin programa F4\0\0"
+#define NAV_MENU "Inicio linea F6\0Fin linea F8\0Inicio programa F2\0Fin programa F4\0"
 #define BASIC_HELP_TITLE " Ayuda de BASIC"
-#define COMPILE_HELP " Ctrl+B Compilar .prg   Ctrl+R Compilar y ejecutar"
-#define BASIC_FILE_HELP " Menu Run: Compilar / Ejecutar. F3 guarda la fuente .bas."
+#define COMPILE_HELP " Ctrl+B Compilar   Ctrl+R Compilar y ejecutar"
+#define BASIC_FILE_HELP " F3 Guarda .bas"
 #define COMPILE_ERROR "Error en linea "
-#define COMPILE_NAME "Guarda la fuente .bas con F3."
+#define COMPILE_NAME "Guarda el .bas con F3."
 #define COMPILE_DONE "Compilado: "
 #else
 #define EDIT_BAR " File      Edit      Run       Help     CMD-OS / BASIC        F7 MENU"
 #define COMPILE_MENU "Compile Ctrl+B\0"
 #define RUN_MENU "Run Ctrl+R\0"
-#define NAV_MENU "Line start F6\0Line end F8\0Program start F2\0Program end F4\0\0"
+#define NAV_MENU "Line start F6\0Line end F8\0Program start F2\0Program end F4\0"
 #define BASIC_HELP_TITLE " BASIC Help"
 #define COMPILE_HELP " Ctrl+B Compile .prg   Ctrl+R Compile and run"
 #define BASIC_FILE_HELP " Run menu: Compile / Run. F3 saves the .bas source."
@@ -255,10 +255,24 @@ static void page(unsigned char down)
 {
     unsigned char rows = ROWS;
     unsigned int before;
+#ifdef CMDOS_BASIC_EDITOR
+    unsigned int previous, current, seek = 0;
+    unsigned char visible_row = edit_y - DOCUMENT_TOP;
+#endif
+
     do {
         before = head;
         vertical(down);
     } while (head != before && --rows);
+#ifdef CMDOS_BASIC_EDITOR
+    current = cursor_row(0, &previous);
+    top = 0;
+    while (seek < current) {
+        next_row(&seek);
+        if (visible_row) --visible_row;
+        else next_row(&top);
+    }
+#endif
 }
 
 static void copy_selection(unsigned char cut)
@@ -882,12 +896,13 @@ static void compile_document(unsigned char execute)
         strcat(compile_status, name);
         status = compile_status;
     }
-    compile_notice();
     if (execute && published == 1) {
         call(KRNL_TUI_CLEAR);
         basic_vm_run(compiled, size);
         call(KRNL_TUI_CLEAR);
         memset(screen, 0, sizeof(screen));
+    } else {
+        compile_notice();
     }
 }
 #endif
@@ -897,37 +912,48 @@ static unsigned char menu(void)
     static const unsigned char definition[] =
 #ifdef CMDOS_BASIC_EDITOR
         "\x04\x00\x06" TXT_EDIT_MENU_FILE
-        "\x0a\x0c" NAV_MENU TXT_EDIT_MENU_EDIT
+        "\x0a\x0d" NAV_MENU TXT_EDIT_MENU_PAGES TXT_EDIT_MENU_EDIT
         "\x14\x02" COMPILE_MENU RUN_MENU
         "\x1e\x02" TXT_EDIT_MENU_HELP;
 #else
         "\x03\x00\x06" TXT_EDIT_MENU_FILE
-        "\x0a\x07" TXT_EDIT_MENU_EDIT
+        "\x0a\x09" TXT_EDIT_MENU_PAGES TXT_EDIT_MENU_EDIT
         "\x14\x02" TXT_EDIT_MENU_HELP;
 #endif
     static const unsigned char actions[] = {
         0,
         MENU_NEW, CH_F1, CH_F3, MENU_SAVE_AS, 0, MENU_EXIT,
 #ifdef CMDOS_BASIC_EDITOR
-        CH_F6, CH_F8, CH_F2, CH_F4, 0,
+        CH_F6, CH_F8, CH_F2, CH_F4,
 #endif
-        CH_F5, 0, KEY_COPY, KEY_CUT, KEY_PASTE, 0, CH_DEL,
+        KEY_PAGE_UP, KEY_PAGE_DOWN,
+        0, CH_F5, KEY_COPY, KEY_CUT, KEY_PASTE, 0, CH_DEL,
 #ifdef CMDOS_BASIC_EDITOR
         KEY_COMPILE, KEY_RUN,
 #endif
         MENU_HELP, MENU_ABOUT
     };
     unsigned char row;
+#ifdef CMDOS_BASIC_EDITOR
+    unsigned int offset;
 
-#if CMDOS_LANGUAGE_ID == 2 || defined(CMDOS_BASIC_EDITOR)
+    _Static_assert(sizeof(definition) <= KRNL_MENU_MAX_SIZE, "Editor menu exceeds staging buffer");
+#else
     _Static_assert(sizeof(definition) > KRNL_BUFFER_SIZE, "EDIT menu must use two chunks");
     _Static_assert(sizeof(definition) <= 2 * KRNL_BUFFER_SIZE, "EDIT menu must fit two chunks");
-#else
-    _Static_assert(sizeof(definition) <= KRNL_BUFFER_SIZE, "EDIT menu must fit one chunk");
 #endif
     KRNL_REQUEST.y = 1;
     KRNL_REQUEST.style = 22;
-#if CMDOS_LANGUAGE_ID == 2 || defined(CMDOS_BASIC_EDITOR)
+#ifdef CMDOS_BASIC_EDITOR
+    for (offset = 0; offset < sizeof(definition); offset += KRNL_REQUEST.count) {
+        KRNL_REQUEST.x = offset == 0;
+        KRNL_REQUEST.count = sizeof(definition) - offset > KRNL_BUFFER_SIZE
+            ? KRNL_BUFFER_SIZE : sizeof(definition) - offset;
+        memcpy(KRNL_REQUEST.data, definition + offset, KRNL_REQUEST.count);
+        call(KRNL_TUI_MENU_CHUNK);
+        if (KRNL_REQUEST.result != 1) return 0;
+    }
+#else
     KRNL_REQUEST.x = 1;
     KRNL_REQUEST.count = KRNL_BUFFER_SIZE;
     memcpy(KRNL_REQUEST.data, definition, KRNL_BUFFER_SIZE);
@@ -936,17 +962,14 @@ static unsigned char menu(void)
     KRNL_REQUEST.count = sizeof(definition) - KRNL_BUFFER_SIZE;
     memcpy(KRNL_REQUEST.data, definition + KRNL_BUFFER_SIZE, KRNL_REQUEST.count);
     call(KRNL_TUI_MENU_CHUNK);
-    KRNL_REQUEST.count = 0;
-#else
-    KRNL_REQUEST.count = sizeof(definition);
-    memcpy(KRNL_REQUEST.data, definition, sizeof(definition));
 #endif
+    KRNL_REQUEST.count = 0;
     call(KRNL_TUI_MENU);
     for (row = 1; row <=
 #ifdef CMDOS_BASIC_EDITOR
-        14
+        15
 #else
-        9
+        11
 #endif
         ; ++row) {
         screen[row][CACHE_VALID] = 0;
@@ -1013,8 +1036,8 @@ int main(void)
             case KEY_RUN: compile_document(1); break;
 #endif
             case CH_F1: case 15: selection = NO_SELECTION; read_document(); break;
-            case CH_F2: move_to(0); break;
-            case CH_F3: case 19: save_document(0); break;
+            case CH_HOME: case CH_F2: move_to(0); break;
+            case CH_F3: save_document(0); break;
             case CH_F4: move_to(length()); break;
             case CH_F5:
                 selection = selection == NO_SELECTION ? head : NO_SELECTION;

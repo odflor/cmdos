@@ -283,12 +283,17 @@ Adaptar las rutas a la instalación de cada equipo. Para comprobar la compilaci�
 
 - La versión 1.0.0 incluye CHKDSK para IEC y M:, los controladores opcionales de REU y GeoRAM y los seis lanzadores de VICE. Ambas ediciones arrancan sin cargar controladores de expansión cuando no responde hardware compatible.
 - En VICE se verificaron el controlador elegido por cada lanzador, el formato de M:, la copia de ida y vuelta de un archivo comprobada por hash y CHKDSK en ambas expansiones emuladas. Sigue pendiente la prueba física con NeoRAM Remix.
+- Los lanzadores GeoRAM usan 4 MiB por defecto y los de REU usan 16 MiB. Ambos montan el disco musical en B: y habilitan el segundo SID en `$D420`.
+- Si los últimos 16 KiB de M: están libres, el kernel los reserva durante la sesión para recargar el intérprete al volver de un CMDP de banco 0. La reserva queda fuera del espacio libre de `DIR` y la FAT en disco se conserva. Después de formatear M:, la primera recarga desde A: prepara la caché. En VICE se ejecutó HELLO desde M: y se volvió al prompt tras retirar el disco de A:, tanto con REU como con GeoRAM.
+- CLR/HOME salta al inicio en EDIT, BASIC y COMPOSE. Ctrl+U y Ctrl+D aparecen en los tres menús. COMPOSE permite saltar de página entre patrones. En EDIT y BASIC, Marcar F5 encabeza el grupo de Copiar, Cortar y Pegar.
+- En BASIC, Ctrl+R compila, guarda y ejecuta inmediatamente si se generó el PRG. Ctrl+B conserva el aviso de éxito. `PRINT` vuelve a la columna 0 al cambiar de fila. Un punto y coma al final conserva la posición para la próxima impresión.
+- El [manual ilustrado](CMD-OS_1.0.0_Manual_del_usuario.pdf) se mantiene en [HTML](CMD-OS_1.0.0_Manual_del_usuario.html). Utiliza capturas reales de VICE y reemplaza el manual de la versión anterior.
 
 ### Orden de evolución propuesto
 
 1. Corregir las asignaciones de teclas que presenten problemas en la C128 real.
 2. Adaptar las aplicaciones de banco 0 a los servicios comunes y definir cómo prestar y recuperar RAM entre bancos.
-3. Probar los lotes con más aplicaciones antes de optimizarlos. Evaluar la caché privada de SHELL en REU para evitar recargas desde IEC cuando un CMDP usa banco 0.
+3. Probar los lotes con más aplicaciones antes de optimizarlos. La caché del intérprete ya acelera el regreso de un CMDP de banco 0 con M: montada.
 4. Revisar más adelante la velocidad del swap con REU.
 5. Verificar la detección de NeoRAM Remix y el funcionamiento de M: en una C128 física. En VICE se probaron los dos idiomas sin expansión, con GeoRAM de 512 KiB y 2 MiB, y con REU de 128 KiB y 16 MiB.
 6. Probar RUN128 en una C128 real y verificar RUN128 y RUN64 con nombres entre comillas que contengan espacios y otros caracteres admitidos.

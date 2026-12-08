@@ -57,6 +57,7 @@
     "File > Save as chooses a different name or drive.\r\n" \
     "F2/F4: document start/end. F6/F8: line start/end.\r\n" \
     "Ctrl+U/Ctrl+D: page up/down. Tab inserts four spaces.\r\n" \
+    "CLR/HOME goes to the start in EDIT, BASIC and COMPOSE.\r\n" \
     "F5 marks the selection start. Esc clears it.\r\n" \
     "Ctrl+C/Ctrl+X/Ctrl+V: copy, cut and paste. Clipboard: 512 bytes.\r\n" \
     "\r\n" \
@@ -70,6 +71,7 @@
     "\r\n" \
     "BASIC [file.bas] edits SEQ source. Default extension: .bas.\r\n" \
     "Give a new source a name with F3 before compiling.\r\n" \
+    "Ctrl+U/Ctrl+D move up/down one page in the source editor.\r\n" \
     "F7 > Run > Compile (Ctrl+B) produces a p-code .prg.\r\n" \
     "F7 > Run > Run (Ctrl+R) compiles, saves the .prg, then runs it.\r\n" \
     "The existing .prg is replaced once the new one has been saved.\r\n" \
@@ -91,6 +93,7 @@
     "512 editable rows. Longer imports display the beginning of the tune.\r\n" \
     "F7 opens menus. F1 Open, F3 Save, F5 Preview. Esc stops playback.\r\n" \
     "F2/F4 seek the song ends. F6/F8 seek the first/last voice in a row.\r\n" \
+    "Ctrl+U/Ctrl+D move back/forward 16 rows across song patterns.\r\n" \
     "Z S X D C V G B H N J M enter notes. < and > change octave.\r\n" \
     "Space cuts a note. DEL clears a cell. +/- changes BPM.\r\n" \
     "Ctrl+I extends a note. Ctrl+K removes empty rows below it.\r\n" \

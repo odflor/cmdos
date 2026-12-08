@@ -177,8 +177,9 @@
 #define TXT_EDIT_BACKUP_REMAINS "Saved; cmdos-edit.bak remains"
 #define TXT_EDIT_SAVED "File saved"
 #define TXT_EDIT_MENU_FILE "New\0Open F1\0Save F3\0Save as\0\0Exit\0"
-#define TXT_EDIT_MENU_EDIT "Mark F5\0\0Copy Ctrl+C\0Cut Ctrl+X\0Paste Ctrl+V\0\0Delete character DEL\0"
+#define TXT_EDIT_MENU_EDIT "\0Mark F5\0Copy Ctrl+C\0Cut Ctrl+X\0Paste Ctrl+V\0\0Delete character DEL\0"
 #define TXT_EDIT_MENU_HELP "Help HELP\0About"
+#define TXT_EDIT_MENU_PAGES "Page up Ctrl+U\0Page down Ctrl+D\0"
 #define TXT_EDIT_TAB_FULL "Not enough space for Tab"
 #define TXT_EDIT_FULL "Document is full"
 

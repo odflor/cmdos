@@ -1,6 +1,6 @@
 param(
     [string] $ViceBin,
-    [ValidateSet(512, 1024, 2048)]
+    [ValidateSet(512, 1024, 2048, 4096)]
     [int] $GeoRamSize,
     [string[]] $ViceArguments
 )

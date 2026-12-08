@@ -20,6 +20,8 @@
 #define ACTION_WAVE 10
 #define KEY_EXTEND_NOTE 9
 #define KEY_SHORTEN_NOTE 11
+#define KEY_PAGE_UP 21
+#define KEY_PAGE_DOWN 4
 
 static struct mus_song song;
 static char filename[17];
@@ -365,11 +367,12 @@ static unsigned char menu(void)
 {
     static const unsigned char definition[] =
         "\x03" "\x00\x06" TXT_EDIT_MENU_FILE
-        "\x0a\x0d" TXT_MUS_MENU_SONG "\x18\x02" TXT_EDIT_MENU_HELP;
+        "\x0a\x0f" TXT_MUS_MENU_SONG TXT_EDIT_MENU_PAGES "\x18\x02" TXT_EDIT_MENU_HELP;
     static const unsigned char actions[] = {
         0, ACTION_NEW, CH_F1, CH_F3, ACTION_SAVE_AS, 0, ACTION_EXIT,
         ACTION_SUBTITLE, ACTION_ORDER, CH_F5, ACTION_SID, ACTION_WAVE,
         0, CH_F6, CH_F8, CH_F2, CH_F4, 0, KEY_EXTEND_NOTE, KEY_SHORTEN_NOTE,
+        KEY_PAGE_UP, KEY_PAGE_DOWN,
         ACTION_HELP, ACTION_ABOUT
     };
     unsigned int offset = 0;
@@ -466,7 +469,8 @@ int main(void)
             popup(TXT_MUS_ABOUT, action == ACTION_ABOUT ? TXT_ABOUT_CREDIT : TXT_MUS_HELP,
                   TXT_RETURN_KEY, 0);
             key();
-        } else if (action >= CH_F1 || action == KEY_EXTEND_NOTE || action == KEY_SHORTEN_NOTE) value = action;
+        } else if (action >= CH_F1 || action == KEY_EXTEND_NOTE || action == KEY_SHORTEN_NOTE ||
+                   action == KEY_PAGE_UP || action == KEY_PAGE_DOWN) value = action;
         else if (action == ACTION_SAVE_AS) save_document(1);
         else if (action == ACTION_SUBTITLE) { legacy_preview = 0; edit_subtitle(); }
         else if (action == ACTION_ORDER) { legacy_preview = 0; edit_order(); }
@@ -500,7 +504,7 @@ int main(void)
             case '+': if (song.tempo < MUS_MAX_BPM) { ++song.tempo; dirty = 1; } break;
             case '-': if (song.tempo > MUS_MIN_BPM) { --song.tempo; dirty = 1; } break;
             case CH_F1: open_document(); break;
-            case CH_F2: order = row = track = 0; break;
+            case CH_HOME: case CH_F2: order = row = track = 0; break;
             case CH_F3: save_document(0); break;
             case CH_F4: order = song.orders - 1; row = MUS_ROWS - 1; break;
             case CH_F5:
@@ -509,8 +513,16 @@ int main(void)
                 break;
             case CH_F6: track = 0; break;
             case CH_F8: track = MUS_TRACKS - 1; break;
-            case 21: row = row >= GRID_HEIGHT ? row - GRID_HEIGHT : 0; break;
-            case 4: row = row < GRID_HEIGHT ? row + GRID_HEIGHT : MUS_ROWS - 1; break;
+            case KEY_PAGE_UP:
+                if (row >= GRID_HEIGHT) row -= GRID_HEIGHT;
+                else if (order) { --order; row += GRID_HEIGHT; }
+                else row = 0;
+                break;
+            case KEY_PAGE_DOWN:
+                if (row < GRID_HEIGHT) row += GRID_HEIGHT;
+                else if (order + 1 < song.orders) { ++order; row -= GRID_HEIGHT; }
+                else row = MUS_ROWS - 1;
+                break;
             default:
                 if (!action) {
                     quick = dirty;

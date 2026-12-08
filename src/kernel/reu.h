@@ -31,6 +31,7 @@ unsigned char krnl_reu_rename(unsigned char slot, const char* name);
 unsigned int krnl_reu_used_blocks(void);
 unsigned int krnl_reu_data_blocks(void);
 void krnl_reu_invalidate_cache(void);
+unsigned char __fastcall__ krnl_reu_shell_cache(unsigned char write);
 unsigned char krnl_reu_publish(unsigned char slot, const char* name,
                                unsigned int size, unsigned char type);
 

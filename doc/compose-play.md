@@ -61,7 +61,7 @@ Use `compose enola-gay` or `compose enola-gay.mus` to open a song from the activ
 
 Type `compose`. **F7** opens the **File**, **Song**, and **Help** menus. Left and Right change menus, Up and Down select an item, Enter activates it, and Esc cancels. Menus show the shortcuts. The status bar shows the song and messages.
 
-- **F1** opens, **F3** saves, **F2/F4** jump to the start and end of the song, and **F6/F8** go to the first and last track in the row. **Ctrl+U/Ctrl+D** change pages.
+- **F1** opens, **F3** saves, **F2/F4** jump to the start and end of the song, and **F6/F8** go to the first and last track in the row. **Ctrl+U** moves back 16 rows and **Ctrl+D** moves forward 16 rows, crossing patterns in song order. Both are also in **F7 → Song**.
 - Move with the arrow keys. `Z S X D C V G B H N J M` enter the chromatic notes from C to B. `<` and `>` change octave. Space enters a note cut and DEL clears the cell. `...` lets the previous note continue.
 - `+` and `-` change tempo. In **Song → Order**, `0` through `7` assign a pattern, `+` appends an order position, and `-` removes the last position if selected. Use `[` and `]` to move through the order.
 - **Song → Waveform** opens a list of waveforms for the selected voice. Choose triangle, saw, pulse, or noise with the arrow keys and press Enter. Esc keeps the previous waveform.

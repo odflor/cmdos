@@ -61,10 +61,19 @@ static void console(const unsigned char* data, unsigned int count)
     }
 }
 
+static void newline(void)
+{
+    KRNL_REQUEST.data[0] = '\r';
+    KRNL_REQUEST.data[1] = '\n';
+    KRNL_REQUEST.style = 0;
+    KRNL_REQUEST.count = 2;
+    call(KRNL_CONSOLE_WRITE);
+}
+
 void basic_vm_message(const char* text)
 {
     console((const unsigned char*)text, strlen(text));
-    console((const unsigned char*)"\r", 1);
+    newline();
 }
 
 void basic_vm_wait(void)
@@ -235,7 +244,7 @@ static unsigned char execute(void)
                     pc += operand;
                 }
                 break;
-            case BC_NEWLINE: console((const unsigned char*)"\r", 1); break;
+            case BC_NEWLINE: newline(); break;
             case BC_CLEAR: call(KRNL_TUI_CLEAR); break;
             case BC_LOCATE:
                 x = pop();
@@ -282,12 +291,12 @@ void basic_vm_run(const unsigned char* program, unsigned int length)
     memset(array_slot, 0, sizeof(array_slot));
 #endif
     if (size <= BASIC_HEADER_SIZE || memcmp(code, BASIC_HEADER, BASIC_HEADER_SIZE) || !execute()) {
-        console((const unsigned char*)"\r", 1);
+        newline();
 #ifdef CMDOS_BASIC_EDITOR
         basic_vm_message(array_limit ? ARRAY_ERROR : CODE_ERROR);
 #else
         basic_vm_message(CODE_ERROR);
 #endif
-    } else console((const unsigned char*)"\r", 1);
+    } else newline();
     if (!cancelled) basic_vm_wait();
 }

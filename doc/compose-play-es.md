@@ -61,7 +61,7 @@ Usá `compose enola-gay` o `compose enola-gay.mus` para abrir un tema de la unid
 
 Escribí `compose`. Con **F7** abrís los menús **Archivo**, **Tema** y **Ayuda**. Izquierda y derecha cambian de menú, arriba y abajo eligen la opción, Enter la ejecuta y Esc cancela. Los atajos aparecen en los menús. La barra de estado muestra el tema y los mensajes.
 
-- **F1** abre, **F3** guarda, **F2/F4** van al inicio y al final del tema, y **F6/F8** van a la primera y última pista de la fila. **Ctrl+U/Ctrl+D** cambian de página.
+- **F1** abre, **F3** guarda, **F2/F4** van al inicio y al final del tema, y **F6/F8** van a la primera y última pista de la fila. **Ctrl+U** retrocede 16 filas y **Ctrl+D** avanza 16 filas, pasando de un patrón al siguiente según el orden del tema. Ambos atajos están en **F7 → Tema**.
 - Las flechas mueven el cursor. `Z S X D C V G B H N J M` introduce las notas cromáticas de Do a Si. `<` y `>` cambian la octava. Espacio inserta un corte y DEL borra la celda. Una celda `...` deja continuar la nota anterior.
 - `+` y `-` ajustan el tempo. En **Tema → Orden**, `0` a `7` asignan el patrón actual, `+` agrega una posición al final y `-` quita la última si está seleccionada. `[` y `]` recorren el orden.
 - **Tema → Forma de onda** abre una lista de formas para la voz seleccionada. Elegí triangular, sierra, pulso o ruido con las flechas y confirmá con Enter. Esc conserva la forma anterior.

@@ -2,6 +2,8 @@
 
 [English README](README.md) · [Lineamientos de trabajo](doc/lineamientos-cmd-os-es.md)
 
+[Manual ilustrado del usuario (PDF)](doc/CMD-OS_1.0.0_Manual_del_usuario.pdf) · [Fuente HTML](doc/CMD-OS_1.0.0_Manual_del_usuario.html)
+
 Esta es la versión de trabajo en español. Cuando se solicite actualizar este archivo, actualizar también `README.md` en inglés en el mismo cambio.
 
 ## 1. Resumen ejecutivo
@@ -51,12 +53,14 @@ Guardá un lote como archivo SEQ con extensión `.bat` y ejecutalo por nombre o 
 
 - **F1** abre el diálogo de archivo. Elegí una unidad con **F2** y abrí su lista de SEQ con **F1** o con Enter si el nombre está vacío. En el diálogo de guardado también podés cambiar la unidad con **F2**.
 - **F3** guarda. **F7** abre los menús Archivo, Edición y Ayuda. **HELP** o **Ayuda → Ayuda** abre el recuadro amarillo. **Ayuda → Acerca de** muestra el nombre del programa y «Hecho por Crazy Retro Boy».
-- **F2/F4** llevan al inicio y al fin del documento. **F6/F8** llevan al inicio y al fin de la fila. **Ctrl+U/Ctrl+D** retroceden o avanzan una página. **Tab** inserta cuatro espacios.
+- **F2/F4** llevan al inicio y al fin del documento. **F6/F8** llevan al inicio y al fin de la fila. **Ctrl+U/Ctrl+D** retroceden o avanzan una página. Ambas opciones están en **F7 → Edición**. **Tab** inserta cuatro espacios.
 - **F5** marca el inicio de la selección. Mové el cursor y usá **Ctrl+C**, **Ctrl+X** o **Ctrl+V** para copiar, cortar o pegar. El portapapeles admite 512 bytes. **Esc** cancela la selección.
 
 ### Usar M: y cambiar de sesión
 
 `M:` asigna bloques de 512 bytes a los archivos y las sesiones. Una REU de 128 KiB ofrece 126,5 KiB útiles y una de 16 MiB ofrece 16.312 KiB útiles. Cada archivo admite hasta 65.535 bytes. `DIR` indica el tamaño de cada archivo y el espacio asignado y libre. Si el volumen todavía usa el formato anterior, inicializalo con `FORMAT M:`.
+
+Si los últimos 16 KiB de `M:` montada están libres, CMD-OS los usa para guardar una copia del intérprete. Al regresar de un programa del banco 0, recarga el intérprete desde la memoria expandida. La caché reduce la capacidad que muestra `DIR` mientras está activa. Si la caché no está disponible, CMD-OS puede recargar desde A:.
 
 Con `M:` montado, pulsá **Alt+Tab** desde EDIT, COMPOSE o la consola para abrir **Cambiar sesión en M:**. En VICE, usá **Ctrl+Y** si el sistema anfitrión captura el atajo. Desde cualquiera de las aplicaciones podés elegir el intérprete u otra sesión suspendida. Cada sesión lleva el nombre del ejecutable y un índice, como `compose0`. Desde la consola podés reanudar una sesión o elegir **Descartar** y confirmar su eliminación. Los cuadros de sesiones muestran las teclas disponibles en el pie. Al guardar o cargar una sesión aparece una barra multicolor de 46 caracteres con el porcentaje debajo. **Esc** vuelve a la pantalla activa. El cambio de sesión requiere que los canales de disco estén cerrados. Si la memoria expandida conserva su contenido al reiniciar, Command-OS anuncia las sesiones compatibles con el idioma y la compilación en uso.
 
@@ -98,11 +102,11 @@ de su idioma.
 | --- | --- | --- |
 | Ninguna | `run-vice` | `run-vice-es` |
 | REU, 16 MiB por defecto | `run-vice-reu` | `run-vice-reu-es` |
-| GeoRAM para NeoRAM Remix, 2 MiB por defecto | `run-vice-georam` | `run-vice-georam-es` |
+| GeoRAM, 4 MiB por defecto | `run-vice-georam` | `run-vice-georam-es` |
 
-Usá `-ReuSize` o `-GeoRamSize` para elegir la capacidad en KiB. El lanzador GeoRAM admite 512, 1024 y 2048 KiB, las configuraciones de NeoRAM Remix. Al arrancar, un detector temporal prueba primero el DMA de la REU y luego GeoRAM. Si ninguna expansión compatible responde, CMD-OS arranca sin cargar controladores de expansión.
+Usá `-ReuSize` o `-GeoRamSize` para elegir la capacidad en KiB. El lanzador GeoRAM admite 512, 1024, 2048 y 4096 KiB. Elegí 512, 1024 o 2048 KiB para simular la capacidad de un NeoRAM Remix físico. Al arrancar, un detector temporal prueba primero el DMA de la REU y luego GeoRAM. Si ninguna expansión compatible responde, CMD-OS arranca sin cargar controladores de expansión.
 
-En VICE se probaron los seis lanzadores. Con ambas expansiones se verificaron `FORMAT M:`, la copia de un archivo de ida y vuelta por `M:` y `CHKDSK M:`. Queda pendiente probar NeoRAM Remix en una C128 física. El manual versionado 0.7.0 describe esa edición. Para el funcionamiento actual, consultá este README y la ayuda de `HELP`.
+En VICE se probaron los seis lanzadores. Con ambas expansiones se verificaron `FORMAT M:`, la copia de un archivo de ida y vuelta por `M:` y `CHKDSK M:`. Queda pendiente probar NeoRAM Remix en una C128 física.
 
 El build genera `build/cmd-os.d71` y `build/cmd-os-es.d71` con el sector de arranque, `boot`, `kernel` y `shell`. Empaqueta EDIT, BASIC, BASRUN, COMPOSE y PLAY en el banco 1, y las utilidades del intérprete y los lanzadores nativos en el banco 0. Ambos discos incluyen `circuit.bas` y `sky-arc.bas` como archivos SEQ. Los ejemplos musicales van en `build/music.d71` para B:.
 

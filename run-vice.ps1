@@ -2,8 +2,8 @@ param(
     [string] $ViceBin = 'D:\temp\GTK3VICE-3.9-win64\bin',
     [ValidateSet(128, 256, 512, 1024, 2048, 4096, 8192, 16384)]
     [int] $ReuSize = 16384,
-    [ValidateSet(512, 1024, 2048)]
-    [int] $GeoRamSize = 2048,
+    [ValidateSet(512, 1024, 2048, 4096)]
+    [int] $GeoRamSize = 4096,
     [ValidateSet('none', 'reu', 'georam')]
     [string] $Expansion = 'none',
     [ValidateSet('en', 'es')]
