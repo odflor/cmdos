@@ -4,10 +4,10 @@ param(
     [Parameter(Mandatory = $true)]
     [string] $OutputFile,
     [Parameter(Mandatory = $true)]
-    [ValidateSet('BANK0', 'BANK1', 'BOTH')]
+    [ValidateSet('BANK1')]
     [string] $Bank,
     [Parameter(Mandatory = $false)]
-    [int] $LoadAddress = 0x7400,
+    [int] $LoadAddress = 0x1000,
     [Parameter(Mandatory = $false)]
     [int] $ApiVersion = 1,
     [int] $RamSize = 0,
@@ -25,30 +25,20 @@ if ($payload.Length -eq 0) {
 if ($LoadAddress -lt 0 -or $LoadAddress -gt 0xFFFF) {
     throw "La direccion de carga no es valida: $LoadAddress."
 }
-$bankSize = if ($Bank -eq 'BANK1') { 0xB000 } else { 0x4400 }
+$bankSize = 0xB000
 if (-not $PSBoundParameters.ContainsKey('RamSize')) { $RamSize = $payload.Length }
 if ($RamSize -lt $payload.Length -or $RamSize -gt $bankSize) {
     throw "La reserva de RAM debe cubrir el ejecutable y caber en el banco ($bankSize bytes)."
 }
-if ($Bank -ne 'BANK1' -and $LoadAddress -ne 0x7400) {
-    throw 'El programa compatible con BANK0 debe cargar en $7400 y terminar antes de $B800.'
-}
-if ($Bank -eq 'BANK1' -and $LoadAddress -ne 0x1000) {
+if ($LoadAddress -ne 0x1000) {
     throw 'BANK1 requiere un programa de hasta 44 KiB enlazado en $1000.'
 }
 if ($ApiVersion -ne 1) {
     throw "Se requiere la ABI 1. Version solicitada: $ApiVersion."
 }
 
-$flags = switch ($Bank) {
-    'BANK0' { 0x01 }
-    'BANK1' { 0x02 }
-    'BOTH'  { 0x03 }
-}
-if ($KeepScreen) {
-    if ($Bank -ne 'BANK1') { throw 'KeepScreen requiere BANK1.' }
-    $flags = $flags -bor 0x04
-}
+$flags = 0x02
+if ($KeepScreen) { $flags = $flags -bor 0x04 }
 
 # CMDP v1:
 # 00-03 magic, 04 version, 05 flags, 06-07 load address,

@@ -122,7 +122,7 @@ static void show_version(void)
             KRNL_REQUEST.data[column] = *pixels == '#' ? CMDOS_LOGO_PIXEL : ' ';
             if (*pixels) ++pixels;
         }
-        call(KRNL_TUI_DRAW);
+        call(KRNL_CONSOLE_DRAW);
         cputs("   ");
         cputs(details[row]);
         if (row == 4) {
@@ -146,13 +146,13 @@ static void show_version(void)
         KRNL_REQUEST.count = 3;
         KRNL_REQUEST.data[0] = 0;
         KRNL_REQUEST.style = cmdos_colors[column] | 0x80;
-        call(KRNL_TUI_DRAW);
+        call(KRNL_CONSOLE_DRAW);
     }
     /* A zero-width span restores the console color without drawing a cell. */
     KRNL_REQUEST.x = 0;
     KRNL_REQUEST.count = 0;
     KRNL_REQUEST.style = KRNL_TUI_TEXT;
-    call(KRNL_TUI_DRAW);
+    call(KRNL_CONSOLE_DRAW);
     cputs("\r\n\r\n");
 }
 
@@ -429,8 +429,8 @@ static unsigned char read_command(void)
             break;
         }
         if (key == CH_F3) {
-            if (!CMDOS_SHELL_HISTORY[0]) continue;
-            strcpy(command_line, CMDOS_SHELL_HISTORY);
+            if (!cmdos_shell_history[0]) continue;
+            strcpy(command_line, cmdos_shell_history);
             recalled = strlen(command_line);
             x = saved_x >= length ? saved_x - length : KRNL_TUI_WIDTH + saved_x - length;
             y = saved_y - (saved_x < length);
@@ -680,7 +680,7 @@ static void execute_command(char* command)
         print_unsigned(last_exit_code < 0 ? -(long)last_exit_code : last_exit_code, 0, ' ');
         cputs("\r\n");
     } else if (!strcmp(command_upper, "CLS")) {
-        call(KRNL_TUI_CLEAR);
+        call(KRNL_CONSOLE_CLEAR);
     } else if (!strcmp(command_upper, "VER")) {
         show_version();
     } else if (!strcmp(command_upper, "EXIT")) {
@@ -731,7 +731,7 @@ void main(void)
     if (!batch_active) {
         prompt();
         if (read_command() && command_line[strspn(command_line, " \t")]) {
-            strcpy(CMDOS_SHELL_HISTORY, command_line);
+            strcpy(cmdos_shell_history, command_line);
             execute_command(command_line);
         }
         return;

@@ -1,6 +1,6 @@
 .include "cbm_kernal.inc"
 
-.export _cmdos_enter_c64
+.export _cmdos_native64, _cmdos_native64_size
 
 AUTOSTART = $8000
 BOOTSTRAP = $9000
@@ -17,26 +17,8 @@ BASIC_RELINK = $A533
 BASIC_WARM = $A002
 PARAM_SIZE = 20
 
-.segment "LOWCODE"
-_cmdos_enter_c64:
-        sei
-        ldx #0
-copy_bootstrap:
-        lda bootstrap,x
-        sta BOOTSTRAP,x
-        inx
-        cpx #bootstrap_end - bootstrap
-        bne copy_bootstrap
-        ldx #8
-install_signature:
-        lda bootstrap,x
-        sta AUTOSTART,x
-        dex
-        bpl install_signature
-        jmp C64MODE
-.assert * <= AUTOSTART, lderror, "RUN64 switch code overlaps the reset signature"
-
 .rodata
+_cmdos_native64:
 bootstrap:
         .word BOOTSTRAP + (cold_start - bootstrap)
         .word BOOTSTRAP + (cold_start - bootstrap)
@@ -149,4 +131,5 @@ loader_end:
 params = LOADER + (loader_end - loader)
 .assert params + PARAM_SIZE <= $0400, error, "C64 loader exceeds cassette buffer"
 bootstrap_end:
-.assert bootstrap_end <= BOOTSTRAP, lderror, "RUN64 bootstrap source overlaps its destination"
+_cmdos_native64_size = bootstrap_end - bootstrap
+.assert _cmdos_native64_size > 128 .and _cmdos_native64_size <= 256, error, "RUN64 bootstrap must fit two ABI chunks"

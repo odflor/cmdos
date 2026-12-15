@@ -1,3 +1,4 @@
+#include "../lib/tui.h"
 #include "../locale/locale.h"
 #include <cbm.h>
 #include <conio.h>
@@ -8,7 +9,7 @@
 
 #ifdef CMDOS_BASIC_EDITOR
 #include "basic-code.h"
-#define CAPACITY (12u * 1024u)
+#define CAPACITY (9u * 1024u)
 #define SOURCE_EXT ".bas"
 #define SAVE_TEMP "cmdos-bas.tmp"
 #define SAVE_BACKUP "cmdos-bas.bak"
@@ -42,7 +43,7 @@ static char compile_status[40];
 #define COMPILE_DONE "Compiled: "
 #endif
 #else
-#define CAPACITY (31u * 1024u)
+#define CAPACITY (28u * 1024u)
 #define SOURCE_EXT ".txt"
 #define SAVE_TEMP "cmdos-edit.tmp"
 #define SAVE_BACKUP "cmdos-edit.bak"
@@ -109,12 +110,7 @@ static unsigned char key(void)
 static void draw(unsigned char x, unsigned char y, unsigned char width,
                  unsigned char style, const char* text)
 {
-    strcpy((char*)KRNL_REQUEST.data, text);
-    KRNL_REQUEST.x = x;
-    KRNL_REQUEST.y = y;
-    KRNL_REQUEST.count = width;
-    KRNL_REQUEST.style = style;
-    call(KRNL_TUI_DRAW);
+    krnl_tui_text_span(x, y, width, style, (const unsigned char*)text);
 }
 
 static void draw_row(unsigned char x, unsigned char y, unsigned char width,
@@ -446,9 +442,8 @@ static void render(void)
     draw(0, 23, 79, KRNL_TUI_TEXT, line);
 #endif
     column = head - edit_row;
-    KRNL_REQUEST.x = column < COLUMNS ? (unsigned char)column : COLUMNS - 1;
-    KRNL_REQUEST.y = edit_y;
-    call(KRNL_TUI_CURSOR);
+    gotoxy(column < COLUMNS ? (unsigned char)column : COLUMNS - 1, edit_y);
+    cursor(1);
 }
 
 #ifdef CMDOS_BASIC_EDITOR
@@ -472,11 +467,7 @@ static void popup(const char* title, const char* message, const char* keys, unsi
     for (row = 8; row <= (input ? 15 : 13); ++row) {
         screen[row][CACHE_VALID] = 0;
     }
-    strcpy((char*)KRNL_REQUEST.data, title);
-    strcpy((char*)KRNL_REQUEST.data + 50, message);
-    strcpy((char*)KRNL_REQUEST.data + 100, keys);
-    KRNL_REQUEST.x = input * 2;
-    call(KRNL_TUI_DIALOG);
+    tui_dialog(title, message, keys, input);
 }
 
 static void show_help(unsigned char about)
@@ -500,18 +491,11 @@ static void show_help(unsigned char about)
         popup(" EDIT - Command-OS", TXT_ABOUT_CREDIT, TXT_RETURN_KEY, 0);
 #endif
     } else {
-        KRNL_REQUEST.x = 10;
-        KRNL_REQUEST.y = 5;
-        KRNL_REQUEST.count = 60;
 #ifdef CMDOS_BASIC_EDITOR
-        KRNL_REQUEST.data[0] = 14;
-        strcpy((char*)KRNL_REQUEST.data + 1, BASIC_HELP_TITLE);
+        krnl_tui_box(10, 5, 60, 14, BASIC_HELP_TITLE, TXT_RETURN_KEY);
 #else
-        KRNL_REQUEST.data[0] = 13;
-        strcpy((char*)KRNL_REQUEST.data + 1, TXT_EDIT_HELP_TITLE);
+        krnl_tui_box(10, 5, 60, 13, TXT_EDIT_HELP_TITLE, TXT_RETURN_KEY);
 #endif
-        strcpy((char*)KRNL_REQUEST.data + 61, TXT_RETURN_KEY);
-        call(KRNL_TUI_BOX);
         for (row = 0; row < sizeof(lines) / sizeof(lines[0]); ++row) {
             draw(11, row + 7, 58, KRNL_TUI_POPUP, lines[row]);
         }
@@ -541,14 +525,10 @@ static unsigned char complete_name(char* name);
 
 static unsigned char browse_name(char* name)
 {
-    unsigned char row;
-
     KRNL_REQUEST.device = file_device;
     KRNL_REQUEST.style = CBM_T_SEQ;
-    call(KRNL_TUI_PICK_FILE);
-    for (row = 4; row <= 17; ++row) {
-        screen[row][CACHE_VALID] = 0;
-    }
+    krnl_tui_pick_file();
+    memset(screen, 0, sizeof(screen));
     if (KRNL_REQUEST.result != KRNL_PICK_SELECTED) {
         return 0;
     }
@@ -897,9 +877,9 @@ static void compile_document(unsigned char execute)
         status = compile_status;
     }
     if (execute && published == 1) {
-        call(KRNL_TUI_CLEAR);
+        krnl_tui_clear();
         basic_vm_run(compiled, size);
-        call(KRNL_TUI_CLEAR);
+        krnl_tui_clear();
         memset(screen, 0, sizeof(screen));
     } else {
         compile_notice();
@@ -933,47 +913,10 @@ static unsigned char menu(void)
 #endif
         MENU_HELP, MENU_ABOUT
     };
-    unsigned char row;
-#ifdef CMDOS_BASIC_EDITOR
-    unsigned int offset;
-
-    _Static_assert(sizeof(definition) <= KRNL_MENU_MAX_SIZE, "Editor menu exceeds staging buffer");
-#else
-    _Static_assert(sizeof(definition) > KRNL_BUFFER_SIZE, "EDIT menu must use two chunks");
-    _Static_assert(sizeof(definition) <= 2 * KRNL_BUFFER_SIZE, "EDIT menu must fit two chunks");
-#endif
     KRNL_REQUEST.y = 1;
     KRNL_REQUEST.style = 22;
-#ifdef CMDOS_BASIC_EDITOR
-    for (offset = 0; offset < sizeof(definition); offset += KRNL_REQUEST.count) {
-        KRNL_REQUEST.x = offset == 0;
-        KRNL_REQUEST.count = sizeof(definition) - offset > KRNL_BUFFER_SIZE
-            ? KRNL_BUFFER_SIZE : sizeof(definition) - offset;
-        memcpy(KRNL_REQUEST.data, definition + offset, KRNL_REQUEST.count);
-        call(KRNL_TUI_MENU_CHUNK);
-        if (KRNL_REQUEST.result != 1) return 0;
-    }
-#else
-    KRNL_REQUEST.x = 1;
-    KRNL_REQUEST.count = KRNL_BUFFER_SIZE;
-    memcpy(KRNL_REQUEST.data, definition, KRNL_BUFFER_SIZE);
-    call(KRNL_TUI_MENU_CHUNK);
-    KRNL_REQUEST.x = 0;
-    KRNL_REQUEST.count = sizeof(definition) - KRNL_BUFFER_SIZE;
-    memcpy(KRNL_REQUEST.data, definition + KRNL_BUFFER_SIZE, KRNL_REQUEST.count);
-    call(KRNL_TUI_MENU_CHUNK);
-#endif
-    KRNL_REQUEST.count = 0;
-    call(KRNL_TUI_MENU);
-    for (row = 1; row <=
-#ifdef CMDOS_BASIC_EDITOR
-        15
-#else
-        11
-#endif
-        ; ++row) {
-        screen[row][CACHE_VALID] = 0;
-    }
+    tui_menu(definition, sizeof(definition), 0);
+    memset(screen, 0, sizeof(screen));
     return KRNL_REQUEST.result < sizeof(actions) ? actions[KRNL_REQUEST.result] : 0;
 }
 
@@ -982,7 +925,7 @@ int main(void)
     unsigned char value;
     char name[FILENAME_MAX + 1];
 
-    call(KRNL_TUI_CLEAR);
+    krnl_tui_clear();
     call(KRNL_ARGS);
     active_device = document_device = file_device = KRNL_REQUEST.y;
     if (KRNL_REQUEST.data[0]) {
@@ -999,7 +942,7 @@ int main(void)
         fast_edit = 0;
         if (KRNL_REQUEST.count == KRNL_SESSION_RESUMED) {
             memset(screen, 0, sizeof(screen));
-            call(KRNL_TUI_CLEAR);
+            krnl_tui_clear();
             continue;
         }
         if (value == CH_F7) {

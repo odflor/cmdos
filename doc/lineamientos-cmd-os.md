@@ -48,7 +48,7 @@ On Windows, run `build.cmd`, `run-vice.cmd`, `run-vice-es.cmd`, `bajar-cambios.c
 | `M:` | Selects the mounted expanded-memory volume. |
 | `FORMAT M: [/F]` | Initializes the volume after confirmation. `/F` allows reformatting a mounted volume, clearing its files and sessions. |
 | `COPY source [destination]` | Copies PRG, SEQ, and USR files. Omitted drives default to the active drive. A drive-only destination keeps the source name. Existing destination files are preserved. |
-| `CHKDSK drive:` | Bank 0 disk maintenance. Accepts `A:` through `D:`, mounted `M:`, and `.` or `.:` for the active drive. Returns an error if it cannot complete the check or finds a remaining read error. |
+| `CHKDSK drive:` | Bank 1 disk maintenance. Accepts `A:` through `D:`, mounted `M:`, and `.` or `.:` for the active drive. Returns an error if it cannot complete the check or finds a remaining read error. |
 | `REN source destination` | Renames within the same drive. Example `REN M:*.txt *.bak`. |
 | `DEL [drive:]pattern [/P]` | Deletes matches. `ERASE` is an alias. `/P` confirms each file. Bare `*` and `*.*` prompt for overall confirmation. |
 | `STATUS` | Shows the last CMDP exit code. |
@@ -61,9 +61,11 @@ File patterns accept `*` and `?`. COPY, REN, and DEL collect matching names and 
 
 The **kernel resides in Bank 0** and loads the independent `shell` binary from device 8. The shell reads commands and requests services through ABI 1. It submits a launch request and returns control before the kernel starts a CMDP. The kernel retains the active drive and last exit code.
 
-One CMDP runs at a time. Bank 0 CMDPs share the shell's window, so the kernel reloads the shell after they finish. Bank 1 CMDPs leave the shell binary in Bank 0. Each application divides its window among code, data, BSS, stack, and workspace. Lending resources across banks remains pending.
+Each CMDP runs in Bank 1. The shell loads at startup and stays resident in Bank 0. M: capacity is shared by files and sessions.
 
-Development uses ABI 1. Rebuild the kernel, shell, and CMDPs together whenever the interface changes. The kernel modules handle dispatch, text UI, file selection, I/O, copying, menus, and sessions. With `KRNL_TUI_MENU`, the application supplies groups and items. Definitions up to 128 bytes fit directly in the mailbox. For definitions up to 1024 bytes, send chunks of at most 128 bytes using `KRNL_TUI_MENU_CHUNK`, setting `x` to 1 on the first chunk and 0 on subsequent chunks. Check for result 1 after each chunk and open the staged menu with `KRNL_TUI_MENU` and `count = 0`. The staging buffer is in the Bank 0 kernel BSS. Each group must fit on screen. The kernel returns the item index or zero on cancel and updates affected rows when the highlight changes. EDIT performs the selected action.
+Development uses ABI 1. Rebuild the kernel, shell, and CMDPs together whenever the interface changes. Applications statically link the TUI modules they need from `src/lib/`. The library's code and data load and swap with the CMDP. Menus read their definitions directly from Bank 1. The library returns the selected index or zero on cancellation. Each group must fit on screen.
+
+The kernel retains console primitives and its own session selector. Alt+Tab works from the shell and from CMDPs that use the keyboard service, including those without a TUI.
 
 ### Bank 1 and the TUI API
 
@@ -72,9 +74,7 @@ Development uses ABI 1. Rebuild the kernel, shell, and CMDPs together whenever t
 | `$0000–$0FFF` | Temporary common RAM during loading and execution. The gateway begins at `$0E00`, and the mailbox begins at `$0F70`. CMD-OS saves and restores the sprite area used by the gateway. |
 | `$1000–$BFFF` | 44 KiB CMDP window including stack and working data. |
 
-Operation codes cover text (`$20–$28`), keyboard and sessions (`$30–$32`), files and directories (`$40–$4A`), expanded-memory status, cache invalidation, and raw I/O (`$50`, `$52`, and `$53`), and arguments and shell control (`$60–$64`). COPY return codes use `$30–$37` and `$3F`. IEC DOS status codes keep their numbering.
-
-ABI 1 uses a common mailbox with a 128-byte buffer. The gateway saves the cc65 zero page and switches to Bank 0 to serve calls from Bank 1. Those services run on the kernel's C stack, with IRQs enabled during the service. The gateway restores the CMDP context and map on return. Services cover screen clearing, text spans, cursor placement, key input, dialogs, and file open, transfer, and close.
+ABI 1 uses a common mailbox with a 128-byte buffer. The gateway saves cc65 zero page, switches to Bank 0, and runs services on the kernel C stack with IRQs enabled. It restores the CMDP context and MMU map on return. The ABI provides console primitives, keyboard, files, directories, expanded memory, arguments, and shell requests.
 
 The palette in `src/kernel/cmdosk-abi.h` uses cyan on black and yellow for menus and dialogs. F7 opens the File, Edit, and Help menus. HELP or **Help → Help** opens the shortcut guide in a yellow popup. Every About dialog must show the program name followed by the credit “Made by Crazy Retro Boy” in the active language.
 
@@ -84,7 +84,7 @@ In every menu, a horizontal rule joined to both side borders must separate **Exi
 
 Menus display their options in a yellow frame. Dialogs have a yellow frame and a full-width reverse-video title on the first interior row. Interactive dialogs show their keys in a normal-video footer with a blank row above it. The **Switch session** and **Discard session** selectors also leave a blank row between the title and the list. Session save and load dialogs show a 46-character multicolor bar with a percentage below it. Session names use the executable and an index, such as `compose0.swp`.
 
-EDIT uses F1/F3 for open/save, F2/F4 for document start/end, F6/F8 for screen line start/end, and Ctrl+U/Ctrl+D for page up/down. Tab inserts four spaces. F5 sets the selection mark. Text between the mark and the cursor appears in reverse video, and the highlight updates as the cursor moves. Esc clears the selection. Ctrl+C, Ctrl+X, and Ctrl+V use a 512-byte clipboard. The document limit is 31 KiB. Menu entries show their keyboard shortcuts. Copy, Cut, and Paste display `Ctrl+C`, `Ctrl+X`, and `Ctrl+V` in both languages. Two PETSCII rules joined to the side borders delimit those options in the Edit menu. Save as is available from the File menu.
+EDIT uses F1/F3 for open/save, F2/F4 for document start/end, F6/F8 for screen line start/end, and Ctrl+U/Ctrl+D for page up/down. Tab inserts four spaces. F5 sets the selection mark. Text between the mark and the cursor appears in reverse video, and the highlight updates as the cursor moves. Esc clears the selection. Ctrl+C, Ctrl+X, and Ctrl+V use a 512-byte clipboard. EDIT holds up to 28 KiB of text. Menu entries show their keyboard shortcuts. Copy, Cut, and Paste display `Ctrl+C`, `Ctrl+X`, and `Ctrl+V` in both languages. Two PETSCII rules joined to the side borders delimit those options in the Edit menu. Save as is available from the File menu.
 
 ### Multichannel disk API
 
@@ -107,9 +107,9 @@ Session switching requires all application handles and KERNAL IEC disk channels 
 
 Filenames are case-sensitive. CMD-OS generates lowercase names and keeps the case typed by the operator. Names can contain up to 16 PETSCII characters, using letters, digits, hyphens, underscores, and one optional period with text on each side. Spaces and quotes are rejected. The first space after a program name separates it from its arguments. The loader appends lowercase `.cmd` if needed.
 
-Enter in an empty filename field opens the active drive's picker with the relevant type. Up and Down move through the list, Enter selects, and Esc cancels from the name field, picker, or confirmation dialog. Enter accepts a typed or suggested name. EDIT uses `KRNL_TUI_PICK_FILE` with the SEQ filter and asks before replacing an existing file whose name differs from the current document.
+Enter in an empty filename field opens the active drive's picker with the relevant type. Up and Down move through the list, Enter selects, and Esc cancels from the name field, picker, or confirmation dialog. Enter accepts a typed or suggested name. EDIT uses the TUI library picker with the SEQ filter and asks before replacing an existing file whose name differs from the current document.
 
-EDIT reads CR, LF, and CRLF and saves PETSCII SEQ with CR line endings. The 31 KiB limit applies after newline normalization. EDIT suggests the current name on save and appends `.txt` to extensionless arguments and manually entered names. Explicit extensions and names chosen in the picker are preserved. When replacing a file, EDIT writes and closes `cmdos-edit.tmp`, keeps the original as `cmdos-edit.bak` during the rename, and removes the backup after success. The destination needs free space for the temporary file. EDIT redraws changed characters and avoids traversing the whole visible document when an edit preserves line wrapping.
+EDIT reads CR, LF, and CRLF and saves PETSCII SEQ with CR line endings. The 28 KiB document limit applies after newline normalization. EDIT suggests the current name on save and appends `.txt` to extensionless arguments and manually entered names. Explicit extensions and names chosen in the picker are preserved. When replacing a file, EDIT writes and closes `cmdos-edit.tmp`, keeps the original as `cmdos-edit.bak` during the rename, and removes the backup after success. The destination needs free space for the temporary file. EDIT redraws changed characters and avoids traversing the whole visible document when an edit preserves line wrapping.
 
 ## External applications
 
@@ -121,7 +121,7 @@ EDIT reads CR, LF, and CRLF and saves PETSCII SEQ with CR line endings. The 31 K
 
 `COMPOSE` runs in Bank 1 and `PLAY` also runs in Bank 1. Both link the same playback engine and use the kernel ABI for display, keyboard, and file services. `KRNL_KEY_POLL` reads a pending key without blocking during playback. The engine times rows against the VIC raster and adjusts for PAL or NTSC. Mono uses `$D400`. Stereo requires selecting the second SID address and assigns three tracks to each chip.
 
-COMPOSE writes historical PRG files. `.mus` and `.str` each store three voices with a load address, voice lengths, and SIDPlayer commands. `.wds` holds PETSCII lyrics synchronized by commands in `.mus`. Historical import adapts notes to the tracker grid. COMPOSE has 512 editable rows and a 16 KiB source buffer shared by the three files. When a tune exceeds the grid, it imports the first 512 rows and F5 plays the original until the grid is edited. PLAY accepts up to 33 KiB. The decoder implements part of the historical instruction set, and grid import simplifies the sound. Audio equivalence with Enhanced Sidplayer and graphical WDS frames remain pending.
+COMPOSE writes historical PRG files. `.mus` and `.str` each store three voices with a load address, voice lengths, and SIDPlayer commands. `.wds` holds PETSCII lyrics synchronized by commands in `.mus`. Historical import adapts notes to the tracker grid. COMPOSE has 512 editable rows and a 12.75 KiB source buffer shared by the three files. When a tune exceeds the grid, it imports the first 512 rows and F5 plays the original until the grid is edited. PLAY accepts up to 33 KiB. The decoder implements part of the historical instruction set, and grid import simplifies the sound. Audio equivalence with Enhanced Sidplayer and graphical WDS frames remain pending.
 
 F7 opens the COMPOSE menus. Equivalent actions use EDIT's shortcuts and the status bar shows the filename and messages. PLAY draws voice activity bars with a distinct color for each voice and a karaoke line. PLAY keeps its code, playback state and song buffer in its Bank 1 CMDP window. Its CMDP header sets bit `$04` so the kernel preserves the console output on return. See the [COMPOSE and PLAY manual](compose-play.md).
 
@@ -131,7 +131,7 @@ VICE tests covered grid import, saving the `.mus`/`.str`/`.wds` set, playback of
 
 A prefix such as `A:` in `A:COMPOSE song` selects the executable's drive and preserves the active drive for its arguments. `RUN` recognizes the complete p-code header and delegates execution to `BASRUN` on the system disk. `RUN name` tries `.cmd` first and can fall back to `.prg`.
 
-`BASIC` builds from the EDIT source with a 12 KiB source buffer. The compiler reads the editor's gap buffer directly and resolves branch labels before publishing the generated program. Sources are SEQ files with extension `.bas`. The output is a PRG file with a load word, versioned p-code header and bytecode. `BASRUN` loads up to 8 KiB and executes the bytecode with its own operand and return stacks. Both commands run separately in Bank 1 and access the resident console, keyboard and disk services through the kernel ABI.
+`BASIC` builds from the EDIT source with a 9 KiB source buffer. The compiler reads the editor's gap buffer directly and resolves branch labels before publishing the generated program. Sources are SEQ files with extension `.bas`. The output is a PRG file with a load word, versioned p-code header and bytecode. `BASRUN` loads up to 8 KiB and executes the bytecode with its own operand and return stacks. Both commands run separately in Bank 1 and access the resident console, keyboard and disk services through the kernel ABI.
 
 `BASIC` can also run the current buffer from its Run menu after compiling it and publishing the PRG. The editor and `BASRUN` share the p-code machine. Inside the editor, compilation and execution reuse the same bank 1 workspace for branch labels and up to seven arrays. The source buffer stays in place so execution can return to the current edit. The release disks include the original game sources `circuit.bas` and `sky-arc.bas`. See the [BASIC manual](basic.md).
 
@@ -145,32 +145,28 @@ Only `RUN128` and `RUN64` use CBM DOS literal filename rules for native PRGs. Th
 
 Selecting a shell from a boot configuration file remains a possible extension. `src/apps/hello.c` demonstrates the ABI argument and exit-code flow.
 
-The startup in `src/runtime/cmdos-app-crt0.s` selects the Bank 0 cc65 memory map, saves cc65 zero page, initializes BSS and the C stack, and calls `main`. On exit it restores zero page, the CPU stack pointer, `INIT_STATUS`, and the MMU map, writes `STATUS`, and returns with RTS. The kernel keeps the exit code for the shell. The contract is cooperative native execution.
+The shell startup in `src/runtime/cmdos-app-crt0.s` selects the Bank 0 cc65 memory map, saves cc65 zero page, initializes BSS and the C stack, and calls `main`. On exit it restores zero page, the CPU stack pointer, `INIT_STATUS`, and the MMU map, writes `STATUS`, and returns with RTS. The kernel keeps the exit code for the shell. The contract is cooperative native execution.
 
 ### Bank 0 memory map
 
-Before the shell loads, BOOT runs `ramprobe` at `$7400`. It tries REU DMA first, then tests the GeoRAM pages and their capacity. The probe restores the expansion bytes it tests. BOOT reads only the matching driver into `$1300–$13FF`. The shell overwrites the probe. Both drivers serve the same version 3 volume, including CHKDSK and sessions. GeoRAM transfers use the 256-byte window at `$DE00`, with selectors at `$DFFE` and `$DFFF`.
+BOOT runs `ramprobe` at the shell address. The probe checks REU and GeoRAM and restores the expansion bytes it uses. BOOT loads the matching driver into `$1300–$13FF`. MEM shows the 256-byte reservation even without an expansion. The shell then takes over the probe's memory. GeoRAM transfers use the window at `$DE00` with selectors at `$DFFE` and `$DFFF`.
 
-| Range | Current allocation |
+| Range | Use |
 | --- | --- |
-| `$0002–$001B` | cc65 zero-page workspace, saved and restored by the runtime. |
+| `$0002–$001B` | cc65 zero page. |
+| `$0400–$05F6` | Common-area backup in VIC-II memory. |
 | `$1300–$13FF` | Window for the optional M: driver. |
-| `$1400` through the end of BSS | Resident kernel, including the 1 KiB menu buffer in BSS. The end is calculated at build time. |
-| Kernel end through `$73FF` | Space available for kernel growth. |
-| `$7400–$B7FF` | 17 KiB window for a CMDP or the shell, including stack and workspace. |
-| `$B800–$B84F` | Shell command history. |
-| `$B850–$BC4F` | Resident TUI menu buffer. |
-| `$BC50–$BFFF` | Kernel C stack reservation. |
+| `$1400` through the end of BSS | Resident kernel. |
+| After BSS | 17 KiB shell, 80-byte command history, and kernel C stack, in that order. |
+| After the stack through `$BFFF` | One contiguous unassigned RAM range, including the space released by BOOT. |
 
-The design prioritizes the kernel, shell, and support programs and areas in Bank 0. Bank 1 is the primary space for CMDP applications and their workspace. The Bank 0 CMDP window makes use of available RAM. Its current location and size can change. When an area in Bank 0 needs to grow, the window can shrink or move to free the required space. When the map changes, update the loader, linker configurations, MEM output, and affected binaries together.
+The build reads kernel linker labels to place the probe and shell and generate the MEM map. For each CMDP, `__APP_STACK_TOP__` determines the RAM reservation within Bank 1's `$1000–$BFFF` window.
 
-The linker uses exclusive limits of `$B800` and `$C000` for Bank 0 and Bank 1. The runtime places the C stack after BSS. The build reads `__APP_STACK_TOP__` from the linker labels to calculate the declared RAM size. MEM uses `boot.map` to show the resident segments, available space, and both application windows. For any resources shared across banks, identify the buffer's bank because the same C address can refer to different RAM after an MMU change.
+MEM separates the banks with a rule and reports Bank 0 common RAM separately from the Bank 1 total. When the screen fills, Enter continues and Esc returns to the shell. VICE verified that the free range ends at `$BFFF` in both editions. Color RAM is reported separately.
 
 ### M: volume format
 
 At startup, CMD-OS reports VDC VRAM and expanded-memory capacity. `M:` uses format v3, with a directory, allocation table, and chained 512-byte blocks. Files and snapshots share that space. A file can hold up to 65,535 bytes. DIR reports file sizes and allocated/free totals. A 128 KiB REU provides 126.5 KiB usable, and a 16 MiB REU provides 16,312 KiB. Use `FORMAT M:` to initialize a volume with the previous format.
-
-Bank 0 CMDPs linked for earlier addresses must be rebuilt for `$7400`. CMD-OS uses VIC-II memory at `$0400–$05F6` to back up the common area. It saves 18 bytes of function-key data in 36 four-bit color cells at `$D800–$D823`. MEM reports color RAM separately.
 
 ### CMDP v1 header
 
@@ -180,12 +176,12 @@ The 16-byte header is followed by the raw executable. Two-byte fields are little
 | --- | --- | --- |
 | `00–03` | Magic | Bytes `43 4D 44 50` (`CMDP`). |
 | `04` | Format version | `01`. |
-| `05` | Banks and console | `01` for Bank 0, `02` for Bank 1, and `03` for both. `03` runs in Bank 0. `06` is Bank 1 with console output preserved on return. |
-| `06–07` | Load address | `$7400` for Bank 0 and `$1000` for Bank 1. |
+| `05` | Bank and console | `02` for Bank 1 and `06` for Bank 1 with console output preserved on return. |
+| `06–07` | Load address | `$1000` in Bank 1. |
 | `08–09` | Entry offset | Added to the load address. The packer writes zero. The loader requires it to be within the payload. |
 | `0A–0B` | On-disk payload size | Number of bytes to load. |
 | `0C` | Required ABI | `01` in both banks. |
-| `0D–0E` | Total RAM size | Contiguous bytes from the load address for code, data, BSS, stack, and workspace. Must cover the payload and fit the 17 KiB Bank 0 or 44 KiB Bank 1 window. |
+| `0D–0E` | Total RAM size | Contiguous bytes from the load address for code, data, BSS, stack, and workspace. Must cover the payload and fit the 44 KiB Bank 1 window. |
 | `0F` | CMDP language | `0` neutral, `1` English, `2` Spanish. The loader accepts the active language and neutral CMDPs. |
 
 The default C stack uses `$0400` bytes within the declared window. Swap records and restores the declared Bank 1 range. Rebuild executables with older headers. Snapshots from the previous swap format are incompatible.
@@ -252,7 +248,7 @@ Adjust the tool paths to match the installation. Check the build with `DIR`, `HE
 
 ## Versioning after the production release
 
-CMD-OS 1.0.0 is the first production release. The next change affecting any of the following components will be released as **CMD-OS 1.5.0**.
+CMD-OS 1.0.0 is the first production release. This revision reports **CMD-OS 1.5.0** and updates the following components.
 
 - The CMD-OS kernel.
 - The ABI between the kernel and applications.
@@ -267,7 +263,7 @@ This rule sets the release version for the next update that includes one of thes
 - Version 1.0.0 includes CHKDSK for IEC and M:, optional REU and GeoRAM drivers, and the six VICE launchers. Both language editions boot without loading an expansion driver when no supported hardware responds.
 - VICE verified the driver selected by each launcher, M: formatting, a file round trip checked by hash, and CHKDSK on both emulated expansions. The physical NeoRAM Remix test remains open.
 - GeoRAM launchers default to 4 MiB and REU launchers default to 16 MiB. Both mount the music disk in B: and enable the second SID at `$D420`.
-- If the final 16 KiB of M: are free, the kernel reserves them for the session to reload the shell after Bank 0 programs. The reservation reduces free space in `DIR` and preserves the on-disk FAT. After formatting M:, the first reload from A: fills the cache. VICE verified running HELLO from M: and returning to the prompt with the A: disk removed, with both REU and GeoRAM.
+- VICE verified F7 and Alt+Tab recovery of an unsaved document with the statically linked TUI.
 - CLR/HOME goes to the start in EDIT, BASIC and COMPOSE. Ctrl+U and Ctrl+D appear in all three menus. COMPOSE pages across patterns. In EDIT and BASIC, Mark F5 heads the Copy, Cut and Paste group.
 - In BASIC, Ctrl+R compiles, saves and immediately runs the generated PRG. Ctrl+B still confirms a successful build. `PRINT` returns to column 0 on the next row. A final semicolon leaves the cursor in place for the next print.
 - The illustrated manual is available in [English](CMD-OS_1.0.0_User_Manual.pdf) and [Spanish](CMD-OS_1.0.0_Manual_del_usuario.pdf). Both editions have editable HTML sources and use VICE captures in their respective languages.
@@ -275,8 +271,8 @@ This rule sets the release version for the next update that includes one of thes
 ### Suggested development order
 
 1. Fix keyboard mappings that cause issues on a real C128.
-2. Move Bank 0 applications toward shared services and define how to lend and reclaim RAM across banks.
-3. Test batch files with more applications before optimizing them. The shell cache already accelerates Bank 0 returns on mounted M:.
+2. Evaluate which other functions can be linked as CMDP libraries.
+3. Test batch files with more Bank 1 applications before optimizing them.
 4. Review swap performance with a REU later.
 5. Verify NeoRAM Remix detection and M: operation on a physical C128. VICE verified both languages with no expansion, GeoRAM at 512 KiB and 2 MiB, and REU at 128 KiB and 16 MiB.
 6. Test RUN128 on a real C128 and verify RUN128 and RUN64 with quoted filenames containing spaces and other accepted characters.

@@ -1,5 +1,5 @@
 #include <conio.h>
-#include "cmdosk-internal.h"
+#include "tui.h"
 
 void krnl_tui_reset(void)
 {
@@ -22,6 +22,7 @@ void krnl_tui_text_span(unsigned char x, unsigned char y, unsigned char width,
     revers(0);
 }
 
+#ifdef CMDOS_DISPLAY_BOX
 void krnl_tui_box(unsigned char x, unsigned char y, unsigned char width,
                 unsigned char height, const char* title, const char* keys)
 {
@@ -51,3 +52,4 @@ void krnl_tui_box(unsigned char x, unsigned char y, unsigned char width,
                           (const unsigned char*)keys);
     }
 }
+#endif

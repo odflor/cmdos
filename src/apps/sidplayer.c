@@ -10,7 +10,7 @@
 #ifdef MUS_PLAYER
 #define SID_FILE_SPACE (33u * 1024u)
 #else
-#define SID_FILE_SPACE 16384u
+#define SID_FILE_SPACE 13056u
 #endif
 static unsigned char files[SID_FILE_SPACE];
 #define sid_read_byte(offset) files[(offset)]

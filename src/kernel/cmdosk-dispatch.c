@@ -5,6 +5,21 @@
 #include "cmdosk-internal.h"
 #include "cmdosk-context.h"
 
+static void native_stage(void)
+{
+    static const unsigned int destination[] = {0x1300, 0x9000, 0x9080};
+    unsigned char step = KRNL_REQUEST.x;
+
+    if (step <= KRNL_NATIVE_64_SECOND && KRNL_REQUEST.count <= KRNL_BUFFER_SIZE) {
+        memcpy((void*)destination[step], KRNL_REQUEST.data, KRNL_REQUEST.count);
+    } else if (step == KRNL_NATIVE_128_ENTER) {
+        ((void (*)(void))0x1300)();
+    } else if (step == KRNL_NATIVE_64_ENTER) {
+        memcpy((void*)0x8000, (const void*)0x9000, 9);
+        ((void (*)(void))0xFF4D)();
+    }
+}
+
 void krnl_service_dispatch(void)
 {
     unsigned char i;
@@ -28,6 +43,17 @@ void krnl_service_dispatch(void)
                 gotoxy(KRNL_REQUEST.x, KRNL_REQUEST.y);
             }
             break;
+        case KRNL_CONSOLE_CLEAR:
+            krnl_tui_reset();
+            cursor(0);
+            break;
+        case KRNL_CONSOLE_DRAW:
+            if (KRNL_REQUEST.y < 25 && KRNL_REQUEST.x < KRNL_TUI_WIDTH &&
+                KRNL_REQUEST.count <= KRNL_TUI_WIDTH - KRNL_REQUEST.x) {
+                krnl_tui_text_span(KRNL_REQUEST.x, KRNL_REQUEST.y, KRNL_REQUEST.count,
+                                   KRNL_REQUEST.style, KRNL_REQUEST.data);
+            }
+            break;
         case KRNL_DIR_OPEN:
         case KRNL_DIR_NEXT:
         case KRNL_DIR_CLOSE:
@@ -42,58 +68,20 @@ void krnl_service_dispatch(void)
             if (krnl_disk_busy()) cputs(TXT_SESSION_CLOSE_FILES "\r\n");
             else KRNL_REQUEST.result = krnl_session_confirm_exit(TXT_SESSION_ASK_NATIVE);
             break;
-        case KRNL_TUI_CLEAR:
-            krnl_tui_reset();
-            cursor(0);
-            break;
-        case KRNL_TUI_DRAW:
-            if (KRNL_REQUEST.y < 25 && KRNL_REQUEST.x < KRNL_TUI_WIDTH &&
-                KRNL_REQUEST.count <= KRNL_TUI_WIDTH - KRNL_REQUEST.x) {
-                krnl_tui_text_span(KRNL_REQUEST.x, KRNL_REQUEST.y, KRNL_REQUEST.count,
-                          KRNL_REQUEST.style, KRNL_REQUEST.data);
-            }
-            break;
-        case KRNL_TUI_DIALOG:
-            krnl_tui_box(15, 8, 50, 6 + (KRNL_REQUEST.x & 2), (const char*)KRNL_REQUEST.data,
-                         (const char*)KRNL_REQUEST.data + 100);
-            krnl_tui_text_span(16, 10, 48, KRNL_TUI_POPUP, KRNL_REQUEST.data + 50);
-            break;
-        case KRNL_TUI_BOX:
-            if (KRNL_REQUEST.count >= 3 && KRNL_REQUEST.data[0] >= 6 &&
-                KRNL_REQUEST.x + KRNL_REQUEST.count <= KRNL_TUI_WIDTH &&
-                KRNL_REQUEST.y + KRNL_REQUEST.data[0] <= 24) {
-                krnl_tui_box(KRNL_REQUEST.x, KRNL_REQUEST.y, KRNL_REQUEST.count,
-                    KRNL_REQUEST.data[0], (const char*)KRNL_REQUEST.data + 1,
-                    (const char*)KRNL_REQUEST.data + 61);
-            }
+        case KRNL_NATIVE_STAGE:
+            native_stage();
             break;
         case KRNL_KEY_READ:
-            KRNL_REQUEST.result = cgetc();
-            break;
         case KRNL_KEY_POLL:
-            KRNL_REQUEST.result = cbm_k_getin();
-            break;
         case KRNL_SESSION_KEY:
             KRNL_REQUEST.count = 0;
-            KRNL_REQUEST.result = cgetc();
-            if (krnl_session_hotkey(KRNL_REQUEST.result)) {
+            KRNL_REQUEST.result = KRNL_REQUEST.operation == KRNL_KEY_POLL ?
+                                  cbm_k_getin() : cgetc();
+            if (!shell_active && krnl_session_hotkey(KRNL_REQUEST.result)) {
                 krnl_session_suspend();
                 KRNL_REQUEST.count = KRNL_SESSION_RESUMED;
+                KRNL_REQUEST.result = 0;
             }
-            break;
-        case KRNL_TUI_MENU_CHUNK:
-            krnl_tui_menu_chunk();
-            break;
-        case KRNL_TUI_MENU:
-            if (KRNL_REQUEST.style & KRNL_MENU_TITLED) {
-                KRNL_REQUEST.style &= ~KRNL_MENU_TITLED;
-                KRNL_REQUEST.data[KRNL_BUFFER_SIZE - 1] = 0;
-                krnl_tui_menu((const char*)KRNL_REQUEST.data + KRNL_MENU_TITLE_OFFSET);
-            } else krnl_tui_menu(0);
-            break;
-        case KRNL_TUI_CURSOR:
-            gotoxy(KRNL_REQUEST.x, KRNL_REQUEST.y);
-            cursor(1);
             break;
         default:
             if (!krnl_shell_dispatch()) krnl_disk_dispatch();

@@ -8,4 +8,8 @@
         lda #>__APP_STACK_TOP__
         sta c_sp+1
         jsr zerobss
+.ifdef CMDOS_APP_INITLIB
+        .import initlib
+        jsr initlib
+.endif
         jmp _main

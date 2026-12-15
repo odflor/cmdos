@@ -1,3 +1,4 @@
+#include "../lib/tui.h"
 #include <conio.h>
 #include <string.h>
 #include "../kernel/cmdosk-abi.h"
@@ -22,12 +23,7 @@ static void call(unsigned char operation)
 static void draw_bar(unsigned char x, unsigned char width,
                      unsigned char style, const char* text)
 {
-    strcpy((char*)KRNL_REQUEST.data, text);
-    KRNL_REQUEST.x = x;
-    KRNL_REQUEST.y = BAR_Y;
-    KRNL_REQUEST.count = width;
-    KRNL_REQUEST.style = style;
-    call(KRNL_TUI_DRAW);
+    krnl_tui_text_span(x, BAR_Y, width, style, (const unsigned char*)text);
 }
 
 static unsigned char next_drive(unsigned char device)
@@ -60,9 +56,8 @@ unsigned char file_name_input(char* name, unsigned char* device)
             draw_bar(17, 2, KRNL_TUI_POPUP | 0x80, drive);
         }
         draw_bar(left, limit + 1, KRNL_TUI_POPUP | 0x80, name);
-        KRNL_REQUEST.x = left + size;
-        KRNL_REQUEST.y = BAR_Y;
-        call(KRNL_TUI_CURSOR);
+        gotoxy(left + size, BAR_Y);
+        cursor(1);
         call(KRNL_KEY_READ);
         key = KRNL_REQUEST.result;
         if (key == CH_ESC) return 0;
@@ -103,41 +98,24 @@ void file_progress_tick(void)
 
 void file_progress_start(const char* name, unsigned char saving)
 {
+    const char* title = saving ? TXT_FILE_SAVING : TXT_FILE_OPENING;
+    unsigned char width = CMDOS_PROGRESS_WIDTH;
+
 #ifdef CMDOS_BASIC_EDITOR
 #if CMDOS_LANGUAGE_ID == 2
-    const char* title = saving == 2 ? " Compilando BASIC" :
-                        saving == 3 ? " Generando archivo PRG" :
+    if (saving == 2) title = " Compilando BASIC";
+    if (saving == 3) title = " Generando archivo PRG";
 #else
-    const char* title = saving == 2 ? " Compiling BASIC" :
-                        saving == 3 ? " Writing PRG file" :
+    if (saving == 2) title = " Compiling BASIC";
+    if (saving == 3) title = " Writing PRG file";
 #endif
-                        saving ? TXT_FILE_SAVING : TXT_FILE_OPENING;
 #endif
-    KRNL_REQUEST.x = BOX_X;
-    KRNL_REQUEST.y = BOX_Y;
-    KRNL_REQUEST.count = BOX_WIDTH;
-    KRNL_REQUEST.data[0] = 6;
-#ifdef CMDOS_BASIC_EDITOR
-    strcpy((char*)KRNL_REQUEST.data + 1, title);
-#else
-    strcpy((char*)KRNL_REQUEST.data + 1, saving ? TXT_FILE_SAVING : TXT_FILE_OPENING);
-#endif
-    KRNL_REQUEST.data[61] = 0;
-    call(KRNL_TUI_BOX);
-
-    KRNL_REQUEST.x = BAR_X + 1;
-    KRNL_REQUEST.y = BOX_Y + 2;
-    KRNL_REQUEST.count = strlen(name);
-    KRNL_REQUEST.style = KRNL_TUI_POPUP;
-    strcpy((char*)KRNL_REQUEST.data, name);
-    call(KRNL_TUI_DRAW);
-
-    KRNL_REQUEST.x = BAR_X;
-    KRNL_REQUEST.y = BAR_Y;
-    KRNL_REQUEST.count = CMDOS_PROGRESS_WIDTH;
-    KRNL_REQUEST.style = COLOR_GRAY2;
-    memset(KRNL_REQUEST.data, 0xC0, CMDOS_PROGRESS_WIDTH);
-    call(KRNL_TUI_DRAW);
+    krnl_tui_box(BOX_X, BOX_Y, BOX_WIDTH, 6, title, "");
+    krnl_tui_text_span(BAR_X + 1, BOX_Y + 2, strlen(name), KRNL_TUI_POPUP,
+                      (const unsigned char*)name);
+    gotoxy(BAR_X, BAR_Y);
+    textcolor(COLOR_GRAY2);
+    while (width--) cputc(0xC0);
     phase = 0;
     file_progress_tick();
 }

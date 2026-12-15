@@ -45,9 +45,10 @@ $boot = Join-Path $buildDir 'boot.prg'
 $shell = Join-Path $buildDir 'shell.raw'
 $shellImage = Join-Path $buildDir 'shell.bin'
 $map = Join-Path $buildDir 'boot.map'
+$kernelLabels = Join-Path $buildDir 'kernel.lbl'
 $memoryInclude = Join-Path $buildDir 'cmdos-memory.inc'
 $appCrt0 = Join-Path $projectRoot 'src\runtime\cmdos-app-crt0.s'
-$appCfg = Join-Path $projectRoot 'cfg\cmdos-app-bank0.cfg'
+$shellCfg = Join-Path $projectRoot 'cfg\cmdos-shell.cfg'
 $bank1Cfg = Join-Path $projectRoot 'cfg\cmdos-app-bank1.cfg'
 $bank1Crt0 = Join-Path $projectRoot 'src\runtime\cmdos-bank1-crt0.s'
 if ($ImageName -notmatch '^[\w-]+\.d71$') { throw 'Indica un nombre de imagen D71.' }
@@ -64,21 +65,6 @@ foreach ($driver in 'reu', 'geo') {
 }
 $reuDriverSize = (Get-Item (Join-Path $buildDir 'reu.drv')).Length - 2
 $geoDriverSize = (Get-Item (Join-Path $buildDir 'geo.drv')).Length - 2
-$probe = Join-Path $buildDir 'ramprobe.prg'
-& $cl65 -t c128 -C (Join-Path $projectRoot 'cfg\cmdos-probe.cfg') -o $probe `
-    (Join-Path $projectRoot 'src\runtime\expanded-probe.s') `
-    (Join-Path $projectRoot 'src\kernel\reu.s') `
-    (Join-Path $projectRoot 'src\runtime\geo-probe.s')
-if ($LASTEXITCODE) { throw 'CC65 no pudo compilar el detector de memoria expandida.' }
-$probeSize = (Get-Item -LiteralPath $probe).Length - 2
-& $cl65 -t c128 -O @localeFlags -Wl '-D,__STACKSIZE__=0x0380' -C $appCfg -o $shell `
-    (Join-Path $projectRoot 'src\apps\shell.c') $appCrt0
-if ($LASTEXITCODE -ne 0) { throw 'CC65 no pudo compilar el interprete.' }
-$shellSize = (Get-Item -LiteralPath $shell).Length
-if ($shellSize -gt (0xB380 - 0x7400)) {
-    throw 'El interprete invade el cargador durante el arranque.'
-}
-[IO.File]::WriteAllBytes($shellImage, [byte[]](@($languageId) + [IO.File]::ReadAllBytes($shell)))
 
 # A persisted session contains executable code and a saved kernel call context.
 $otherCatalog = if ($languageId -eq 1) { 'es.h' } else { 'en.h' }
@@ -95,13 +81,11 @@ try {
 }
 $tag = [BitConverter]::ToString($digest, 0, 4).Replace('-', '')
 
-& $cl65 -t c128 -Or @localeFlags -D "CMDOS_BUILD_TAG=0x${tag}UL" -D "SHELL_IMAGE_SIZE=$shellSize" -C (Join-Path $projectRoot 'cfg\cmdos.cfg') -m $map -o $program `
+$kernelCfg = Join-Path $projectRoot 'cfg\cmdos.cfg'
+& $cl65 -t c128 -Or @localeFlags -D CMDOS_DISPLAY_BOX -D "CMDOS_BUILD_TAG=0x${tag}UL" -C $kernelCfg -m $map -Ln $kernelLabels -o $program `
     (Join-Path $projectRoot 'src\runtime\cmdos-crt0.s') $source `
+    (Join-Path $projectRoot 'src\lib\cmdosk-tui.c') `
     (Join-Path $projectRoot 'src\kernel\cmdosk-dispatch.c') `
-    (Join-Path $projectRoot 'src\kernel\cmdosk-tui.c') `
-    (Join-Path $projectRoot 'src\kernel\cmdosk-picker.c') `
-    (Join-Path $projectRoot 'src\kernel\cmdosk-picker-filter.s') `
-    (Join-Path $projectRoot 'src\kernel\cmdosk-menu.c') `
     (Join-Path $projectRoot 'src\kernel\cmdosk-disk.c') `
     (Join-Path $projectRoot 'src\kernel\cmdosk-directory.c') `
     (Join-Path $projectRoot 'src\kernel\cmdosk-copy.c') `
@@ -113,8 +97,34 @@ $tag = [BitConverter]::ToString($digest, 0, 4).Replace('-', '')
     (Join-Path $projectRoot 'src\kernel\vdc-probe.s')
 if ($LASTEXITCODE -ne 0) { throw "CC65 no pudo compilar CMD-OS." }
 
+function Get-LinkAddress([string] $Labels, [string] $Symbol) {
+    $match = [regex]::Match([IO.File]::ReadAllText($Labels),
+        ('(?m)^al ([0-9A-Fa-f]+) \.' + [regex]::Escape($Symbol) + '\s*$'))
+    if (!$match.Success) { throw "Falta $Symbol en $Labels." }
+    return [Convert]::ToInt32($match.Groups[1].Value, 16)
+}
+
+$shellStart = Get-LinkAddress $kernelLabels '_cmdos_shell_start'
+$historyStart = Get-LinkAddress $kernelLabels '_cmdos_shell_history'
+$stackTop = Get-LinkAddress $kernelLabels '_cmdos_kernel_stack_top'
+$stackStart = $historyStart + 0x50
+$shellBase = '-D,__SHELL_START__=0x{0:X4}' -f $shellStart
+$probe = Join-Path $buildDir 'ramprobe.prg'
+& $cl65 -t c128 -Wl $shellBase -C (Join-Path $projectRoot 'cfg\cmdos-probe.cfg') -o $probe `
+    (Join-Path $projectRoot 'src\runtime\expanded-probe.s') `
+    (Join-Path $projectRoot 'src\kernel\reu.s') `
+    (Join-Path $projectRoot 'src\runtime\geo-probe.s')
+if ($LASTEXITCODE) { throw 'CC65 no pudo compilar el detector de memoria expandida.' }
+$probeSize = (Get-Item -LiteralPath $probe).Length - 2
+& $cl65 -t c128 -O @localeFlags -Wl $shellBase -Wl '-D,__STACKSIZE__=0x0380' -C $shellCfg -o $shell `
+    (Join-Path $projectRoot 'src\apps\shell.c') $appCrt0
+if ($LASTEXITCODE -ne 0) { throw 'CC65 no pudo compilar el interprete.' }
+$shellSize = (Get-Item -LiteralPath $shell).Length
+[IO.File]::WriteAllBytes($shellImage, [byte[]](@($languageId) + [IO.File]::ReadAllBytes($shell)))
+
 $kernelSize = (Get-Item -LiteralPath $program).Length - 2
 & $cl65 -t c128 -O @localeFlags -D "KERNEL_IMAGE_SIZE=$kernelSize" -D "SHELL_IMAGE_SIZE=$shellSize" `
+    -D ('CMDOS_SHELL_START=0x{0:X4}u' -f $shellStart) `
     -D "REU_DRIVER_SIZE=$reuDriverSize" -D "GEO_DRIVER_SIZE=$geoDriverSize" -D "EXPANDED_PROBE_SIZE=$probeSize" `
     -C (Join-Path $projectRoot 'cfg\cmdos-boot.cfg') -o $boot `
     (Join-Path $projectRoot 'src\runtime\cmdos-boot-crt0.s') `
@@ -129,34 +139,38 @@ $segments = [regex]::Matches($segmentTable, '(?m)^([A-Z][A-Z0-9_]*)[ \t]+([0-9A-
 if ('STARTUP' -notin @($segments | ForEach-Object { $_.Groups[1].Value })) {
     throw 'No se pudo leer la tabla de segmentos de boot.map.'
 }
-$residentEnd = 0
 $memoryRows = foreach ($segment in $segments) {
     $name, $start, $end, $size = $segment.Groups[1..4].Value
     if ($name -ne 'LOADADDR' -and $size -ne '000000') {
         $endAddress = [Convert]::ToInt32($end, 16)
-        if ($endAddress -ge 0x7400) {
-            throw "El segmento $name de CMD-OS invade la zona reservada para aplicaciones."
+        if ($endAddress -ge $shellStart) {
+            throw "El segmento $name del kernel invade la zona del interprete."
         }
-        $residentEnd = [Math]::Max($residentEnd, $endAddress)
         '    {{ "{0}", 0x{1}, 0x{2}, 0 }},' -f $name, $start, $end
     }
 }
-if ($residentEnd -lt 0x73FF) {
-    $memoryRows += '    {{ TXT_MEM_KERNEL_FREE, 0x{0:X4}, 0x73FF, 1 }},' -f ($residentEnd + 1)
-}
-$memoryRows += '    { TXT_MEM_VIC_BACKUP, 0x0400, 0x05F6, 0 },',
-    '    { "M: DRV", 0x1300, 0x13FF, 0 },',
-    '    { TXT_MEM_SHELL_WINDOW, 0x7400, 0xB7FF, 0 },',
-    '    { TXT_MEM_KERNEL_STACK, 0xB800, 0xBFFF, 0 },'
-Set-Content -LiteralPath $memoryInclude -Value $memoryRows -Encoding Ascii
+$memoryRows += @(
+    '    { TXT_MEM_VIC_BACKUP, 0x0400, 0x05F6, 0 },'
+    '    { "M: DRV", 0x1300, 0x13FF, 0 },'
+    ('    {{ TXT_MEM_SHELL_WINDOW, 0x{0:X4}, 0x{1:X4}, 0 }},' -f $shellStart, ($historyStart - 1))
+    ('    {{ "HISTORY", 0x{0:X4}, 0x{1:X4}, 0 }},' -f $historyStart, ($stackStart - 1))
+    ('    {{ TXT_MEM_KERNEL_STACK, 0x{0:X4}, 0x{1:X4}, 0 }},' -f $stackStart, ($stackTop - 1))
+    # The boot loader runs in this range before releasing it to CMD-OS.
+    ('    {{ TXT_MEM_FREE, 0x{0:X4}, 0xBFFF, 1 }},' -f $stackTop)
+)
+Set-Content -LiteralPath $memoryInclude -Value ($memoryRows | Sort-Object {
+    [Convert]::ToInt32([regex]::Match($_, '0x([0-9A-F]+)').Groups[1].Value, 16)
+}) -Encoding Ascii
 
 function Get-AppRamSize([string] $Labels, [int] $LoadAddress) {
-    $match = [regex]::Match([IO.File]::ReadAllText($Labels),
-        '(?m)^al ([0-9A-Fa-f]+) \.__APP_STACK_TOP__\s*$')
-    if (-not $match.Success) { throw "Falta __APP_STACK_TOP__ en $Labels." }
-    return [Convert]::ToInt32($match.Groups[1].Value, 16) - $LoadAddress
+    return (Get-LinkAddress $Labels '__APP_STACK_TOP__') - $LoadAddress
 }
 
+$tuiDisplay = Join-Path $projectRoot 'src\lib\cmdosk-tui.c'
+$tuiDialogs = Join-Path $projectRoot 'src\lib\tui-service.c'
+$tuiMenus = @('cmdosk-menu.c', 'cmdosk-picker.c', 'cmdosk-picker-filter.s' | ForEach-Object {
+    Join-Path $projectRoot "src\lib\$_"
+})
 $musicSource = Join-Path $projectRoot 'src\apps\music.c'
 $sidplayerSource = Join-Path $projectRoot 'src\apps\sidplayer.c'
 foreach ($app in 'hello', 'mem', 'copy', 'chkdsk', 'help', 'run128', 'run64') {
@@ -166,6 +180,7 @@ foreach ($app in 'hello', 'mem', 'copy', 'chkdsk', 'help', 'run128', 'run64') {
     $labels = Join-Path $buildDir "$app.lbl"
     $extraSources = @()
     $appFlags = @()
+    if ($app -eq 'help') { $extraSources += $tuiDisplay }
     if ($app -eq 'chkdsk') {
         $extraSources += Join-Path $projectRoot 'src\apps\chkdsk-reu.c'
     }
@@ -175,11 +190,11 @@ foreach ($app in 'hello', 'mem', 'copy', 'chkdsk', 'help', 'run128', 'run64') {
         $extraSources += Join-Path $projectRoot "src\runtime\cmdos-native$mode.s"
         if ($app -eq 'run64') { $appFlags = @('-D', 'CMDOS_RUN64') }
     }
-    & $cl65 -t c128 -O @localeFlags @appFlags -I $buildDir -C $appCfg -Ln $labels -o $appRaw $appSource $appCrt0 @extraSources
+    & $cl65 -t c128 -O @localeFlags @appFlags -Wa '-D,CMDOS_APP_INITLIB=1' -I $buildDir -C $bank1Cfg -Ln $labels -o $appRaw $appSource $bank1Crt0 @extraSources
     if ($LASTEXITCODE -ne 0) { throw "CC65 no pudo compilar la aplicacion $app." }
 
     & (Join-Path $projectRoot 'tools\make-cmd-program.ps1') `
-        -InputFile $appRaw -OutputFile $appCmd -Bank BANK0 -RamSize (Get-AppRamSize $labels 0x7400) -LanguageId $languageId
+        -InputFile $appRaw -OutputFile $appCmd -Bank BANK1 -LoadAddress 0x1000 -RamSize (Get-AppRamSize $labels 0x1000) -LanguageId $languageId -KeepScreen
 }
 
 foreach ($app in 'edit', 'compose', 'basic', 'basrun', 'play') {
@@ -193,9 +208,9 @@ foreach ($app in 'edit', 'compose', 'basic', 'basrun', 'play') {
     $source = Join-Path $projectRoot "src\apps\$app.c"
     if ($app -eq 'compose') {
         $extraSources += @($musicSource, $sidplayerSource)
-        $linkFlags = @('-Wl', '-D,__STACKSIZE__=0x0110')
+        $linkFlags = @('-Wl', '-D,__STACKSIZE__=0x0200')
     } elseif ($app -eq 'edit') {
-        $linkFlags = @('-Wl', '-D,__STACKSIZE__=0x0100')
+        $linkFlags = @('-Wl', '-D,__STACKSIZE__=0x01C0')
     } elseif ($app -eq 'basic') {
         $source = Join-Path $projectRoot 'src\apps\edit.c'
         $appFlags = @('-D', 'CMDOS_BASIC_EDITOR')
@@ -203,9 +218,15 @@ foreach ($app in 'edit', 'compose', 'basic', 'basrun', 'play') {
     } elseif ($app -eq 'play') {
         $extraSources = @($musicSource, $sidplayerSource)
         $appFlags = @('-D', 'MUS_PLAYER')
+        $linkFlags = @('-Wl', '-D,__STACKSIZE__=0x0200')
         $packageFlags.KeepScreen = $true
     } else {
         $extraSources = @((Join-Path $projectRoot 'src\apps\basic-vm.c'))
+    }
+    $extraSources += $tuiDisplay
+    if ($app -in 'edit', 'basic', 'compose') {
+        $extraSources += @($tuiDialogs) + $tuiMenus
+        $appFlags += @('-D', 'CMDOS_DISPLAY_BOX')
     }
     & $cl65 -t c128 -O @localeFlags @linkFlags @appFlags -C $bank1Cfg -Ln $labels -o $appRaw `
         $source $bank1Crt0 @extraSources
@@ -221,7 +242,11 @@ if ($LASTEXITCODE -ne 0) { throw 'CC65 no pudo compilar el sector de autoboot.' 
 
 if (Test-Path $disk) { Remove-Item -LiteralPath $disk -Force }
 $c1541 = Join-Path $viceBin 'c1541.exe'
-& $c1541 -format 'cmd-os,co' d71 $disk `
+& $c1541 -format 'cmd-os,co' d71 $disk
+if ($LASTEXITCODE -ne 0) { throw 'VICE c1541 no pudo formatear la imagen D71.' }
+& (Join-Path $projectRoot 'tools\make-boot-sector.ps1') -DiskImage $disk -BootSector $bootSector
+
+& $c1541 -attach $disk `
     -write $boot boot `
     -write $program kernel `
     -write $shellImage shell `
@@ -268,9 +293,6 @@ while (!$visited.ContainsKey($sector) -and $sector -gt 0 -and $sector -lt 19) {
 }
 if ($sourceNames.Count) { throw "Faltan fuentes BASIC en el directorio D71: $sourceNames" }
 [IO.File]::WriteAllBytes($disk, $image)
-
-& (Join-Path $projectRoot 'tools\make-boot-sector.ps1') -DiskImage $disk -BootSector $bootSector
-if ($LASTEXITCODE -ne 0) { throw "No se pudo instalar el sector de autoboot C128." }
 
 Write-Host "Imagen creada: $disk"
 if ($Language -eq 'es') { Write-Host 'Arranque de VICE: run-vice-es' }

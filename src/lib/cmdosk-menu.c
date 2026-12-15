@@ -1,27 +1,10 @@
 #include "../locale/locale.h"
 #include <conio.h>
 #include <string.h>
-#include "cmdosk-internal.h"
+#include "tui.h"
 
 #define MAX_GROUPS 8
 #define MAX_ROWS 22
-
-unsigned int krnl_menu_size;
-
-void krnl_tui_menu_chunk(void)
-{
-    unsigned char count = KRNL_REQUEST.count;
-
-    if (KRNL_REQUEST.x) krnl_menu_size = 0;
-    if ((!krnl_menu_size && !KRNL_REQUEST.x) || !count || count > KRNL_BUFFER_SIZE ||
-        count > KRNL_MENU_MAX_SIZE - krnl_menu_size) {
-        krnl_menu_size = 0;
-        return;
-    }
-    memcpy(krnl_menu_payload + krnl_menu_size, KRNL_REQUEST.data, count);
-    krnl_menu_size += count;
-    KRNL_REQUEST.result = 1;
-}
 
 typedef struct {
     const unsigned char* rows;
@@ -62,23 +45,18 @@ static void erase_group(const MenuGroup* group)
         cclearxy(group->x, KRNL_REQUEST.y + row, KRNL_REQUEST.style);
 }
 
-void krnl_tui_menu(const char* title)
+void tui_menu(const unsigned char* definition, unsigned int size, const char* title)
 {
     MenuGroup groups[MAX_GROUPS];
     register MenuGroup* menu;
     register const unsigned char* next;
     const unsigned char* end;
-    unsigned int size = KRNL_REQUEST.count;
     unsigned char group_count, item, first = 1;
     register unsigned char index, selected;
-    unsigned char previous, key;
+    unsigned char previous, key, y = KRNL_REQUEST.y, width = KRNL_REQUEST.style;
 
-    next = KRNL_REQUEST.data;
-    if (!size) {
-        next = krnl_menu_payload;
-        size = krnl_menu_size;
-        krnl_menu_size = 0;
-    } else if (size > KRNL_BUFFER_SIZE) return;
+    KRNL_REQUEST.result = 0;
+    next = definition;
     if (!size ||
         KRNL_REQUEST.y >= 24 || KRNL_REQUEST.style < 3 ||
         KRNL_REQUEST.style > KRNL_TUI_WIDTH) return;
@@ -115,7 +93,10 @@ void krnl_tui_menu(const char* title)
         for (item = 0; item < menu->count; ++item) draw_item(menu, item, item == selected);
 
         for (;;) {
-            key = cgetc();
+            key = tui_application_key();
+            if (KRNL_REQUEST.count == KRNL_SESSION_RESUMED) return;
+            KRNL_REQUEST.y = y;
+            KRNL_REQUEST.style = width;
             if (key == CH_ENTER || key == 10 || key == CH_ESC) {
                 if (key == CH_ENTER || key == 10)
                     KRNL_REQUEST.result = menu->first_item + selected;

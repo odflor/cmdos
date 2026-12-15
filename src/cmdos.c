@@ -16,13 +16,12 @@
 #define PROGRAM_LFN  3
 
 #define CMDP_HEADER_SIZE 16
-#define CMDP_FLAG_BANK0  0x01
 #define CMDP_FLAG_BANK1  0x02
 #define CMDP_FLAG_KEEP_SCREEN 0x04
 
 unsigned char current_drive = 8;
 static unsigned char program_drive;
-static unsigned char shell_loaded, shell_active;
+unsigned char shell_active;
 static unsigned char shell_action, shell_run_flags;
 static int last_exit_code;
 static char shell_name[17], shell_arguments[KRNL_SHELL_ARGUMENT_SIZE];
@@ -121,8 +120,6 @@ static int run_program(const char* requested)
     unsigned char flags;
     int result;
     unsigned int copied, chunk;
-    unsigned char bank1;
-    int (*entry)(void);
     int exit_code;
 
     if (make_program_name(requested, name) != 0) {
@@ -169,58 +166,35 @@ static int run_program(const char* requested)
     payload_size = little_endian_word(&header[10]);
     ram_size = little_endian_word(&header[13]);
 
-    bank1 = flags == CMDP_FLAG_BANK1 || flags == (CMDP_FLAG_BANK1 | CMDP_FLAG_KEEP_SCREEN);
-    if (!bank1 && !(flags & CMDP_FLAG_BANK0)) {
+    if ((flags != CMDP_FLAG_BANK1 && flags != (CMDP_FLAG_BANK1 | CMDP_FLAG_KEEP_SCREEN)) ||
+        entry_offset >= payload_size || ram_size < payload_size ||
+        load_address != CMDP_BANK1_START || ram_size > CMDP_BANK1_SIZE)
         goto invalid_cmdp;
-    }
 
-    if (entry_offset >= payload_size || ram_size < payload_size ||
-        (bank1 ? (load_address != CMDP_BANK1_START || ram_size > CMDP_BANK1_SIZE)
-               : (load_address != CMDP_BANK0_START ||
-                  ram_size > (CMDP_BANK0_END - CMDP_BANK0_START)))) {
-        goto invalid_cmdp;
-    }
-
-    if (bank1) {
-        krnl_bank1_prepare(program_drive);
-        copied = 0;
-        while (copied < payload_size) {
-            chunk = payload_size - copied;
-            if (chunk > KRNL_BUFFER_SIZE) {
-                chunk = KRNL_BUFFER_SIZE;
-            }
-            if (read_program(KRNL_REQUEST.data, chunk) != (int)chunk) {
-                close_program();
-                krnl_bank1_finish();
-                cputs(TXT_LOAD_FAILED);
-                return 1;
-            }
-            KRNL_REQUEST.count = (unsigned char)chunk;
-            krnl_bank1_store(load_address + copied);
-            copied += chunk;
+    krnl_bank1_prepare(program_drive);
+    copied = 0;
+    while (copied < payload_size) {
+        chunk = payload_size - copied;
+        if (chunk > KRNL_BUFFER_SIZE) {
+            chunk = KRNL_BUFFER_SIZE;
         }
-        close_program();
-        krnl_keyboard_editor_keys(1);
-        krnl_session_set_program(name, ram_size);
-        exit_code = krnl_bank1_run(load_address + entry_offset);
-        krnl_keyboard_editor_keys(0);
-        krnl_bank1_finish();
-        if (!(flags & CMDP_FLAG_KEEP_SCREEN)) krnl_tui_reset();
-        return exit_code;
+        if (read_program(KRNL_REQUEST.data, chunk) != (int)chunk) {
+            close_program();
+            krnl_bank1_finish();
+            cputs(TXT_LOAD_FAILED);
+            return 1;
+        }
+        KRNL_REQUEST.count = (unsigned char)chunk;
+        krnl_bank1_store(load_address + copied);
+        copied += chunk;
     }
-
-    shell_loaded = 0;
-    result = read_program((void*)load_address, payload_size);
     close_program();
-    if (result != (int)payload_size) {
-        cputs(TXT_LOAD_FAILED);
-        return 1;
-    }
-
-    entry = (int (*)(void))(load_address + entry_offset);
-    krnl_bank1_prepare(program_drive ? program_drive : 8);
-    exit_code = entry();
+    krnl_keyboard_editor_keys(1);
+    krnl_session_set_program(name, ram_size);
+    exit_code = krnl_bank1_run(load_address + entry_offset);
+    krnl_keyboard_editor_keys(0);
     krnl_bank1_finish();
+    if (!(flags & CMDP_FLAG_KEEP_SCREEN)) krnl_tui_reset();
     return exit_code;
 
 invalid_cmdp:
@@ -417,33 +391,16 @@ unsigned char krnl_shell_dispatch(void)
     return 1;
 }
 
-static unsigned char load_shell(void)
-{
-    unsigned char language;
-    int size;
-
-    if (krnl_reu_shell_cache(0)) return 1;
-    if (cbm_open(PROGRAM_LFN, 8, CBM_READ, "shell")) return 0;
-    size = cbm_read(PROGRAM_LFN, &language, 1);
-    if (size == 1 && language == CMDOS_LANGUAGE_ID)
-        size = cbm_read(PROGRAM_LFN, (void*)CMDP_BANK0_START, SHELL_IMAGE_SIZE);
-    cbm_close(PROGRAM_LFN);
-    if (size != SHELL_IMAGE_SIZE) return 0;
-    krnl_reu_shell_cache(1);
-    return 1;
-}
-
 void main(void)
 {
     int result;
-    void (*shell)(void) = (void (*)(void))CMDP_BANK0_START;
+    void (*shell)(void) = (void (*)(void))cmdos_shell_start;
 
     while (!CMDOS_BOOT_LOAD_SHELL()) {
         gotoxy(0, 23);
         cputs(TXT_INSERT_DISK);
         cgetc();
     }
-    shell_loaded = 1;
     krnl_tui_reset();
     cputs(TXT_BOOT_BANNER);
     vdc_vram_kib = krnl_vdc_vram_kib();
@@ -455,20 +412,12 @@ void main(void)
     if (reu_detected > 1) {
         reu_slots = reu_detected >= 16 ? 255 : (reu_detected << 4) - 1;
         mounted = krnl_reu_mount();
-        krnl_reu_shell_cache(1);
     }
     krnl_session_boot_notice();
-    CMDOS_SHELL_HISTORY[0] = 0;
+    cmdos_shell_history[0] = 0;
     cputs(TXT_BOOT_HELP);
 
     for (;;) {
-        if (!shell_loaded) {
-            while (!load_shell()) {
-                cputs(TXT_INSERT_DISK);
-                cgetc();
-            }
-            shell_loaded = 1;
-        }
         shell_action = 0;
         krnl_bank1_prepare(current_drive);
         shell_active = 1;

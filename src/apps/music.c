@@ -1,3 +1,4 @@
+#include "../lib/tui.h"
 #include <cbm.h>
 #include <conio.h>
 #include <stdio.h>
@@ -37,12 +38,7 @@ void mus_call(unsigned char operation)
 void mus_draw(unsigned char x, unsigned char y, unsigned char width,
               unsigned char style, const char* text)
 {
-    strcpy((char*)KRNL_REQUEST.data, text);
-    KRNL_REQUEST.x = x;
-    KRNL_REQUEST.y = y;
-    KRNL_REQUEST.count = width;
-    KRNL_REQUEST.style = style;
-    mus_call(KRNL_TUI_DRAW);
+    krnl_tui_text_span(x, y, width, style, (const unsigned char*)text);
 }
 
 unsigned char mus_name(char* name, unsigned char add_extension)
@@ -251,7 +247,7 @@ unsigned char mus_audio_start(unsigned char mode, unsigned char tracks)
 #else
     memset(mute_mask, 255, sizeof(mute_mask));
     memset(voice_control, 0, sizeof(voice_control));
-    mus_call(KRNL_TUI_CLEAR);
+    krnl_tui_clear();
     mus_draw(0, 0, 79, KRNL_TUI_ACCENT | 0x80, TXT_MUS_PLAY_TITLE);
     mus_draw(8, 3, 20, KRNL_TUI_TEXT, mus_sound_name(mode));
     mus_draw(0, 22, 79, KRNL_TUI_TEXT, TXT_MUS_PREVIEW_KEYS);
@@ -318,7 +314,7 @@ void mus_audio_stop(void)
 #ifdef MUS_PLAYER
     mus_draw(0, lyric_y + 1, 0, KRNL_TUI_TEXT, "");
 #else
-    mus_call(KRNL_TUI_CLEAR);
+    krnl_tui_clear();
 #endif
 }
 

@@ -1,7 +1,8 @@
 .import _krnl_reu_probe, _geo_probe
+.import __SHELL_START__
 
 .segment "LOADADDR"
-        .word $7400
+        .word __SHELL_START__
 .code
         jsr _krnl_reu_probe
         ldx #1

@@ -269,11 +269,6 @@ void krnl_disk_dispatch(void)
                 ? krnl_disk_send_command(KRNL_REQUEST.device, (char*)KRNL_REQUEST.data)
                 : reu_disk_command((char*)KRNL_REQUEST.data);
             break;
-        case KRNL_TUI_PICK_FILE:
-            if (!krnl_disk_busy()) {
-                krnl_tui_pick_file();
-            }
-            break;
         case KRNL_DISK_READ_OPEN:
         case KRNL_DISK_WRITE_OPEN:
             KRNL_REQUEST.data[16] = 0;

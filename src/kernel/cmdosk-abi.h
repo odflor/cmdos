@@ -10,7 +10,6 @@
 #define KRNL_TUI_WIDTH 80
 #define KRNL_ABI_VERSION 1
 #define KRNL_BUFFER_SIZE 128
-#define KRNL_MENU_MAX_SIZE 1024
 
 /* CONSOLE_WRITE: count bytes from data, style nonzero for raw PETSCII.
  * CONSOLE_POSITION: style 0 queries x/y, 1 moves, 2 sets cursor from x.
@@ -37,7 +36,7 @@ enum cmdosk_shell_action {
 /* ARGS returns the exact source device in x when the kernel delegates to
  * BASRUN, or KRNL_ARGS_DEFAULT for ordinary calls. */
 #define KRNL_ARGS_DEFAULT 255
-/* SHELL_BATCH keeps interpreter state while a CMDP owns Bank 0.
+/* SHELL_BATCH keeps interpreter state across CMDP execution.
  * x selects an operation, count is the frame size for GET/PUT/PUSH. */
 enum cmdosk_batch_operation {
     KRNL_BATCH_GET, KRNL_BATCH_PUT, KRNL_BATCH_PUSH, KRNL_BATCH_POP, KRNL_BATCH_CLEAR
@@ -65,14 +64,8 @@ struct cmdosk_request {
 };
 
 enum cmdosk_operation {
-    KRNL_TUI_CLEAR       = 0x20,
-    KRNL_TUI_DRAW        = 0x21,
-    KRNL_TUI_CURSOR      = 0x22,
-    KRNL_TUI_DIALOG      = 0x23, /* Bit 1 of x reserves two input rows. Title at 0, message at 50, keys at 100. */
-    KRNL_TUI_BOX         = 0x24, /* x/y, count = width, data = height, title at 1, keys at 61 */
-    KRNL_TUI_PICK_FILE   = 0x25,
-    KRNL_TUI_MENU        = 0x26,
-    KRNL_TUI_MENU_CHUNK  = 0x29,
+    KRNL_CONSOLE_CLEAR       = 0x20,
+    KRNL_CONSOLE_DRAW        = 0x21,
     KRNL_KEY_READ        = 0x30,
     KRNL_SESSION_KEY     = 0x31,
     KRNL_KEY_POLL        = 0x33, /* Returns a pending key or zero. */
@@ -87,15 +80,18 @@ enum cmdosk_operation {
     KRNL_NATIVE_EXIT     = 0x51, /* Checks open disk channels and suspended sessions. */
     KRNL_REU_RESCAN     = 0x52, /* Invalidate allocation and file caches after maintenance. */
     KRNL_EXPANDED_RAW   = 0x53,
+    KRNL_NATIVE_STAGE   = 0x54,
     KRNL_ARGS            = 0x60
 };
-/* SESSION_KEY returns the key in result and the session event in count. */
+enum cmdosk_native_stage {
+    KRNL_NATIVE_128_CODE, KRNL_NATIVE_64_FIRST, KRNL_NATIVE_64_SECOND,
+    KRNL_NATIVE_128_ENTER, KRNL_NATIVE_64_ENTER
+};
+/* Application key services report a session event in count. */
 #define KRNL_SESSION_RESUMED 0x10
 #define KRNL_PICK_SELECTED 0x20
 /* OR with the picker file type in style to list only .mus names. */
 #define KRNL_PICK_MUS 0x80
-#define KRNL_MENU_TITLED 0x80
-#define KRNL_MENU_TITLE_OFFSET 96
 /* OPEN takes the device in y, style (CBM_T_*), and a filename in data.
  * On success x contains the handle. READ, WRITE, and CLOSE take the handle
  * in x. CLOSE with nonzero count aborts publication of a write to M:. */
@@ -119,15 +115,6 @@ enum cmdosk_copy_result {
     KRNL_COPY_UNSUPPORTED = 0x3F
 };
 
-/* KRNL_TUI_MENU: empty labels draw rules and are skipped by the cursor.
- * MENU_CHUNK appends count bytes from data. Set x to 1 on the first
- * chunk and 0 thereafter. Result 1 accepts the chunk, 0 discards the upload.
- * MENU uses y as top row and style as outer width. Count 0 consumes the
- * uploaded definition. A positive count uses data directly.
- * Payload: group count, then for each group x, item count, and a
- * NUL-terminated PETSCII label per item. Result is the 1-based item
- * index across all groups, or zero on cancel or invalid input.
- * The kernel clears the menu footprint on exit. The caller repaints it. */
 /* KRNL_ARGS returns the NUL-terminated PETSCII argument tail in data. */
 
 #endif

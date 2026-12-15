@@ -1,3 +1,4 @@
+#include "../lib/tui.h"
 #include "../locale/locale.h"
 #include "../kernel/cmdosk-abi.h"
 #include "basic-code.h"
@@ -84,7 +85,8 @@ void basic_vm_wait(void)
     KRNL_REQUEST.style = KRNL_TUI_TEXT;
     KRNL_REQUEST.count = sizeof(RETURN_TIP) - 1;
     memcpy(KRNL_REQUEST.data, RETURN_TIP, sizeof(RETURN_TIP));
-    call(KRNL_TUI_DRAW);
+    krnl_tui_text_span(KRNL_REQUEST.x, KRNL_REQUEST.y, KRNL_REQUEST.count,
+                       KRNL_REQUEST.style, KRNL_REQUEST.data);
     do {
         call(KRNL_KEY_READ);
     } while (KRNL_REQUEST.result != 13 && KRNL_REQUEST.result != 27);
@@ -245,7 +247,7 @@ static unsigned char execute(void)
                 }
                 break;
             case BC_NEWLINE: newline(); break;
-            case BC_CLEAR: call(KRNL_TUI_CLEAR); break;
+            case BC_CLEAR: krnl_tui_clear(); break;
             case BC_LOCATE:
                 x = pop();
                 y = pop();

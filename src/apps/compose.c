@@ -1,3 +1,4 @@
+#include "../lib/tui.h"
 #include <cbm.h>
 #include <stdio.h>
 #include <string.h>
@@ -41,17 +42,13 @@ static unsigned char key(void)
 
 static void invalidate(void)
 {
-    mus_call(KRNL_TUI_CLEAR);
+    krnl_tui_clear();
     last_page = 255;
 }
 
 static void popup(const char* title, const char* text, const char* keys, unsigned char input)
 {
-    strcpy((char*)KRNL_REQUEST.data, title);
-    strcpy((char*)KRNL_REQUEST.data + 50, text);
-    strcpy((char*)KRNL_REQUEST.data + 100, keys);
-    KRNL_REQUEST.x = input ? 2 : 0;
-    mus_call(KRNL_TUI_DIALOG);
+    tui_dialog(title, text, keys, input);
 }
 
 static unsigned char confirm(const char* title, const char* prompt)
@@ -82,7 +79,7 @@ static unsigned char ask_name(char* name, unsigned char save, unsigned char* fil
     if (result == 2 || !*name) {
         KRNL_REQUEST.device = *file_device;
         KRNL_REQUEST.style = CBM_T_PRG | KRNL_PICK_MUS;
-        mus_call(KRNL_TUI_PICK_FILE);
+        krnl_tui_pick_file();
         if (KRNL_REQUEST.result != KRNL_PICK_SELECTED) return 0;
         strcpy(name, (char*)KRNL_REQUEST.data);
         if (mus_name(name, 0)) return 2;
@@ -375,29 +372,17 @@ static unsigned char menu(void)
         KEY_PAGE_UP, KEY_PAGE_DOWN,
         ACTION_HELP, ACTION_ABOUT
     };
-    unsigned int offset = 0;
-    unsigned char bytes;
-
-    while (offset < sizeof(definition)) {
-        bytes = sizeof(definition) - offset > KRNL_BUFFER_SIZE ? KRNL_BUFFER_SIZE : sizeof(definition) - offset;
-        memcpy(KRNL_REQUEST.data, definition + offset, bytes);
-        KRNL_REQUEST.x = offset == 0;
-        KRNL_REQUEST.count = bytes;
-        mus_call(KRNL_TUI_MENU_CHUNK);
-        if (KRNL_REQUEST.result != 1) return 0;
-        offset += bytes;
-    }
     KRNL_REQUEST.y = 1;
     KRNL_REQUEST.style = 24;
-    KRNL_REQUEST.count = 0;
-    mus_call(KRNL_TUI_MENU);
+    tui_menu(definition, sizeof(definition), 0);
     return KRNL_REQUEST.result < sizeof(actions) ? actions[KRNL_REQUEST.result] : 0;
 }
 
 static unsigned char select_option(unsigned char waveform)
 {
     unsigned char mode, count = waveform ? sizeof(waves) / sizeof(waves[0]) : MUS_SOUND_MODES;
-    unsigned char* data = KRNL_REQUEST.data;
+    unsigned char definition[KRNL_BUFFER_SIZE];
+    unsigned char* data = definition;
     const char* label;
 
     *data++ = 1;
@@ -409,11 +394,8 @@ static unsigned char select_option(unsigned char waveform)
         data += strlen(label) + 1;
     }
     KRNL_REQUEST.y = 5;
-    KRNL_REQUEST.style = 24 | KRNL_MENU_TITLED;
-    KRNL_REQUEST.count = data - KRNL_REQUEST.data;
-    strcpy((char*)KRNL_REQUEST.data + KRNL_MENU_TITLE_OFFSET,
-           waveform ? TXT_MUS_WAVE_TITLE : TXT_MUS_SID_TITLE);
-    mus_call(KRNL_TUI_MENU);
+    KRNL_REQUEST.style = 24;
+    tui_menu(definition, data - definition, waveform ? TXT_MUS_WAVE_TITLE : TXT_MUS_SID_TITLE);
     return KRNL_REQUEST.result;
 }
 
@@ -533,6 +515,6 @@ int main(void)
         if (action || value == 0x84 || value == CH_F7 || value == CH_F1 || value == CH_F2 ||
             value == CH_F3 || value == CH_F4 || value == CH_F5) invalidate();
     }
-    mus_call(KRNL_TUI_CLEAR);
+    krnl_tui_clear();
     return 0;
 }

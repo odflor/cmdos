@@ -49,8 +49,10 @@ static unsigned char block_io(unsigned char drive, const char* command,
     static const char write_bam[] = "u2:2 0 18 0";
     unsigned char ok = 0;
 
-    if (!cbm_open(BUFFER_LFN, drive, BUFFER_LFN, "#")) {
-        if (!cbm_open(COMMAND_LFN, drive, COMMAND_LFN, command) && block_status()) {
+    strcpy((char*)KRNL_REQUEST.data, "#");
+    if (!cbm_open(BUFFER_LFN, drive, BUFFER_LFN, (const char*)KRNL_REQUEST.data)) {
+        strcpy((char*)KRNL_REQUEST.data, command);
+        if (!cbm_open(COMMAND_LFN, drive, COMMAND_LFN, (const char*)KRNL_REQUEST.data) && block_status()) {
             if (write)
                 ok = cbm_write(BUFFER_LFN, data, length) == length &&
                      cbm_write(COMMAND_LFN, write_bam, sizeof(write_bam) - 1) ==

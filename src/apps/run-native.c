@@ -5,7 +5,6 @@
 #include "../kernel/cmdosk-abi.h"
 #include "../locale/locale.h"
 
-#define NATIVE_CODE ((unsigned char*)0x1300)
 #define NATIVE_LINE ((char*)0x0B00)
 #define IEC_STATUS (*(volatile unsigned char*)0x90)
 
@@ -14,7 +13,7 @@
 #define RAW_MIN_ADDRESS BASIC_LOAD_ADDRESS
 #define NATIVE_USAGE TXT_RUN64_USAGE
 #define NATIVE_PRG TXT_RUN64_PRG
-void cmdos_enter_c64(void);
+extern const unsigned char cmdos_native64[], cmdos_native64_size[];
 #else
 #define BASIC_LOAD_ADDRESS 0x1C01
 #define RAW_MIN_ADDRESS 0x1300
@@ -27,6 +26,14 @@ static void call(unsigned char operation)
 {
     KRNL_REQUEST.operation = operation;
     ((void (*)(void))0x0E00)();
+}
+
+static void stage(unsigned char step, const unsigned char* bytes, unsigned char size)
+{
+    KRNL_REQUEST.x = step;
+    KRNL_REQUEST.count = size;
+    if (size) memcpy(KRNL_REQUEST.data, bytes, size);
+    call(KRNL_NATIVE_STAGE);
 }
 
 int main(void)
@@ -66,7 +73,8 @@ int main(void)
         return 1;
     }
     IEC_STATUS = 0;
-    if (cbm_open(3, device, CBM_READ, name)) goto bad_file;
+    strcpy((char*)KRNL_REQUEST.data, name);
+    if (cbm_open(3, device, CBM_READ, (const char*)KRNL_REQUEST.data)) goto bad_file;
     IEC_STATUS = 0;
     count = cbm_read(3, header, sizeof(header));
     cbm_close(3);
@@ -89,7 +97,10 @@ int main(void)
     NATIVE_LINE[2] = (unsigned char)entry;
     NATIVE_LINE[3] = (unsigned int)entry >> 8;
     memcpy(NATIVE_LINE + 4, name, length);
-    cmdos_enter_c64();
+    stage(KRNL_NATIVE_64_FIRST, cmdos_native64, KRNL_BUFFER_SIZE);
+    stage(KRNL_NATIVE_64_SECOND, cmdos_native64 + KRNL_BUFFER_SIZE,
+          (unsigned int)cmdos_native64_size - KRNL_BUFFER_SIZE);
+    stage(KRNL_NATIVE_64_ENTER, 0, 0);
 #else
     if (entry) {
         sprintf(NATIVE_LINE, "bload\"%s\",u%u,b0:bank%u:sys%u",
@@ -97,8 +108,8 @@ int main(void)
     } else {
         sprintf(NATIVE_LINE, "run\"%s\",u%u", name, device);
     }
-    memcpy(NATIVE_CODE, cmdos_native128, (unsigned int)cmdos_native128_size);
-    ((void (*)(void))NATIVE_CODE)();
+    stage(KRNL_NATIVE_128_CODE, cmdos_native128, (unsigned int)cmdos_native128_size);
+    stage(KRNL_NATIVE_128_ENTER, 0, 0);
 #endif
     return 0;
 

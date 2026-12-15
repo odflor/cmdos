@@ -5,6 +5,7 @@
 .export __STARTUP__ : absolute = 1
 .export _exit
 .import zerobss, initlib, callmain
+.import _cmdos_kernel_stack_top
 
 .segment "LOADADDR"
         .word $1400
@@ -18,9 +19,9 @@
         ; RAM under BASIC, with the KERNAL, screen editor and I/O visible.
         lda #MMU_CFG_CC65
         sta MMU_CR
-        lda #<$C000
+        lda #<_cmdos_kernel_stack_top
         sta c_sp
-        lda #>$C000
+        lda #>_cmdos_kernel_stack_top
         sta c_sp+1
         lda INIT_STATUS
         and #$FE

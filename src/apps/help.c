@@ -1,5 +1,7 @@
+#include "../lib/tui.h"
 #include "../locale/locale.h"
 #include <conio.h>
+#include "../kernel/cmdosk-abi.h"
 
 #if CMDOS_LANGUAGE_ID == 2
 #include "../locale/help-es.h"
@@ -18,11 +20,13 @@ int main(void)
     unsigned char page, key;
 
     for (page = 0; page < PAGE_COUNT; ++page) {
-        clrscr();
+        krnl_tui_clear();
         cputs(pages[page]);
         cputs(page == PAGE_COUNT - 1 ? HELP_END : HELP_NEXT);
         do {
-            key = cgetc();
+            KRNL_REQUEST.operation = KRNL_KEY_READ;
+            ((void (*)(void))0x0E00)();
+            key = KRNL_REQUEST.result;
         } while (key != CH_ENTER && key != CH_ESC);
         if (key == CH_ESC) break;
     }

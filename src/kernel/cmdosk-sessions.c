@@ -65,31 +65,39 @@ static void remove_session(unsigned char slot)
     krnl_reu_delete(slot + 1);
 }
 
+static void draw_session(unsigned int target, unsigned char y, unsigned char selected)
+{
+    char name[17];
+    const char* label = TXT_SESSION_SHELL;
+
+    if (target == SESSION_DISCARD) label = TXT_SESSION_DISCARD;
+    else if (target != SESSION_SHELL) {
+        krnl_reu_dir_read(target);
+        strcpy(name, reu_dir_name);
+        name[strcspn(name, ".")] = 0;
+        label = name;
+    }
+    krnl_tui_text_span(MENU_X + 1, y, MENU_WIDTH - 2,
+                      KRNL_TUI_POPUP | (selected ? 0x80 : 0), (const unsigned char*)label);
+}
+
 static unsigned int choose_session(unsigned char from_app, unsigned char discard)
 {
     unsigned int targets[18];
-    unsigned char slot, length, count = 0;
-    char* label = (char*)krnl_menu_payload + 3;
+    unsigned char slot, count = 0;
+    unsigned char selected = 0, previous, key, y;
 
     if (from_app) {
         targets[count++] = SESSION_SHELL;
-        memcpy(label, TXT_SESSION_SHELL, sizeof(TXT_SESSION_SHELL));
-        label += sizeof(TXT_SESSION_SHELL);
     }
     for (slot = 0; slot < reu_slots; ++slot) {
         if (!session_entry(slot) ||
             (!discard && !krnl_swap_available(slot, KRNL_CONTEXT_SIZE))) continue;
         if (count == 17) break;
         targets[count++] = slot;
-        length = strcspn(reu_dir_name, ".");
-        memcpy(label, reu_dir_name, length);
-        label += length;
-        *label++ = 0;
     }
     if (!discard) {
         targets[count++] = SESSION_DISCARD;
-        memcpy(label, TXT_SESSION_DISCARD, sizeof(TXT_SESSION_DISCARD));
-        label += sizeof(TXT_SESSION_DISCARD);
     }
     if (!count) {
         cputs("\r\n" TXT_SESSION_EMPTY);
@@ -97,17 +105,24 @@ static unsigned int choose_session(unsigned char from_app, unsigned char discard
         return SESSION_CANCEL;
     }
 
-    krnl_menu_payload[0] = 1;
-    krnl_menu_payload[1] = MENU_X;
-    krnl_menu_payload[2] = count;
-    krnl_menu_size = label - (char*)krnl_menu_payload;
-    KRNL_REQUEST.count = 0;
-    KRNL_REQUEST.y = (24 - count - 6) / 2;
-    KRNL_REQUEST.style = MENU_WIDTH;
-    KRNL_REQUEST.result = 0;
-    krnl_tui_menu(discard ? TXT_SESSION_DISCARD_TITLE : TXT_SESSION_SWITCH_TITLE);
-    if (!KRNL_REQUEST.result) return SESSION_CANCEL;
-    return targets[KRNL_REQUEST.result - 1];
+    y = (24 - count - 6) / 2;
+    krnl_tui_box(MENU_X, y, MENU_WIDTH, count + 6,
+                 discard ? TXT_SESSION_DISCARD_TITLE : TXT_SESSION_SWITCH_TITLE, TXT_PICK_KEYS);
+    for (slot = 0; slot < count; ++slot)
+        draw_session(targets[slot], y + 3 + slot, slot == selected);
+
+    for (;;) {
+        key = cgetc();
+        if (key == CH_ENTER || key == 10) return targets[selected];
+        if (key == CH_ESC) return SESSION_CANCEL;
+        previous = selected;
+        if (key == CH_CURS_UP) selected = selected ? selected - 1 : count - 1;
+        if (key == CH_CURS_DOWN && ++selected == count) selected = 0;
+        if (previous != selected) {
+            draw_session(targets[previous], y + 3 + previous, 0);
+            draw_session(targets[selected], y + 3 + selected, 1);
+        }
+    }
 }
 
 static unsigned char confirm(void)

@@ -97,7 +97,7 @@ static unsigned char load_image(const char* name, unsigned int address,
 unsigned char boot_load_shell(void)
 {
     static const unsigned char language = CMDOS_LANGUAGE_ID;
-    return load_image("shell", CMDP_BANK0_START, SHELL_IMAGE_SIZE, &language, 1);
+    return load_image("shell", CMDOS_SHELL_START, SHELL_IMAGE_SIZE, &language, 1);
 }
 
 unsigned int boot_status(void)
@@ -144,13 +144,13 @@ static void load_expansion(void)
         (unsigned char)EXPANDED_DRIVER_ADDRESS, EXPANDED_DRIVER_ADDRESS >> 8
     };
     static const unsigned char probe_header[] = {
-        (unsigned char)CMDP_BANK0_START, CMDP_BANK0_START >> 8
+        (unsigned char)CMDOS_SHELL_START, CMDOS_SHELL_START >> 8
     };
     unsigned int detected;
 
-    if (!load_image("ramprobe", CMDP_BANK0_START, EXPANDED_PROBE_SIZE,
+    if (!load_image("ramprobe", CMDOS_SHELL_START, EXPANDED_PROBE_SIZE,
                     probe_header, sizeof(probe_header))) goto failed;
-    detected = ((unsigned int (*)(void))CMDP_BANK0_START)();
+    detected = ((unsigned int (*)(void))CMDOS_SHELL_START)();
     expansion_hardware = detected >> 8;
     expansion_banks = detected;
     if (expansion_hardware == KRNL_EXPANDED_REU) {
