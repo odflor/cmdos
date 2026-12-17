@@ -5,6 +5,49 @@
 #include "cmdosk-internal.h"
 #include "cmdosk-context.h"
 
+void __fastcall__ krnl_aux_fetch(unsigned int address);
+void __fastcall__ krnl_aux_store(unsigned int address);
+
+static unsigned int clipboard_length;
+
+static void memory_service(void)
+{
+    unsigned int address = KRNL_REQUEST.x | ((unsigned int)KRNL_REQUEST.y << 8);
+    unsigned char count = KRNL_REQUEST.count;
+    unsigned char op = KRNL_REQUEST.operation;
+
+    if (count > KRNL_BUFFER_SIZE) return;
+    if (op == KRNL_CLIP_READ || op == KRNL_CLIP_WRITE) {
+        KRNL_REQUEST.style = 0;
+        if (op == KRNL_CLIP_READ) {
+            if (!count) {
+                KRNL_REQUEST.x = clipboard_length;
+                KRNL_REQUEST.y = clipboard_length >> 8;
+            } else {
+                if (address > clipboard_length) return;
+                if (count > clipboard_length - address)
+                    count = clipboard_length - address;
+                KRNL_REQUEST.count = count;
+                if (count) krnl_aux_fetch(0xC000u + address);
+            }
+        } else {
+            if ((address && address != clipboard_length) ||
+                address > KRNL_CLIP_CAPACITY - count) return;
+            if (count) krnl_aux_store(0xC000u + address);
+            clipboard_length = address + count;
+        }
+    } else {
+        if (!count || KRNL_REQUEST.style > 1) return;
+        if (address >= (KRNL_REQUEST.style ? 0xC000u : 0xC200u) && address < 0xD000u) {
+            if (count > 0xD000u - address) return;
+        } else if (address < 0xE000u || address >= 0xFF00u ||
+                   count > 0xFF00u - address) return;
+        if (op == KRNL_AUX_READ) krnl_aux_fetch(address);
+        else krnl_aux_store(address);
+    }
+    KRNL_REQUEST.result = 1;
+}
+
 static void native_stage(void)
 {
     static const unsigned int destination[] = {0x1300, 0x9000, 0x9080};
@@ -26,6 +69,12 @@ void krnl_service_dispatch(void)
 
     KRNL_REQUEST.result = 0;
     switch (KRNL_REQUEST.operation) {
+        case KRNL_AUX_READ:
+        case KRNL_AUX_WRITE:
+        case KRNL_CLIP_READ:
+        case KRNL_CLIP_WRITE:
+            memory_service();
+            break;
         case KRNL_CONSOLE_WRITE:
             if (KRNL_REQUEST.count > KRNL_BUFFER_SIZE) break;
             for (i = 0; i < KRNL_REQUEST.count; ++i) {
@@ -74,9 +123,17 @@ void krnl_service_dispatch(void)
         case KRNL_KEY_READ:
         case KRNL_KEY_POLL:
         case KRNL_SESSION_KEY:
+        case KRNL_KEY_CURSOR:
             KRNL_REQUEST.count = 0;
-            KRNL_REQUEST.result = KRNL_REQUEST.operation == KRNL_KEY_POLL ?
-                                  cbm_k_getin() : cgetc();
+            if (KRNL_REQUEST.operation == KRNL_KEY_POLL) {
+                KRNL_REQUEST.result = cbm_k_getin();
+            } else if (!shell_active) {
+                i = cursor(KRNL_REQUEST.operation == KRNL_KEY_CURSOR);
+                KRNL_REQUEST.result = cgetc();
+                cursor(i);
+            } else {
+                KRNL_REQUEST.result = cgetc();
+            }
             if (!shell_active && krnl_session_hotkey(KRNL_REQUEST.result)) {
                 krnl_session_suspend();
                 KRNL_REQUEST.count = KRNL_SESSION_RESUMED;

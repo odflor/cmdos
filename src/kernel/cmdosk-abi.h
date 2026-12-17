@@ -69,6 +69,7 @@ enum cmdosk_operation {
     KRNL_KEY_READ        = 0x30,
     KRNL_SESSION_KEY     = 0x31,
     KRNL_KEY_POLL        = 0x33, /* Returns a pending key or zero. */
+    KRNL_KEY_CURSOR      = 0x34, /* Wait with the cursor visible. */
     KRNL_DISK_READ_OPEN  = 0x40,
     KRNL_DISK_WRITE_OPEN = 0x41,
     KRNL_DISK_READ       = 0x42,
@@ -81,8 +82,21 @@ enum cmdosk_operation {
     KRNL_REU_RESCAN     = 0x52, /* Invalidate allocation and file caches after maintenance. */
     KRNL_EXPANDED_RAW   = 0x53,
     KRNL_NATIVE_STAGE   = 0x54,
+    KRNL_AUX_READ       = 0x55,
+    KRNL_AUX_WRITE      = 0x56,
+    KRNL_CLIP_READ      = 0x57,
+    KRNL_CLIP_WRITE     = 0x58,
     KRNL_ARGS            = 0x60
 };
+/* AUX: x/y = little-endian address, style = bank (0 or 1).
+ * Accessible ranges are $C000-$CFFF and $E000-$FEFF. Bank 0's first
+ * 512 bytes are reserved for the clipboard. Transfers use data and count
+ * (1..128); result is 1 on success. No pointers cross the gate.
+ * CLIP: x/y = offset. Read with count 0 returns length in x/y.
+ * Reads return actual count, including 0 at EOF. Write at offset 0
+ * replaces the text (count 0 clears it); append at the current length.
+ * Send consecutive chunks without yielding. All 512 bytes are raw PETSCII. */
+#define KRNL_CLIP_CAPACITY 512u
 enum cmdosk_native_stage {
     KRNL_NATIVE_128_CODE, KRNL_NATIVE_64_FIRST, KRNL_NATIVE_64_SECOND,
     KRNL_NATIVE_128_ENTER, KRNL_NATIVE_64_ENTER

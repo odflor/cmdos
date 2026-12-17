@@ -21,7 +21,7 @@ seleccionar un destino.
 Al cancelar el menú de sesiones con Esc, el intérprete conserva el texto en edición y la posición del cursor. **Descartar** abre un selector con título propio y solicita confirmación antes de eliminar la sesión.
 
 - `M:` es un volumen privado del kernel. La suspensión requiere memoria expandida compatible y un volumen montado. Si falta el volumen, el kernel muestra el motivo en un diálogo.
-- El intercambio usa el controlador de la expansión detectada. Los diálogos de M: muestran una barra multicolor de 46 caracteres y el porcentaje. Los `.swp` usan la raíz del ejecutable y un índice, por ejemplo `compose0.swp`. Cada `.swp` ocupa bloques de 512 bytes que el gestor libera al reanudar. Si falla el guardado, se puede volver a la aplicación activa.
+- El intercambio usa el controlador de la expansión detectada. El guardado y la carga de sesiones muestran un cuadro de estado con ambas expansiones. GeoRAM actualiza la barra durante la transferencia. Los `.swp` usan la raíz del ejecutable y un índice, por ejemplo `compose0.swp`. Cada `.swp` ocupa bloques de 512 bytes que el gestor libera al reanudar. Si falla el guardado, se puede volver a la aplicación activa.
 - El archivo guarda la longitud declarada por el CMDP, los bytes de Bank 1 desde `$1000` hasta cubrir esa longitud y el contexto de ejecución. El contexto incluye la página cero de CC65, la pila del procesador, el mapa MMU y la unidad de la aplicación. El gestor verifica el CRC antes de restaurar y `EDIT` repinta la pantalla completa al reanudar.
 - El cargador cierra su canal antes de transferir el control al CMDP. El gestor bloquea el cambio de sesión si hay un archivo abierto en `M:` o un canal de disco IEC en la tabla de archivos lógicos del KERNAL.
 - `EXIT` lista las sesiones suspendidas y pide confirmar el apagado. N y Esc vuelven al intérprete. En el menú de sesiones, **Descartar** permite elegir una sesión y liberar sus bloques después de confirmar.
@@ -86,7 +86,7 @@ La paleta de `src/kernel/cmdosk-abi.h` usa texto cian sobre negro y amarillo par
 
 En todo menú, una raya horizontal unida a ambos bordes laterales debe separar la opción **Salir** de las demás opciones.
 
-Los menús muestran sus opciones dentro de un marco amarillo. Los cuadros de diálogo tienen marco amarillo y título en video reverso a todo el ancho de la primera fila interior. Cuando admiten teclas, las muestran en un pie en video normal con una fila en blanco encima. Los selectores **Cambiar sesión en M:** y **Descartar sesión de M:** dejan también una fila en blanco entre el título y la lista. Los cuadros de guardado y carga de sesiones muestran la barra multicolor y el porcentaje debajo.
+Los menús muestran sus opciones dentro de un marco amarillo. Los cuadros de diálogo tienen marco amarillo y título en video reverso a todo el ancho de la primera fila interior. Dejar al menos un espacio entre el texto del título y cada borde lateral. Cuando admiten teclas, las muestran en un pie en video normal con una fila en blanco encima. Los selectores **Cambiar sesión en M:** y **Descartar sesión de M:** dejan también una fila en blanco entre el título y la lista.
 
 `EDIT` ofrece F1/F3 para abrir y guardar, F2/F4 para inicio y fin del documento, F6/F8 para inicio y fin de la fila y Ctrl+U/Ctrl+D para cambiar de página. Tab inserta cuatro espacios. F5 marca el inicio de la selección. El texto entre la marca y el cursor se muestra en video inverso y el resaltado se actualiza al mover el cursor. Esc cancela la selección. Ctrl+C, Ctrl+X y Ctrl+V usan un portapapeles de 512 bytes. El límite del documento es de 28 KiB. Los menús muestran los atajos de sus opciones. Copiar, Cortar y Pegar muestran `Ctrl+C`, `Ctrl+X` y `Ctrl+V` en ambos idiomas. Dos líneas PETSCII conectadas a ambos bordes delimitan esas opciones en el menú Edición. Guardar como se elige desde Archivo.
 
@@ -262,6 +262,10 @@ Adaptar las rutas a la instalación de cada equipo. Para comprobar la compilaci�
 - Queda pendiente probar RUN128 en una C128 real, verificar de extremo a extremo los nombres nativos entre comillas, comparar la temporización y modulación del SID con reproductores históricos y definir el préstamo de recursos entre bancos.
 
 ## Versionado después de la salida a producción
+
+Los componentes de CMD-OS se mantienen como un conjunto de la misma versión. CMD-OS no da soporte a la retrocompatibilidad entre versiones de sus componentes. La ABI, las cabeceras CMDP, los controladores y los formatos internos, incluidas las sesiones de swap, pueden cambiar sin incorporar adaptadores ni rutas de migración.
+
+Para ejecutar, adaptar o consultar un componente de una versión anterior, usar el release correspondiente y su código fuente. [Releases de CMD-OS en GitHub](https://github.com/odflor/cmdos/releases)
 
 CMD-OS 1.0.0 es la primera versión de producción. Esta revisión informa **CMD-OS 1.5.0** y actualiza los siguientes componentes.
 

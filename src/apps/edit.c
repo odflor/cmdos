@@ -49,7 +49,6 @@ static char compile_status[40];
 #define SAVE_BACKUP "cmdos-edit.bak"
 #define EDIT_BAR TXT_EDIT_BAR
 #endif
-#define CLIPBOARD_SIZE 512
 #define NO_SELECTION 0xffffu
 #define COLUMNS KRNL_TUI_WIDTH
 #define CACHE_VALID (COLUMNS + 1)
@@ -91,8 +90,7 @@ static char screen[ROWS + 1][COLUMNS + 2];
 static unsigned char marked_from[24], marked_to[24];
 static char filename[FILENAME_MAX + 1];
 static unsigned char document[CAPACITY];
-static unsigned char clipboard[CLIPBOARD_SIZE];
-static unsigned int selection = NO_SELECTION, clipboard_size;
+static unsigned int selection = NO_SELECTION;
 static const char* status = TXT_EDIT_NEW;
 
 static void call(unsigned char operation)
@@ -271,21 +269,35 @@ static void page(unsigned char down)
 #endif
 }
 
+static void clipboard_call(unsigned char op, unsigned int offset, unsigned char count)
+{
+    KRNL_REQUEST.x = offset;
+    KRNL_REQUEST.y = offset >> 8;
+    KRNL_REQUEST.count = count;
+    call(op);
+}
+
 static void copy_selection(unsigned char cut)
 {
-    unsigned int start, count, i;
+    unsigned int start, count, offset = 0;
+    unsigned char i, chunk;
     if (selection == NO_SELECTION || selection == head) {
         status = TXT_EDIT_MARK;
         return;
     }
     start = selection < head ? selection : head;
     count = selection < head ? head - selection : selection - head;
-    if (count > sizeof(clipboard)) {
+    if (count > KRNL_CLIP_CAPACITY) {
         status = TXT_EDIT_TOO_LONG;
         return;
     }
-    for (i = 0; i < count; ++i) clipboard[i] = byte_at(start + i);
-    clipboard_size = count;
+    while (offset < count) {
+        chunk = count - offset > KRNL_BUFFER_SIZE ? KRNL_BUFFER_SIZE : count - offset;
+        for (i = 0; i < chunk; ++i) KRNL_REQUEST.data[i] = byte_at(start + offset + i);
+        clipboard_call(KRNL_CLIP_WRITE, offset, chunk);
+        if (!KRNL_REQUEST.result) return;
+        offset += chunk;
+    }
     selection = NO_SELECTION;
     if (cut) {
         move_to(start);
@@ -297,12 +309,23 @@ static void copy_selection(unsigned char cut)
 
 static void paste(void)
 {
+    unsigned int clipboard_size, offset = 0;
+    unsigned char chunk;
+
+    clipboard_call(KRNL_CLIP_READ, 0, 0);
+    clipboard_size = KRNL_REQUEST.x | ((unsigned int)KRNL_REQUEST.y << 8);
     if (!clipboard_size) {
         status = TXT_EDIT_CLIP_EMPTY;
     } else if (clipboard_size > tail - head) {
         status = TXT_EDIT_PASTE_FULL;
     } else {
-        memcpy(document + head, clipboard, clipboard_size);
+        while (offset < clipboard_size) {
+            clipboard_call(KRNL_CLIP_READ, offset, KRNL_BUFFER_SIZE);
+            chunk = KRNL_REQUEST.count;
+            if (!KRNL_REQUEST.result || !chunk) return;
+            memcpy(document + head + offset, KRNL_REQUEST.data, chunk);
+            offset += chunk;
+        }
         head += clipboard_size;
         dirty = 1;
         selection = NO_SELECTION;
@@ -443,7 +466,6 @@ static void render(void)
 #endif
     column = head - edit_row;
     gotoxy(column < COLUMNS ? (unsigned char)column : COLUMNS - 1, edit_y);
-    cursor(1);
 }
 
 #ifdef CMDOS_BASIC_EDITOR
@@ -937,7 +959,7 @@ int main(void)
     }
     for (;;) {
         render();
-        call(KRNL_SESSION_KEY);
+        call(KRNL_KEY_CURSOR);
         value = KRNL_REQUEST.result;
         fast_edit = 0;
         if (KRNL_REQUEST.count == KRNL_SESSION_RESUMED) {

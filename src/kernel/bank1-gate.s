@@ -3,6 +3,7 @@
 
 .export _krnl_bank1_gate, _bank1_gate_size, _krnl_bank1_store, _krnl_bank1_fetch, _krnl_bank1_run
 .export _krnl_bank1_capture_context, _krnl_bank1_resume, _cmdosk_context, _bank1_suspend_pending
+.export _krnl_aux_fetch, _krnl_aux_store
 .import _krnl_service_dispatch
 
 gate = $0E00
@@ -34,6 +35,8 @@ return_x:       .res 1
 .segment "CODE"
 
 _krnl_bank1_store:
+        ldy #bank1
+store_with_map:
         sta target
         stx target+1
         jmp gate+(store-_krnl_bank1_gate)
@@ -44,9 +47,28 @@ _krnl_bank1_run:
         jmp gate+(run-_krnl_bank1_gate)
 
 _krnl_bank1_fetch:
+        ldy #bank1
+fetch_with_map:
         sta target
         stx target+1
         jmp gate+(fetch-_krnl_bank1_gate)
+
+; Mailbox style gives the RAM bank. Address is fastcall A/X.
+_krnl_aux_store:
+        ldy request+3
+        beq :+
+        ldy #MMU_CFG_RAM1
+        bne store_with_map
+:       ldy #MMU_CFG_RAM0
+        bne store_with_map
+
+_krnl_aux_fetch:
+        ldy request+3
+        beq :+
+        ldy #MMU_CFG_RAM1
+        bne fetch_with_map
+:       ldy #MMU_CFG_RAM0
+        bne fetch_with_map
 
 _krnl_bank1_resume:
         jmp gate+(resume-_krnl_bank1_gate)
@@ -168,8 +190,7 @@ store:
         sta ptr1
         lda target+1
         sta ptr1+1
-        lda #bank1
-        sta MMU_CR
+        sty MMU_CR
         ldy #0
 copy:
         lda data,y
@@ -190,8 +211,7 @@ fetch:
         sta ptr1
         lda target+1
         sta ptr1+1
-        lda #bank1
-        sta MMU_CR
+        sty MMU_CR
         ldy #0
 fetch_byte:
         lda (ptr1),y

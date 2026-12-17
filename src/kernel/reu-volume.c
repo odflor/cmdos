@@ -1,5 +1,7 @@
 #include <string.h>
 #include "cmdosk-internal.h"
+#include "cmdosk-memory.h"
+#include "cmdosk-swap.h"
 #include "reu.h"
 
 
@@ -181,6 +183,35 @@ unsigned char krnl_reu_file_transfer(unsigned char slot, unsigned int offset,
         offset += chunk;
         data += chunk;
         size -= chunk;
+    }
+    return 1;
+}
+
+/* Swap payloads start at logical block 1. Coalesce consecutive physical
+ * blocks while retaining the ordinary on-disk FAT chain. */
+unsigned char krnl_reu_swap_payload(unsigned char slot, unsigned int size, unsigned char command)
+{
+    unsigned int address = CMDP_BANK1_START, block, last, next, bytes;
+    unsigned char index = 1;
+
+    while (size) {
+        last = block = find_block(slot, index, command == 0x90);
+        if (!block) return 0;
+        bytes = size < REU_BLOCK_SIZE ? size : REU_BLOCK_SIZE;
+        while (bytes < size && (expanded_hardware != KRNL_EXPANDED_GEO || bytes < 4096u)) {
+            next = find_block(slot, index + 1, command == 0x90);
+            if (!next) return 0;
+            if (next != last + 1) break;
+            ++index;
+            last = next;
+            bytes += size - bytes < REU_BLOCK_SIZE ? size - bytes : REU_BLOCK_SIZE;
+        }
+        if (bytes == size && link(last) != REU_END_OF_CHAIN) return 0;
+        if (!block_dma(block, 0, (void*)address, bytes, command | EXPANDED_BANK1)) return 0;
+        address += bytes;
+        size -= bytes;
+        ++index;
+        if (expanded_hardware == KRNL_EXPANDED_GEO) krnl_swap_progress(size);
     }
     return 1;
 }

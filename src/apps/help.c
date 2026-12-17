@@ -19,7 +19,7 @@ int main(void)
 {
     unsigned char page, key;
 
-    for (page = 0; page < PAGE_COUNT; ++page) {
+    for (page = 0; page < PAGE_COUNT;) {
         krnl_tui_clear();
         cputs(pages[page]);
         cputs(page == PAGE_COUNT - 1 ? HELP_END : HELP_NEXT);
@@ -27,8 +27,11 @@ int main(void)
             KRNL_REQUEST.operation = KRNL_KEY_READ;
             ((void (*)(void))0x0E00)();
             key = KRNL_REQUEST.result;
-        } while (key != CH_ENTER && key != CH_ESC);
+        } while (KRNL_REQUEST.count != KRNL_SESSION_RESUMED &&
+                 key != CH_ENTER && key != CH_ESC);
+        if (KRNL_REQUEST.count == KRNL_SESSION_RESUMED) continue;
         if (key == CH_ESC) break;
+        ++page;
     }
     cputs("\r\n\r\n");
     return 0;

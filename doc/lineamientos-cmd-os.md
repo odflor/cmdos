@@ -82,7 +82,7 @@ The palette in `src/kernel/cmdosk-abi.h` uses cyan on black and yellow for menus
 
 In every menu, a horizontal rule joined to both side borders must separate **Exit** from the other options.
 
-Menus display their options in a yellow frame. Dialogs have a yellow frame and a full-width reverse-video title on the first interior row. Interactive dialogs show their keys in a normal-video footer with a blank row above it. The **Switch session** and **Discard session** selectors also leave a blank row between the title and the list. Session save and load dialogs show a 46-character multicolor bar with a percentage below it. Session names use the executable and an index, such as `compose0.swp`.
+Menus display their options in a yellow frame. Dialogs have a yellow frame and a full-width reverse-video title on the first interior row. Leave at least one space between the title text and each side border. Interactive dialogs show their keys in a normal-video footer with a blank row above it. The **Switch session** and **Discard session** selectors also leave a blank row between the title and the list. Session save and load show a status dialog with both expansions. GeoRAM updates its progress bar during the transfer. Session names use the executable and an index, such as `compose0.swp`.
 
 EDIT uses F1/F3 for open/save, F2/F4 for document start/end, F6/F8 for screen line start/end, and Ctrl+U/Ctrl+D for page up/down. Tab inserts four spaces. F5 sets the selection mark. Text between the mark and the cursor appears in reverse video, and the highlight updates as the cursor moves. Esc clears the selection. Ctrl+C, Ctrl+X, and Ctrl+V use a 512-byte clipboard. EDIT holds up to 28 KiB of text. Menu entries show their keyboard shortcuts. Copy, Cut, and Paste display `Ctrl+C`, `Ctrl+X`, and `Ctrl+V` in both languages. Two PETSCII rules joined to the side borders delimit those options in the Edit menu. Save as is available from the File menu.
 
@@ -247,6 +247,10 @@ Adjust the tool paths to match the installation. Check the build with `DIR`, `HE
 - Outstanding work includes real C128 testing of RUN128, end-to-end verification of quoted native filenames, comparison of SID timing and modulation with historical players, and cross-bank resource lending.
 
 ## Versioning after the production release
+
+CMD-OS components are maintained as a matched set for each version. CMD-OS does not support backward compatibility between component versions. The ABI, CMDP headers, drivers, and internal formats, including swap sessions, may change without compatibility layers or migration paths.
+
+To run, adapt, or reference a component from an earlier version, use the corresponding release and its source code. [CMD-OS releases on GitHub](https://github.com/odflor/cmdos/releases)
 
 CMD-OS 1.0.0 is the first production release. This revision reports **CMD-OS 1.5.0** and updates the following components.
 

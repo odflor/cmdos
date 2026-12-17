@@ -57,8 +57,7 @@ unsigned char file_name_input(char* name, unsigned char* device)
         }
         draw_bar(left, limit + 1, KRNL_TUI_POPUP | 0x80, name);
         gotoxy(left + size, BAR_Y);
-        cursor(1);
-        call(KRNL_KEY_READ);
+        call(KRNL_KEY_CURSOR);
         key = KRNL_REQUEST.result;
         if (key == CH_ESC) return 0;
         if (key == (device ? CH_F1 : CH_F2)) return 2;

@@ -10,5 +10,6 @@ unsigned char krnl_swap_restore(const char* name, void* context,
                                 unsigned int context_size, unsigned int* ram_size);
 
 unsigned char krnl_swap_available(unsigned char slot, unsigned int context_size);
+void __fastcall__ krnl_swap_progress(unsigned int remaining);
 
 #endif

@@ -43,9 +43,15 @@ void krnl_tui_box(unsigned char x, unsigned char y, unsigned char width,
             cputc(CH_VLINE);
         }
     }
-    if (title) {
-        krnl_tui_text_span(x + 1, y + 1, width - 2, KRNL_TUI_POPUP | 0x80,
-                          (const unsigned char*)title);
+    if (title && width >= 4) {
+        while (*title == ' ') ++title;
+        gotoxy(x + 1, y + 1);
+        revers(1);
+        cputc(' ');
+        row = width - 4;
+        while (row--) cputc(*title ? *title++ : ' ');
+        cputc(' ');
+        revers(0);
     }
     if (*keys) {
         krnl_tui_text_span(x + 1, y + height - 2, width - 2, KRNL_TUI_POPUP,

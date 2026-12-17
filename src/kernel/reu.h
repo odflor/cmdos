@@ -8,6 +8,7 @@
 #define REU_MAX_SLOTS 255
 #define EXPANDED_DRIVER_ADDRESS 0x1300u
 #define EXPANDED_DRIVER_ENTRY 0x1307u
+#define EXPANDED_BANK1 0x08
 
 unsigned char krnl_expanded_transfer(unsigned int address, unsigned char bank,
                                      void* buffer, unsigned int size, unsigned char command);
@@ -26,6 +27,7 @@ void __fastcall__ krnl_reu_dir_read(unsigned char slot);
 unsigned char krnl_reu_find(const char* name);
 unsigned char krnl_reu_file_transfer(unsigned char slot, unsigned int offset,
                                       void* buffer, unsigned int size, unsigned char command);
+unsigned char krnl_reu_swap_payload(unsigned char slot, unsigned int size, unsigned char command);
 unsigned char krnl_reu_delete(unsigned char slot);
 unsigned char krnl_reu_rename(unsigned char slot, const char* name);
 unsigned int krnl_reu_used_blocks(void);
