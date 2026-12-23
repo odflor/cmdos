@@ -6,6 +6,7 @@
 #include <string.h>
 #include "../kernel/cmdosk-abi.h"
 #include "../kernel/cmdosk-memory.h"
+#define DOS_FILE_PATTERNS
 #include "dos-path.h"
 #include "../runtime/cmdos-branding.h"
 
@@ -459,7 +460,7 @@ static unsigned char read_command(void)
             position(x, y);
             cputc(' ');
             position(x, y);
-        } else if (length < CMDLINE_SIZE - 1 && isprint(key)) {
+        } else if (length < CMDLINE_SIZE - 1 && ((key >= 32 && key <= 127) || key >= 160)) {
             command_line[length++] = key;
             cputc(key);
         }
@@ -498,15 +499,7 @@ static void format_reu_volume(unsigned char force)
     cputs(volume_mounted ? TXT_FORMAT_DONE : TXT_FORMAT_FAILED);
 }
 
-static char* next_word(char** text)
-{
-    char* word;
-    trim_left(text);
-    word = *text;
-    *text += strcspn(word, " \t");
-    if (**text) *(*text)++ = 0;
-    return word;
-}
+#define next_word dos_next_word
 
 static void directory_command(char* args)
 {
@@ -572,6 +565,10 @@ static void file_command(char* args, unsigned char rename)
     }
     for (i = 0; i < match_count; ++i) {
         read_match(i, matched);
+        if (!krnl_valid_filename(matched)) {
+            cputs(TXT_BAD_FILENAME);
+            continue;
+        }
         if (rename) {
             if (!dos_destination(dst.name, matched, name)) {
                 cputs(TXT_BAD_FILENAME);
@@ -618,7 +615,7 @@ static void request_command(char* command, unsigned char flags, unsigned char ne
         cputs(nested ? TXT_BATCH_CALL : TXT_RUN_USAGE);
     } else if (!batch_start(name, command, nested)) {
         if (nested) cputs(TXT_BATCH_CALL);
-        else if (dos_path(name, current_drive, 0, &path))
+        else if (dos_path(name, current_drive, 0, &path) && !dos_wild(path.name))
             request_run(path.device, path.name, command, flags);
         else cputs(flags & KRNL_RUN_IMPLICIT ? TXT_BAD_COMMAND : TXT_BAD_NAME);
     }

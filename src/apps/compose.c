@@ -1,3 +1,4 @@
+#include "dos-path.h"
 #include "../lib/tui.h"
 #include <cbm.h>
 #include <stdio.h>
@@ -418,17 +419,18 @@ static unsigned char enter_note(unsigned char value)
 int main(void)
 {
     unsigned char value, action, selected, quick = 0;
-    char name[17];
+    Path path;
+    char* args;
 
     mus_call(KRNL_ARGS);
     active_device = device = KRNL_REQUEST.y;
     mus_new(&song);
     if (KRNL_REQUEST.data[0]) {
         message = TXT_MUS_BAD_NAME;
-        if (strlen((const char*)KRNL_REQUEST.data) < sizeof(name)) {
-            strcpy(name, (const char*)KRNL_REQUEST.data);
-            if (mus_name(name, 1)) load_document(name, device);
-        }
+        args = (char*)KRNL_REQUEST.data;
+        if (dos_path(dos_next_word(&args), device, 0, &path) &&
+            !*dos_next_word(&args) && mus_name(path.name, 1))
+            load_document(path.name, path.device);
     }
     invalidate();
     for (;;) {

@@ -8,9 +8,9 @@
 
 /* Raw files remain data. Neither the PRG load word nor voice bytes are executed. */
 #ifdef MUS_PLAYER
-#define SID_FILE_SPACE (33u * 1024u)
+#define SID_FILE_SPACE (33536u)
 #else
-#define SID_FILE_SPACE 13056u
+#define SID_FILE_SPACE (12u * 1024u)
 #endif
 static unsigned char files[SID_FILE_SPACE];
 #define sid_read_byte(offset) files[(offset)]
@@ -37,7 +37,7 @@ static unsigned int word(unsigned int offset)
 static void companion(char* destination, const char* name, const char* suffix)
 {
     strcpy(destination, name);
-    strcpy(strchr(destination, '.'), suffix);
+    strcpy(strrchr(destination, '.'), suffix);
 }
 
 static unsigned char read_file(const char* name, unsigned char device,

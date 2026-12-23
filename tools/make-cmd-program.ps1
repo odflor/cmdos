@@ -11,7 +11,7 @@ param(
     [Parameter(Mandatory = $false)]
     [int] $ApiVersion = 1,
     [int] $RamSize = 0,
-    [ValidateSet(0, 1, 2)]
+    [ValidateSet(0, 1)]
     [int] $LanguageId = 0,
     [switch] $KeepScreen
 )
@@ -43,7 +43,7 @@ if ($KeepScreen) { $flags = $flags -bor 0x04 }
 # CMDP v1:
 # 00-03 magic, 04 version, 05 flags, 06-07 load address,
 # 08-09 entry offset, 0A-0B payload size, 0C API version,
-# 0D-0E total RAM size, 0F language (0 neutral, 1 English, 2 Spanish).
+# 0D-0E total RAM size, 0F language (0 neutral, 1 English).
 $header = New-Object byte[] 16
 $header[0] = 0x43 # C
 $header[1] = 0x4D # M

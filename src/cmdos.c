@@ -74,7 +74,7 @@ static unsigned char make_program_name(const char* requested, char* name)
         return 1;
     }
     strcpy(name, requested);
-    if (!strchr(name, '.')) {
+    if (!strrchr(name, '.')) {
         if (length + 4 > KRNL_FILENAME_MAX) {
             return 1;
         }
@@ -103,7 +103,12 @@ static void close_program(void)
 
 static unsigned char open_program(const char* name)
 {
-    if (program_drive) return cbm_open(PROGRAM_LFN, program_drive, CBM_READ, name);
+    char request[19];
+    if (program_drive) {
+        strcpy(request, "0:");
+        strcat(request, name);
+        return cbm_open(PROGRAM_LFN, program_drive, CBM_READ, request);
+    }
     program_slot = krnl_reu_find(name);
     program_position = 0;
     program_size = reu_dir_size;
@@ -283,11 +288,11 @@ static unsigned char run_requested(void)
             !(shell_run_flags & KRNL_RUN_IMPLICIT)) last_exit_code = 1;
         return 0;
     }
-    extension = strchr(name, '.');
+    extension = strrchr(name, '.');
     prg = same_prg_name(extension, ".prg");
-    if (prg || (shell_run_flags & KRNL_RUN_IMPLICIT) || !strchr(shell_name, '.')) {
+    if (prg || (shell_run_flags & KRNL_RUN_IMPLICIT) || !strrchr(shell_name, '.')) {
         found = program_exists(name, prg);
-        if (!found && !strchr(shell_name, '.')) {
+        if (!found && !strrchr(shell_name, '.')) {
             strcpy(extension, ".prg");
             found = program_exists(name, 1);
         }

@@ -46,7 +46,7 @@ unsigned char mus_name(char* name, unsigned char add_extension)
     char* dot;
 
     if (!krnl_valid_filename(name)) return 0;
-    dot = strchr(name, '.');
+    dot = strrchr(name, '.');
     if (dot) return stricmp(dot, ".mus") == 0;
     if (!add_extension || strlen(name) > 12) return 0;
     strcat(name, ".mus");

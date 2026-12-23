@@ -4,6 +4,7 @@
 #include <string.h>
 #include "../kernel/cmdosk-abi.h"
 #include "../locale/locale.h"
+#include "dos-path.h"
 
 #define NATIVE_LINE ((char*)0x0B00)
 #define IEC_STATUS (*(volatile unsigned char*)0x90)
@@ -38,29 +39,20 @@ static void stage(unsigned char step, const unsigned char* bytes, unsigned char 
 
 int main(void)
 {
-    char name[17], *args, *start, *end;
-    unsigned char device, length, quoted, force_basic = 0, header[4];
+    char name[17], *args, *end;
+    Path path;
+    unsigned char device, length, force_basic = 0, header[4];
     unsigned int address, count;
     unsigned long entry = 0;
 
     call(KRNL_ARGS);
     device = KRNL_REQUEST.y;
     args = (char*)KRNL_REQUEST.data;
-    if (*args && args[1] == ':') {
-        if (*args >= 'a' && *args <= 'd') device = *args - 'a' + 8;
-        else if (*args >= 'A' && *args <= 'D') device = *args - 'A' + 8;
-        else if (*args != '.') device = 0;
-        args += 2;
-    }
-    quoted = *args == '"';
-    start = args + quoted;
-    length = strcspn(start, quoted ? "\"" : " \t");
-    if (!length || length > 16 || (quoted && start[length] != '"')) goto usage;
-    memcpy(name, start, length);
-    name[length] = 0;
-    /* A leading dollar sign opens the directory in CBM DOS. */
-    if (name[0] == '$' || strpbrk(name, "\"*?:,")) goto usage;
-    args = start + length + quoted;
+    if (!dos_path(dos_next_word(&args), device, 0, &path) ||
+        !krnl_valid_filename(path.name) || path.name[0] == '$') goto usage;
+    device = path.device;
+    strcpy(name, path.name);
+    length = strlen(name);
     args += strspn(args, " \t");
     if (!stricmp(args, "BASIC")) {
         force_basic = 1;

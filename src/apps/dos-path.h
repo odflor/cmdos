@@ -6,9 +6,10 @@
 
 typedef struct {
     unsigned char device;
-    const char* name;
+    char name[KRNL_FILENAME_MAX + 1];
 } Path;
 
+#ifdef DOS_FILE_PATTERNS
 static unsigned char dos_pattern(const char* name)
 {
     char literal[17];
@@ -22,10 +23,41 @@ static unsigned char dos_pattern(const char* name)
     return krnl_valid_filename(literal);
 }
 
+#endif
+
+/* Preserve quotes until the filename parser validates the token. */
+static const char* dos_word_end(const char* text)
+{
+    unsigned char quoted = 0;
+    while (*text) {
+        if (*text == '"') quoted = !quoted;
+        if (!quoted && (*text == ' ' || *text == '\t')) break;
+        ++text;
+    }
+    return text;
+}
+
+static char* dos_next_word(char** text)
+{
+    char* word;
+    *text += strspn(*text, " \t");
+    word = *text;
+    *text = (char*)dos_word_end(word);
+    if (**text) *(*text)++ = 0;
+    return word;
+}
+
+static unsigned char dos_simple_name(const char* text)
+{
+    return !text[strspn(text,
+        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-.*?")];
+}
+
 static unsigned char dos_path(const char* text, unsigned char device,
                               unsigned char empty, Path* path)
 {
     unsigned char letter = *text;
+    unsigned int length;
     if (letter && text[1] == ':') {
         if (letter >= 'a' && letter <= 'z') letter -= 'a' - 'A';
         if (letter == 'M') device = 0;
@@ -33,62 +65,80 @@ static unsigned char dos_path(const char* text, unsigned char device,
         else if (letter != '.') return 0;
         text += 2;
     }
-    if (text[0] == '.' && !text[1]) ++text;
     path->device = device;
-    path->name = text;
-    return *text ? dos_pattern(text) : empty;
+    if (text[0] == '.' && !text[1]) ++text;
+    length = strlen(text);
+    if (*text == '"') {
+        if (length < 3 || text[length - 1] != '"') return 0;
+        ++text;
+        length -= 2;
+    } else if (!dos_simple_name(text)) return 0;
+    if (length > KRNL_FILENAME_MAX) return 0;
+    memcpy(path->name, text, length);
+    path->name[length] = 0;
+#ifdef DOS_FILE_PATTERNS
+    return length ? dos_pattern(path->name) : empty;
+#else
+    return length ? krnl_valid_filename(path->name) : empty;
+#endif
 }
 
+#ifdef DOS_FILE_PATTERNS
 static unsigned char dos_wild(const char* name)
 {
     return strpbrk(name, "*?") != 0;
 }
 
-static unsigned char dos_match_part(const char* pattern, const char* name)
+static unsigned char dos_match_part(const char* pattern, const char* pend,
+                                    const char* name, const char* nend)
 {
     const char* star = 0;
     const char* retry = 0;
-    while (*name && *name != '.') {
-        if (*pattern == '?' || *pattern == *name) {
+    while (name != nend) {
+        if (pattern != pend && (*pattern == '?' || *pattern == *name)) {
             ++name;
             ++pattern;
-        } else if (*pattern == '*') {
+        } else if (pattern != pend && *pattern == '*') {
             star = ++pattern;
             retry = name;
         } else if (star) {
             pattern = star;
             name = ++retry;
-        } else {
-            return 0;
-        }
+        } else return 0;
     }
-    while (*pattern == '*') ++pattern;
-    return !*pattern || *pattern == '.';
+    while (pattern != pend && *pattern == '*') ++pattern;
+    return pattern == pend;
 }
 
 static unsigned char dos_match(const char* pattern, const char* name)
 {
     const char* pext;
     const char* next;
+    const char* pend = pattern + strlen(pattern);
+    const char* nend = name + strlen(name);
 
     if (!dos_wild(pattern)) return !strcmp(pattern, name);
-    if (!dos_match_part(pattern, name)) return 0;
-    pext = strchr(pattern, '.');
-    next = strchr(name, '.');
-    if (!pext) return !strcmp(pattern, "*") || !next;
-    return dos_match_part(pext + 1, next ? next + 1 : "");
+    if (!strcmp(pattern, "*")) return 1;
+    pext = strrchr(pattern, '.');
+    next = strrchr(name, '.');
+    if (!dos_match_part(pattern, pext ? pext : pend,
+                        name, next ? next : nend)) return 0;
+    if (!pext) return !next;
+    return dos_match_part(pext + 1, pend, next ? next + 1 : nend, nend);
 }
 
-static char* dos_fill_part(const char* mask, const char* name, char* out, char* limit)
+static char* dos_fill_part(const char* mask, const char* mend,
+                           const char* name, const char* nend,
+                           char* out, char* limit)
 {
-    while (*mask && *mask != '.' && out < limit) {
+    while (mask != mend && out < limit) {
         if (*mask == '*') {
-            while (*name && *name != '.' && out < limit) *out++ = *name++;
+            while (name != nend && out < limit) *out++ = *name++;
         } else if (*mask == '?') {
-            if (*name && *name != '.') *out++ = *name++;
+            if (name != nend) *out++ = *name++;
         } else {
             *out++ = *mask;
-            if (*name && *name != '.') ++name;
+            if (name != nend) ++name;
         }
         ++mask;
     }
@@ -109,13 +159,16 @@ static unsigned char dos_destination(const char* mask, const char* name, char* d
         strcpy(dest, mask);
         return 1;
     }
-    end = dos_fill_part(mask, name, dest, dest + 17);
-    pext = strchr(mask, '.');
-    next = strchr(name, '.');
+    pext = strrchr(mask, '.');
+    next = strrchr(name, '.');
+    end = dos_fill_part(mask, pext ? pext : mask + strlen(mask),
+                        name, next ? next : name + strlen(name), dest, dest + 17);
     if (pext && end < dest + 16) {
         char* dot = end++;
         *dot = '.';
-        end = dos_fill_part(pext + 1, next ? next + 1 : "", end, dest + 17);
+        end = dos_fill_part(pext + 1, mask + strlen(mask),
+                            next ? next + 1 : name + strlen(name),
+                            name + strlen(name), end, dest + 17);
         if (end == dot + 1) end = dot;
     } else if (pext) {
         return 0;
@@ -124,5 +177,7 @@ static unsigned char dos_destination(const char* mask, const char* name, char* d
     *end = 0;
     return krnl_valid_filename(dest);
 }
+
+#endif
 
 #endif

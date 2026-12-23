@@ -9,7 +9,7 @@
 
 #ifdef CMDOS_BASIC_EDITOR
 #include "basic-code.h"
-#define CAPACITY (9u * 1024u)
+#define CAPACITY (8960u)
 #define SOURCE_EXT ".bas"
 #define SAVE_TEMP "cmdos-bas.tmp"
 #define SAVE_BACKUP "cmdos-bas.bak"
@@ -19,18 +19,6 @@
 #define KEY_RUN 18
 static unsigned char compiled[BASIC_CODE_LIMIT];
 static char compile_status[40];
-#if CMDOS_LANGUAGE_ID == 2
-#define EDIT_BAR " Archivo   Edicion   Run       Ayuda    CMD-OS / BASIC        F7 MENU"
-#define COMPILE_MENU "Compilar Ctrl+B\0"
-#define RUN_MENU "Ejecutar Ctrl+R\0"
-#define NAV_MENU "Inicio linea F6\0Fin linea F8\0Inicio programa F2\0Fin programa F4\0"
-#define BASIC_HELP_TITLE " Ayuda de BASIC"
-#define COMPILE_HELP " Ctrl+B Compilar   Ctrl+R Compilar y ejecutar"
-#define BASIC_FILE_HELP " F3 Guarda .bas"
-#define COMPILE_ERROR "Error en linea "
-#define COMPILE_NAME "Guarda el .bas con F3."
-#define COMPILE_DONE "Compilado: "
-#else
 #define EDIT_BAR " File      Edit      Run       Help     CMD-OS / BASIC        F7 MENU"
 #define COMPILE_MENU "Compile Ctrl+B\0"
 #define RUN_MENU "Run Ctrl+R\0"
@@ -41,9 +29,8 @@ static char compile_status[40];
 #define COMPILE_ERROR "Error at line "
 #define COMPILE_NAME "Save the .bas source with F3."
 #define COMPILE_DONE "Compiled: "
-#endif
 #else
-#define CAPACITY (28u * 1024u)
+#define CAPACITY (28160u)
 #define SOURCE_EXT ".txt"
 #define SAVE_TEMP "cmdos-edit.tmp"
 #define SAVE_BACKUP "cmdos-edit.bak"
@@ -68,7 +55,7 @@ static char compile_status[40];
 #define KEY_PAGE_UP 21
 #define KEY_PAGE_DOWN 4
 #define REVERSE 0x80
-#include "../kernel/filename.h"
+#include "dos-path.h"
 
 /* The cursor is the gap. Text after it starts at tail. */
 static unsigned int head, tail = CAPACITY, top;
@@ -560,7 +547,7 @@ static unsigned char browse_name(char* name)
     }
     strcpy(name, (char*)KRNL_REQUEST.data);
 #ifdef CMDOS_BASIC_EDITOR
-    if (!strchr(name, '.') || !complete_name(name)) {
+    if (!strrchr(name, '.') || !complete_name(name)) {
         status = TXT_EDIT_BAD_NAME;
         return 0;
     }
@@ -572,12 +559,12 @@ static unsigned char browse_name(char* name)
 static unsigned char complete_name(char* name)
 {
     if (!krnl_valid_filename(name)) return 0;
-    if (!strchr(name, '.')) {
+    if (!strrchr(name, '.')) {
         if (strlen(name) + sizeof(SOURCE_EXT) - 1 > FILENAME_MAX) return 0;
         strcat(name, SOURCE_EXT);
     }
 #ifdef CMDOS_BASIC_EDITOR
-    return strcasecmp(strchr(name, '.'), SOURCE_EXT) == 0;
+    return strcasecmp(strrchr(name, '.'), SOURCE_EXT) == 0;
 #else
     return 1;
 #endif
@@ -872,7 +859,7 @@ static void compile_document(unsigned char execute)
     unsigned int size;
     unsigned char handle, published;
     char name[FILENAME_MAX + 1];
-    if (!*filename || !strchr(filename, '.')) {
+    if (!*filename || !strrchr(filename, '.')) {
         status = COMPILE_NAME;
         compile_notice();
         return;
@@ -884,7 +871,7 @@ static void compile_document(unsigned char execute)
         return;
     }
     strcpy(name, filename);
-    strcpy(strchr(name, '.'), ".prg");
+    strcpy(strrchr(name, '.'), ".prg");
     file_device = document_device;
     handle = open_typed(name, 0, CBM_T_PRG);
     if (handle) {
@@ -945,16 +932,19 @@ static unsigned char menu(void)
 int main(void)
 {
     unsigned char value;
-    char name[FILENAME_MAX + 1];
+    Path path;
+    char* args;
 
     krnl_tui_clear();
     call(KRNL_ARGS);
     active_device = document_device = file_device = KRNL_REQUEST.y;
     if (KRNL_REQUEST.data[0]) {
         status = TXT_EDIT_BAD_NAME;
-        if (krnl_valid_filename((const char*)KRNL_REQUEST.data)) {
-            strcpy(name, (const char*)KRNL_REQUEST.data);
-            if (complete_name(name)) load_document(name, 1);
+        args = (char*)KRNL_REQUEST.data;
+        if (dos_path(dos_next_word(&args), file_device, 0, &path) &&
+            !*dos_next_word(&args) && complete_name(path.name)) {
+            file_device = path.device;
+            load_document(path.name, 1);
         }
     }
     for (;;) {

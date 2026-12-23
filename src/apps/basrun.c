@@ -1,18 +1,13 @@
 #include "../locale/locale.h"
 #include "../kernel/cmdosk-abi.h"
-#include "../kernel/filename.h"
+#include "dos-path.h"
 #include "basic-code.h"
 #include <cbm.h>
 #include <stdlib.h>
 #include <string.h>
 
-#if CMDOS_LANGUAGE_ID == 2
-#define USAGE "Uso: BASRUN [unidad:]nombre[.prg]"
-#define FILE_ERROR "No se pudo leer el archivo PRG."
-#else
 #define USAGE "Usage: BASRUN [drive:]name[.prg]"
 #define FILE_ERROR "Could not read the PRG file."
-#endif
 
 static unsigned char code[BASIC_CODE_LIMIT];
 static unsigned int size;
@@ -54,31 +49,27 @@ static unsigned char load(unsigned char device, const char* name)
 int main(void)
 {
     char name[KRNL_FILENAME_MAX + 1];
-    const char* argument;
-    unsigned char device, drive, valid = 1;
+    char* argument;
+    Path path;
+    unsigned char device;
     call(KRNL_ARGS);
     device = KRNL_REQUEST.y;
-    argument = (const char*)KRNL_REQUEST.data;
+    argument = (char*)KRNL_REQUEST.data;
     if (KRNL_REQUEST.x != KRNL_ARGS_DEFAULT) {
         device = KRNL_REQUEST.x;
         strcpy(name, argument);
         goto execute_file;
     }
-    if (argument[0] && argument[1] == ':') {
-        drive = ((unsigned char)argument[0] & 0x7f) | 0x20;
-        if (drive >= 0x61 && drive <= 0x64) device = 8 + drive - 0x61;
-        else if (drive == 0x6d) device = 0;
-        else if (drive != '.') valid = 0;
-        argument += 2;
-    }
-    if (!valid || !krnl_valid_filename(argument)) {
+    if (!dos_path(dos_next_word(&argument), device, 0, &path) ||
+        *dos_next_word(&argument) || !krnl_valid_filename(path.name)) {
         basic_vm_message(USAGE);
         basic_vm_wait();
         return 0;
     }
-    strcpy(name, argument);
-    if (!strchr(name, '.') && strlen(name) <= KRNL_FILENAME_MAX - 4) strcat(name, ".prg");
-    if (!strchr(name, '.') || strcasecmp(strchr(name, '.'), ".prg")) {
+    device = path.device;
+    strcpy(name, path.name);
+    if (!strrchr(name, '.') && strlen(name) <= KRNL_FILENAME_MAX - 4) strcat(name, ".prg");
+    if (!strrchr(name, '.') || strcasecmp(strrchr(name, '.'), ".prg")) {
         basic_vm_message(USAGE);
         basic_vm_wait();
         return 0;

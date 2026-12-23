@@ -163,7 +163,7 @@ static unsigned char batch_start(const char* name, const char* args, unsigned ch
     if (!dos_path(name, current_drive, 0, &path) || dos_wild(path.name)) return 0;
     length = strlen(path.name);
     strcpy(filename, path.name);
-    extension = strchr(filename, '.');
+    extension = strrchr(filename, '.');
     if (extension) {
         uppercase(extension);
         if (strcmp(extension, ".BAT")) return 0;
@@ -202,10 +202,20 @@ static unsigned char batch_expand(char* output, const char* input)
                     parameter = batch.arguments;
                     while (index--) {
                         while (*parameter == ' ' || *parameter == '\t') ++parameter;
-                        if (index) parameter += strcspn(parameter, " \t");
+                        if (index) parameter = dos_word_end(parameter);
                     }
-                    size = strcspn(parameter, " \t");
-                } else size = strlen(parameter);
+                    size = dos_word_end(parameter) - parameter;
+                } else {
+                    size = strlen(parameter);
+                    if (!dos_simple_name(parameter)) {
+                        if (size + 2 >= CMDLINE_SIZE - length) return 0;
+                        output[length++] = '"';
+                        memcpy(output + length, parameter, size);
+                        length += size;
+                        output[length++] = '"';
+                        continue;
+                    }
+                }
             } else if (*input == '%') ++input;
         }
         if (size >= CMDLINE_SIZE - length) return 0;

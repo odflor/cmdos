@@ -67,7 +67,7 @@ unsigned char file_name_input(char* name, unsigned char* device)
         } else if (key == CH_DEL && size) {
             name[--size] = 0;
             suggested = 0;
-        } else if (((key >= 32 && key < 127) || key >= 160) && (size < limit || suggested)) {
+        } else if (((key >= 32 && key <= 127) || key >= 160) && (size < limit || suggested)) {
             if (suggested) size = 0;
             name[size++] = key;
             name[size] = 0;
@@ -101,13 +101,8 @@ void file_progress_start(const char* name, unsigned char saving)
     unsigned char width = CMDOS_PROGRESS_WIDTH;
 
 #ifdef CMDOS_BASIC_EDITOR
-#if CMDOS_LANGUAGE_ID == 2
-    if (saving == 2) title = " Compilando BASIC";
-    if (saving == 3) title = " Generando archivo PRG";
-#else
     if (saving == 2) title = " Compiling BASIC";
     if (saving == 3) title = " Writing PRG file";
-#endif
 #endif
     krnl_tui_box(BOX_X, BOX_Y, BOX_WIDTH, 6, title, "");
     krnl_tui_text_span(BAR_X + 1, BOX_Y + 2, strlen(name), KRNL_TUI_POPUP,

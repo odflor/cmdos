@@ -6,22 +6,12 @@
 #include <stdlib.h>
 #include <string.h>
 
-#if CMDOS_LANGUAGE_ID == 2
-#define CODE_ERROR "P-code BASIC invalido o error de ejecucion."
-#ifdef CMDOS_BASIC_EDITOR
-#define RETURN_TIP "Enter o Esc para volver al editor BASIC."
-#define ARRAY_ERROR "El editor admite hasta 7 arreglos por ejecucion. Usa BASRUN."
-#else
-#define RETURN_TIP "Enter o Esc para volver a CMD-OS."
-#endif
-#else
 #define CODE_ERROR "Invalid BASIC p-code or runtime error."
 #ifdef CMDOS_BASIC_EDITOR
 #define RETURN_TIP "Press Enter or Esc to return to the BASIC editor."
 #define ARRAY_ERROR "The editor supports up to 7 arrays per run. Use BASRUN."
 #else
 #define RETURN_TIP "Press Enter or Esc to return to CMD-OS."
-#endif
 #endif
 
 #ifdef CMDOS_BASIC_EDITOR

@@ -34,4 +34,4 @@ Use one statement per line with strictly increasing numeric labels from 1 throug
 | `K=KEY()`, `R=RND(10)`, `WAIT 5` | Consume a pending PETSCII key or get 0, generate a number from 0 through 9, or wait five video frames. |
 | `REM comment`, `END` | Add a comment or end execution. An apostrophe also starts a comment. |
 
-The source limit is 12 KiB. A program can contain up to 256 numbered lines and 256 branch references. The compiled file is limited to 8 KiB. CMD-OS BASIC uses its own versioned p-code inside a CBM PRG file and runs through `BASRUN`. QuickBASIC sources may need adaptation to this subset.
+The source limit is 8.75 KiB. A program can contain up to 256 numbered lines and 256 branch references. The compiled file is limited to 8 KiB. CMD-OS BASIC uses its own versioned p-code inside a CBM PRG file and runs through `BASRUN`. QuickBASIC sources may need adaptation to this subset.

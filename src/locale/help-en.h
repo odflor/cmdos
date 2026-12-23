@@ -28,6 +28,8 @@
     "  DEL * and DEL *.* ask for confirmation before deleting matches.\r\n" \
     "CHKDSK drive: checks and repairs IEC disks or M:. Use . for active drive.\r\n" \
     "  IEC DOS validation can discard files that were left open.\r\n" \
+    "Names: 16 PETSCII characters. Quote spaces, underscores and symbols.\r\n" \
+    "Example: COPY B:\"my_file.txt\" M:\"my file.txt\"\r\n" \
     "* matches several characters. ? matches one character.\r\n"
 
 #define HELP_PROGRAMS \
@@ -51,7 +53,7 @@
 #define HELP_EDIT \
     "Command-OS - EDIT AND FILE DIALOGS\r\n" \
     "\r\n" \
-    "EDIT [file] opens a SEQ file. Default extension: .txt. Limit: 31 KiB.\r\n" \
+    "EDIT [file] opens a SEQ file. Default extension: .txt. Limit: 27.5 KiB.\r\n" \
     "F7 opens menus. Use arrows, Enter to choose and Esc to close.\r\n" \
     "F1 Open and F3 Save. File > New clears the editor after confirmation.\r\n" \
     "File > Save as chooses a different name or drive.\r\n" \
@@ -87,7 +89,7 @@
 #define HELP_MUSIC \
     "Command-OS - COMPOSE AND PLAY\r\n" \
     "\r\n" \
-    "COMPOSE and PLAY run in Bank 1. PLAY loads up to 33 KiB per song.\r\n" \
+    "COMPOSE and PLAY run in Bank 1. PLAY loads up to 32.75 KiB per song.\r\n" \
     "COMPOSE [song.mus] opens a historic SIDPlayer tune on the active drive.\r\n" \
     "It also looks for a matching .str (stereo) and .wds (lyrics).\r\n" \
     "512 editable rows. Longer imports display the beginning of the tune.\r\n" \

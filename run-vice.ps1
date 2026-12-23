@@ -6,8 +6,6 @@ param(
     [int] $GeoRamSize = 4096,
     [ValidateSet('none', 'reu', 'georam')]
     [string] $Expansion = 'none',
-    [ValidateSet('en', 'es')]
-    [string] $Language = 'en',
     [string[]] $ViceArguments = @()
 )
 
@@ -18,12 +16,12 @@ if (!$PSBoundParameters.ContainsKey('ViceBin') -and !(Test-Path "$ViceBin\x128.e
 }
 $vice = Join-Path $ViceBin 'x128.exe'
 if (!(Test-Path -LiteralPath $vice)) { throw "No se encontro VICE: $vice" }
-$image = if ($Language -eq 'es') { 'cmd-os-es.d71' } else { 'cmd-os.d71' }
+$image = 'cmd-os.d71'
 $disk = Join-Path $projectRoot "build\$image"
 $musicDisk = Join-Path $projectRoot 'build\music.d71'
 
 if (-not (Test-Path $disk)) {
-    & (Join-Path $projectRoot 'build.ps1') -ViceBin $ViceBin -Language $Language
+    & (Join-Path $projectRoot 'build.ps1') -ViceBin $ViceBin
 }
 
 if (!(Test-Path $musicDisk)) {

@@ -1,9 +1,7 @@
 param(
     [string] $Cc65Bin = 'D:\temp\cc65\bin',
     [string] $ViceBin = 'D:\temp\GTK3VICE-3.9-win64\bin',
-    [string] $ImageName = '',
-    [ValidateSet('all', 'en', 'es')]
-    [string] $Language = 'all'
+    [string] $ImageName = 'cmd-os.d71'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -15,30 +13,9 @@ if (!$PSBoundParameters.ContainsKey('Cc65Bin') -and !(Test-Path "$Cc65Bin\cl65.e
 if (!$PSBoundParameters.ContainsKey('ViceBin') -and !(Test-Path "$ViceBin\c1541.exe")) {
     $ViceBin = 'C:\GTK3VICE-3.7-win32\bin'
 }
-if ($Language -eq 'all') {
-    if ($ImageName) {
-        if ($PSBoundParameters.ContainsKey('Language')) { throw 'ImageName requiere un solo idioma.' }
-        $Language = 'en'
-    } else {
-        foreach ($edition in 'en', 'es') {
-            & $PSCommandPath -Cc65Bin $Cc65Bin -ViceBin $ViceBin -Language $edition
-        }
-        & (Join-Path $projectRoot 'tools\make-music-disk.ps1') -ViceBin $ViceBin
-        return
-    }
-}
 $imageDir = Join-Path $projectRoot 'build'
 $buildDir = $imageDir
 $languageId = 1
-$localeFlags = @()
-if ($Language -eq 'es') {
-    $buildDir = Join-Path $imageDir 'es'
-    $languageId = 2
-    $localeFlags = @('-D', 'CMDOS_SPANISH')
-}
-if (!$ImageName) {
-    $ImageName = if ($languageId -eq 1) { 'cmd-os.d71' } else { 'cmd-os-es.d71' }
-}
 $source = Join-Path $projectRoot 'src\cmdos.c'
 $program = Join-Path $buildDir 'kernel.prg'
 $boot = Join-Path $buildDir 'boot.prg'
@@ -67,9 +44,8 @@ $reuDriverSize = (Get-Item (Join-Path $buildDir 'reu.drv')).Length - 2
 $geoDriverSize = (Get-Item (Join-Path $buildDir 'geo.drv')).Length - 2
 
 # A persisted session contains executable code and a saved kernel call context.
-$otherCatalog = if ($languageId -eq 1) { 'es.h' } else { 'en.h' }
 $inputs = Get-ChildItem -LiteralPath (Join-Path $projectRoot 'src'), (Join-Path $projectRoot 'cfg') -Recurse -File |
-    Where-Object { $_.Extension -in '.c', '.h', '.s', '.cfg', '.inc' -and $_.Name -ne $otherCatalog } |
+    Where-Object { $_.Extension -in '.c', '.h', '.s', '.cfg', '.inc' } |
     Sort-Object FullName
 $fingerprint = ($inputs | Get-FileHash | ForEach-Object Hash) -join ''
 $fingerprint += (Get-FileHash -LiteralPath $cl65).Hash
@@ -82,7 +58,7 @@ try {
 $tag = [BitConverter]::ToString($digest, 0, 4).Replace('-', '')
 
 $kernelCfg = Join-Path $projectRoot 'cfg\cmdos.cfg'
-& $cl65 -t c128 -Or @localeFlags -D CMDOS_DISPLAY_BOX -D "CMDOS_BUILD_TAG=0x${tag}UL" -C $kernelCfg -m $map -Ln $kernelLabels -o $program `
+& $cl65 -t c128 -Or -D CMDOS_DISPLAY_BOX -D "CMDOS_BUILD_TAG=0x${tag}UL" -C $kernelCfg -m $map -Ln $kernelLabels -o $program `
     (Join-Path $projectRoot 'src\runtime\cmdos-crt0.s') $source `
     (Join-Path $projectRoot 'src\lib\cmdosk-tui.c') `
     (Join-Path $projectRoot 'src\kernel\cmdosk-dispatch.c') `
@@ -116,14 +92,14 @@ $probe = Join-Path $buildDir 'ramprobe.prg'
     (Join-Path $projectRoot 'src\runtime\geo-probe.s')
 if ($LASTEXITCODE) { throw 'CC65 no pudo compilar el detector de memoria expandida.' }
 $probeSize = (Get-Item -LiteralPath $probe).Length - 2
-& $cl65 -t c128 -O @localeFlags -Wl $shellBase -Wl '-D,__STACKSIZE__=0x0380' -C $shellCfg -o $shell `
+& $cl65 -t c128 -O -Wl $shellBase -Wl '-D,__STACKSIZE__=0x0380' -C $shellCfg -o $shell `
     (Join-Path $projectRoot 'src\apps\shell.c') $appCrt0
 if ($LASTEXITCODE -ne 0) { throw 'CC65 no pudo compilar el interprete.' }
 $shellSize = (Get-Item -LiteralPath $shell).Length
 [IO.File]::WriteAllBytes($shellImage, [byte[]](@($languageId) + [IO.File]::ReadAllBytes($shell)))
 
 $kernelSize = (Get-Item -LiteralPath $program).Length - 2
-& $cl65 -t c128 -O @localeFlags -D "KERNEL_IMAGE_SIZE=$kernelSize" -D "SHELL_IMAGE_SIZE=$shellSize" `
+& $cl65 -t c128 -O -D "KERNEL_IMAGE_SIZE=$kernelSize" -D "SHELL_IMAGE_SIZE=$shellSize" `
     -D ('CMDOS_SHELL_START=0x{0:X4}u' -f $shellStart) `
     -D "REU_DRIVER_SIZE=$reuDriverSize" -D "GEO_DRIVER_SIZE=$geoDriverSize" -D "EXPANDED_PROBE_SIZE=$probeSize" `
     -C (Join-Path $projectRoot 'cfg\cmdos-boot.cfg') -o $boot `
@@ -190,7 +166,7 @@ foreach ($app in 'hello', 'mem', 'copy', 'chkdsk', 'help', 'run128', 'run64') {
         $extraSources += Join-Path $projectRoot "src\runtime\cmdos-native$mode.s"
         if ($app -eq 'run64') { $appFlags = @('-D', 'CMDOS_RUN64') }
     }
-    & $cl65 -t c128 -O @localeFlags @appFlags -Wa '-D,CMDOS_APP_INITLIB=1' -I $buildDir -C $bank1Cfg -Ln $labels -o $appRaw $appSource $bank1Crt0 @extraSources
+    & $cl65 -t c128 -O @appFlags -Wa '-D,CMDOS_APP_INITLIB=1' -I $buildDir -C $bank1Cfg -Ln $labels -o $appRaw $appSource $bank1Crt0 @extraSources
     if ($LASTEXITCODE -ne 0) { throw "CC65 no pudo compilar la aplicacion $app." }
 
     & (Join-Path $projectRoot 'tools\make-cmd-program.ps1') `
@@ -228,7 +204,7 @@ foreach ($app in 'edit', 'compose', 'basic', 'basrun', 'play') {
         $extraSources += @($tuiDialogs) + $tuiMenus
         $appFlags += @('-D', 'CMDOS_DISPLAY_BOX')
     }
-    & $cl65 -t c128 -O @localeFlags @linkFlags @appFlags -C $bank1Cfg -Ln $labels -o $appRaw `
+    & $cl65 -t c128 -O @linkFlags @appFlags -C $bank1Cfg -Ln $labels -o $appRaw `
         $source $bank1Crt0 @extraSources
     if ($LASTEXITCODE -ne 0) { throw "CC65 no pudo compilar $app." }
     & (Join-Path $projectRoot 'tools\make-cmd-program.ps1') `
@@ -295,5 +271,7 @@ if ($sourceNames.Count) { throw "Faltan fuentes BASIC en el directorio D71: $sou
 [IO.File]::WriteAllBytes($disk, $image)
 
 Write-Host "Imagen creada: $disk"
-if ($Language -eq 'es') { Write-Host 'Arranque de VICE: run-vice-es' }
-else { Write-Host 'Arranque de VICE: run-vice' }
+Write-Host 'Start VICE with run-vice'
+if (!$PSBoundParameters.ContainsKey('ImageName')) {
+    & (Join-Path $projectRoot 'tools\make-music-disk.ps1') -ViceBin $ViceBin
+}

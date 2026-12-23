@@ -2,6 +2,7 @@
 #include <conio.h>
 #include <string.h>
 #include "../kernel/cmdosk-abi.h"
+#define DOS_FILE_PATTERNS
 #include "dos-path.h"
 
 static char args[KRNL_BUFFER_SIZE];
@@ -30,13 +31,11 @@ int main(void)
     call(KRNL_ARGS);
     active = KRNL_REQUEST.y;
     strcpy(args, (const char*)KRNL_REQUEST.data);
-    first = args + strspn(args, " \t");
-    second = first + strcspn(first, " \t");
-    if (*second) {
-        *second++ = 0;
-        second += strspn(second, " \t");
-    }
-    if (!dos_path(first, active, 0, &src) || !dos_path(second, active, 1, &dst)) goto usage;
+    first = args;
+    second = dos_next_word(&first);
+    if (!dos_path(second, active, 0, &src)) goto usage;
+    second = dos_next_word(&first);
+    if (!dos_path(second, active, 1, &dst) || *dos_next_word(&first)) goto usage;
     if (!collect_matches(&src) || !match_count) {
         cputs(TXT_COPY_MISSING_LINE);
         return 1;
