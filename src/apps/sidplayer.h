@@ -8,6 +8,7 @@ void sidplayer_play(unsigned char mode);
 #ifndef MUS_PLAYER
 /* Imports the available rows and returns nonzero if the grid was too short. */
 unsigned char sidplayer_import(struct mus_song* song);
+#define MUS_STEREO_EXISTS 6
 unsigned char sidplayer_save(const struct mus_song* song, const char* name,
                              unsigned char device, unsigned char replace);
 #endif

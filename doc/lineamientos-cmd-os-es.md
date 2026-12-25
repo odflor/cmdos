@@ -8,7 +8,7 @@ Documento de continuidad del proyecto. Integra los lineamientos del repositorio 
 
 ### Validación en una C128 real
 
-Se probó CMD-OS en una C128 real con una 1541 Ultimate II+ emulando una 1571. La prueba de la configuración 1571 se completó satisfactoriamente. Quedan ajustes de asignación de teclas a medida que se reproduzcan los problemas. El swap funciona en hardware real. Queda para más adelante medir y revisar su velocidad con una REU.
+Se probó CMD-OS en una C128 real con una 1541 Ultimate II+ emulando una 1571. La prueba de la configuración 1571 se completó satisfactoriamente. Quedan ajustes de asignación de teclas a medida que se reproduzcan los problemas. Oscar Flor probó el intercambio de sesiones con REU en una C128 real y consideró razonable el tiempo de espera. La prueba con GeoRAM en hardware real sigue pendiente.
 
 ### Volumen privado M: y sesiones de Bank 1
 
@@ -109,7 +109,7 @@ El gestor bloquea el intercambio de sesiones mientras haya un canal de la API ab
 
 ### Regla general de los diálogos de archivo
 
-Los nombres de archivo distinguen mayúsculas de minúsculas. CMD-OS usa minúsculas en los nombres que genera y conserva las mayúsculas del operador. Los nombres admiten hasta 16 caracteres PETSCII imprimibles, incluidos espacios, guiones bajos y caracteres gráficos extendidos. En la línea de comandos, encierra los nombres con caracteres especiales (incluidos espacios y guiones bajos) entre comillas dobles, dejando la unidad fuera, por ejemplo `COPY B:"mi_archivo.txt" M:"mi archivo.txt"`. Las letras, dígitos, guiones, puntos y patrones con comodines pueden escribirse sin comillas. Los diálogos reciben el nombre literal mostrado en el directorio. Las comillas son parte de la sintaxis y no se guardan. Se excluyen los delimitadores de IEC DOS (comillas dobles, dos puntos, coma, igual) y caracteres de control; * y ? se reservan para patrones. El cargador agrega `.cmd` en minúsculas cuando corresponde. La búsqueda de extensiones usa el último punto. VICE verificó una copia de `"test name.cmd"` a `B:"target_file.cmd"` y la igualdad de los archivos por SHA-256.
+Los nombres de archivo distinguen mayúsculas de minúsculas. Por defecto, CMD-OS genera y propone nombres en minúsculas, con las palabras separadas por guiones medios (`-`), por ejemplo `mi-documento.txt`. Conserva la escritura literal de los nombres indicados por el usuario o leídos del disco. Los nombres admiten hasta 16 caracteres PETSCII imprimibles, incluidos espacios, guiones bajos y caracteres gráficos extendidos. En la línea de comandos y los archivos BAT, los nombres con espacios, guiones bajos u otros caracteres especiales requieren comillas dobles. La unidad queda fuera de las comillas, por ejemplo `COPY B:"mi_archivo.txt" M:"mi archivo.txt"`. Las letras, dígitos, guiones, puntos y patrones con comodines pueden escribirse sin comillas. Los diálogos reciben el nombre literal mostrado en el directorio. Las comillas son parte de la sintaxis y no se guardan. Se excluyen los delimitadores de IEC DOS (comillas dobles, dos puntos, coma, igual) y caracteres de control; * y ? se reservan para patrones. El cargador agrega `.cmd` en minúsculas cuando corresponde. La búsqueda de extensiones usa el último punto. VICE verificó una copia de `"test name.cmd"` a `B:"target_file.cmd"` y la igualdad de los archivos por SHA-256.
 
 Hasta nuevo aviso, en todo CMD-OS, Enter con el nombre vacío abre el selector de la unidad activa, filtrado al tipo que corresponda a la operación. Las flechas arriba y abajo recorren la lista y Enter elige el archivo. Esc cancela desde el campo de nombre, el selector o un diálogo de confirmación. Un nombre ya escrito o sugerido se acepta con Enter. El editor utiliza el selector de la biblioteca TUI con el filtro SEQ. Al elegir un archivo distinto del actual como destino de guardado, el editor pide confirmar su reemplazo.
 
@@ -125,9 +125,9 @@ El editor lee archivos SEQ de la unidad elegida, acepta finales CR, LF o CRLF y 
 
 `COMPOSE` se ejecuta en el banco 1 y `PLAY` también se ejecuta en el banco 1. Ambos enlazan el mismo motor y usan la ABI del kernel para pantalla, teclado y archivos. `KRNL_KEY_POLL` lee una tecla sin bloquear durante la reproducción. El motor usa el raster del VIC para temporizar las filas y ajusta el cálculo al reloj PAL o NTSC. Mono usa `$D400`. La reproducción estéreo requiere elegir la dirección del segundo SID y asigna tres pistas a cada chip.
 
-COMPOSE escribe PRG en el formato histórico. `.mus` y `.str` guardan tres voces cada uno, con dirección de carga, longitudes de voz y comandos SIDPlayer. `.wds` guarda texto PETSCII sincronizado con los comandos de letra del `.mus`. El importador histórico adapta la música a la grilla del tracker. COMPOSE dispone de 512 filas y un búfer de 12 KiB para los tres archivos. Si el tema excede la grilla, importa las primeras 512 filas y reproduce el original con F5 hasta que se edite. PLAY admite hasta 32,75 KiB. El decodificador implementa parte de los comandos históricos y el importador de grilla simplifica el timbre. Quedan pendientes la equivalencia de audio con Enhanced Sidplayer y el WDS gráfico.
+COMPOSE inicia con SID output en None. Solo se muestran, editan y reproducen las tres voces del primer SID. En este modo se omite la importación de .str y se guardan .mus y .wds. Si ya existe un .str, usar Save as con otro nombre. Elegir una dirección antes de abrir el tema habilita la importación, edición y exportación de las seis voces. Al volver a None, las notas del segundo SID quedan ocultas en memoria. COMPOSE escribe PRG en el formato histórico. `.mus` y `.str` guardan tres voces cada uno, con dirección de carga, longitudes de voz y comandos SIDPlayer. `.wds` guarda texto PETSCII sincronizado con los comandos de letra del `.mus`. El importador histórico adapta la música a la grilla del tracker. COMPOSE dispone de 512 filas y un búfer de 12 KiB para los tres archivos. Si el tema excede la grilla, importa las primeras 512 filas y reproduce el original con F5 hasta que se edite. PLAY admite hasta 32,75 KiB. El decodificador implementa parte de los comandos históricos y el importador de grilla simplifica el timbre. Quedan pendientes la equivalencia de audio con Enhanced Sidplayer y el WDS gráfico.
 
-F7 abre los menús de COMPOSE. Se mantienen los atajos análogos de EDIT y se reservan los mensajes y el nombre para la barra de estado. PLAY muestra barras de actividad con un color distinto por voz y una línea de karaoke. PLAY aloja su código, estado de reproducción y búfer de música en la ventana CMDP del banco 1. La cabecera CMDP activa el bit `$04` para que el kernel conserve la salida de la consola al volver. Ver el [manual de COMPOSE y PLAY](compose-play.md).
+F7 abre los menús de COMPOSE. Song termina con Extend y Shorten, separados de Page up y Page down por una línea. Se mantienen los atajos análogos de EDIT y se reservan los mensajes y el nombre para la barra de estado. PLAY muestra barras de actividad con un color distinto por voz y una línea de karaoke. PLAY aloja su código, estado de reproducción y búfer de música en la ventana CMDP del banco 1. La cabecera CMDP activa el bit `$04` para que el kernel conserve la salida de la consola al volver. Ver el [manual de COMPOSE y PLAY](compose-play.md).
 
 En VICE se comprobaron la importación a la grilla, la escritura del conjunto `.mus`/`.str`/`.wds`, la reproducción de la exportación, y las barras y la letra al reproducir con dos SID.
 
@@ -168,7 +168,7 @@ BOOT ejecuta `ramprobe` en la dirección del intérprete. El detector comprueba 
 
 La compilación lee las etiquetas del kernel para ubicar el detector y el intérprete y generar el mapa de MEM. Para cada CMDP, `__APP_STACK_TOP__` determina la reserva de RAM dentro de `$1000–$BFFF` del banco 1.
 
-MEM separa los bancos con una línea y muestra la RAM común del banco 0 aparte del total del banco 1. Cuando se llena la pantalla, Enter continúa y Esc vuelve al intérprete. En VICE se verificó que el tramo libre termina en `$BFFF` en ambas ediciones. La RAM de color se informa por separado.
+MEM limpia la pantalla y muestra el banco 0 con sus totales y la RAM de color. Esc vuelve al intérprete. Enter limpia la pantalla y muestra el banco 1, la RAM común y la memoria expandida. El intérprete vuelve a mostrar el prompt debajo del segundo mapa.
 
 ### Estado confirmado de M: y memoria
 
@@ -284,7 +284,7 @@ Esta regla fija la versión de la próxima publicación que incluya uno de esos 
 - En VICE se verificaron el controlador elegido por cada lanzador, el formato de M:, la copia de ida y vuelta de un archivo comprobada por hash y CHKDSK en ambas expansiones emuladas. Sigue pendiente la prueba física con NeoRAM Remix.
 - Los lanzadores GeoRAM usan 4 MiB por defecto y los de REU usan 16 MiB. Ambos montan el disco musical en B: y habilitan el segundo SID en `$D420`.
 - VICE verificó F7 y la recuperación de un documento sin guardar mediante Alt+Tab con la TUI enlazada estáticamente.
-- CLR/HOME salta al inicio en EDIT, BASIC y COMPOSE. Ctrl+U y Ctrl+D aparecen en los tres menús. COMPOSE permite saltar de página entre patrones. En EDIT y BASIC, Marcar F5 encabeza el grupo de Copiar, Cortar y Pegar.
+- CLR/HOME salta al inicio en EDIT, BASIC y COMPOSE. Ctrl+U y Ctrl+D aparecen en los tres menús. COMPOSE permite saltar de página entre patrones. EDIT y BASIC comparten el menú Edit. Una línea separa la navegación por documento de Page up y Page down. En EDIT y BASIC, Marcar F5 encabeza el grupo de Copiar, Cortar y Pegar.
 - En BASIC, Ctrl+R compila, guarda y ejecuta inmediatamente si se generó el PRG. Ctrl+B conserva el aviso de éxito. `PRINT` vuelve a la columna 0 al cambiar de fila. Un punto y coma al final conserva la posición para la próxima impresión.
 - El [manual ilustrado de la versión 1.0.0](CMD-OS_1.0.0_User_Manual.pdf) se conserva en inglés como referencia histórica.
 
@@ -293,7 +293,7 @@ Esta regla fija la versión de la próxima publicación que incluya uno de esos 
 1. Corregir las asignaciones de teclas que presenten problemas en la C128 real.
 2. Evaluar qué otras funciones podrían enlazarse como bibliotecas de CMDP.
 3. Probar los lotes con más aplicaciones de banco 1 antes de optimizarlos.
-4. Revisar más adelante la velocidad del swap con REU.
+4. Probar el intercambio de sesiones con GeoRAM en una C128 real y evaluar el tiempo de espera.
 5. Verificar la detección de NeoRAM Remix y el funcionamiento de M: en una C128 física. En VICE se probaron los dos idiomas sin expansión, con GeoRAM de 512 KiB y 2 MiB, y con REU de 128 KiB y 16 MiB.
 6. Probar RUN128 en una C128 real y verificar RUN128 y RUN64 con nombres entre comillas que contengan espacios y otros caracteres admitidos.
 7. Comparar los eventos y escrituras al SID de PLAY con un reproductor histórico. Usar los ejemplos para detectar diferencias de ritmo y timbre. Conservar el original durante la vista previa y documentar la simplificación de la exportación desde la grilla.

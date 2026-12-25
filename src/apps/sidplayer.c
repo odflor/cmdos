@@ -90,9 +90,21 @@ static unsigned char voice_ranges(unsigned int base, unsigned int end, unsigned 
     return 1;
 }
 
-unsigned char sidplayer_load(const char* name, unsigned char device)
+static unsigned char read_companion(const char* name, unsigned char device,
+                                    unsigned char stereo, unsigned int start,
+                                    unsigned int* next)
 {
     char path[17];
+    unsigned char result;
+    companion(path, name, stereo ? ".str" : ".wds");
+    result = read_file(path, device, start, next);
+    if (result != SID_MISSING) return result;
+    companion(path, name, stereo ? ".STR" : ".WDS");
+    return read_file(path, device, start, next);
+}
+
+unsigned char sidplayer_load(const char* name, unsigned char device)
+{
     unsigned int end, next;
     unsigned char result;
 
@@ -101,22 +113,17 @@ unsigned char sidplayer_load(const char* name, unsigned char device)
     result = read_file(name, device, 0, &end);
     if (result) return MUS_ERROR;
     if (!voice_ranges(0, end, 0)) return MUS_INVALID;
-    companion(path, name, ".str");
-    result = read_file(path, device, end, &next);
-    if (result == SID_MISSING) {
-        companion(path, name, ".STR");
-        result = read_file(path, device, end, &next);
+#ifndef MUS_PLAYER
+    if (compose_tracks > 3)
+#endif
+    {
+        result = read_companion(name, device, 1, end, &next);
+        if (!result) {
+            if (!voice_ranges(end, next, 3)) return MUS_INVALID;
+            end = next;
+        } else if (result != SID_MISSING) return result;
     }
-    if (!result) {
-        if (!voice_ranges(end, next, 3)) return MUS_INVALID;
-        end = next;
-    } else if (result != SID_MISSING) return result;
-    companion(path, name, ".wds");
-    result = read_file(path, device, end, &next);
-    if (result == SID_MISSING) {
-        companion(path, name, ".WDS");
-        result = read_file(path, device, end, &next);
-    }
+    result = read_companion(name, device, 0, end, &next);
     if (!result && next - end >= 3) {
         words_end = next;
         /* The title ends at RETURN in both raw text and PRGs with a load word.
@@ -352,7 +359,7 @@ static unsigned char import_rows(struct mus_song* song)
         if (!(tick & 255)) file_progress_tick();
         live = 0;
         row = (tick + row_ticks / 2) / row_ticks;
-        for (i = 0; i < MUS_TRACKS; ++i) {
+        for (i = 0; i < compose_tracks; ++i) {
             v = &voices[i];
             if (!v->left && v->pos < ends[i]) {
                 event = timed_event(i, 0);
@@ -538,21 +545,27 @@ static unsigned char write_file(const char* name, unsigned char device)
 unsigned char sidplayer_save(const struct mus_song* song, const char* name,
                              unsigned char device, unsigned char replace)
 {
-    static const char* const temp[] = {"cmus-tmp.mus", "cmus-tmp.str", "cmus-tmp.wds"};
-    static const char* const backup[] = {"cmus-bak.mus", "cmus-bak.str", "cmus-bak.wds"};
+    static const char* const temp[] = {"cmus-tmp.mus", "cmus-tmp.wds", "cmus-tmp.str"};
+    static const char* const backup[] = {"cmus-bak.mus", "cmus-bak.wds", "cmus-bak.str"};
     char targets[3][17];
     unsigned char i, staged = 0, published = 0, backups = 0, status, failed = 0;
 
+    /* Stage MUS and WDS for every song, then STR for stereo only. */
+    unsigned char parts = compose_tracks == 3 ? 2 : 3;
+    unsigned int end;
+
+    if (parts == 2 && read_companion(name, device, 1, SID_FILE_SPACE, &end) != SID_MISSING)
+        return MUS_STEREO_EXISTS;
     strcpy(targets[0], name);
-    companion(targets[1], name, ".str");
-    companion(targets[2], name, ".wds");
-    for (i = 0; i < 3; ++i) {
+    companion(targets[1], name, ".wds");
+    companion(targets[2], name, ".str");
+    for (i = 0; i < parts; ++i) {
         if (!stricmp(targets[i], temp[i]) || !stricmp(targets[i], backup[i])) return MUS_ERROR;
-        encode(song, i, name);
+        encode(song, i ? 3 - i : 0, name);
         if (!write_file(temp[i], device)) goto rollback;
         ++staged;
     }
-    for (i = 0; i < 3; ++i) {
+    for (i = 0; i < parts; ++i) {
         if (replace) {
             status = mus_disk_command("r0:", backup[i], targets[i], device);
             if (!status) backups |= 1 << i;
@@ -560,12 +573,12 @@ unsigned char sidplayer_save(const struct mus_song* song, const char* name,
         }
     }
     /* Install companions first. The primary name becomes visible last. */
-    for (i = 3; i != 0;) {
+    for (i = parts; i != 0;) {
         --i;
         if (mus_disk_command("r0:", targets[i], temp[i], device)) goto rollback;
         published |= 1 << i;
     }
-    for (i = 0; i < 3; ++i) {
+    for (i = 0; i < parts; ++i) {
         if ((backups & (1 << i)) && mus_disk_command("s0:", backup[i], 0, device) > 1) failed = 1;
     }
     return failed ? MUS_BACKUP : MUS_OK;

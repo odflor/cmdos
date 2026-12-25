@@ -22,7 +22,6 @@ static char compile_status[40];
 #define EDIT_BAR " File      Edit      Run       Help     CMD-OS / BASIC        F7 MENU"
 #define COMPILE_MENU "Compile Ctrl+B\0"
 #define RUN_MENU "Run Ctrl+R\0"
-#define NAV_MENU "Line start F6\0Line end F8\0Program start F2\0Program end F4\0"
 #define BASIC_HELP_TITLE " BASIC Help"
 #define COMPILE_HELP " Ctrl+B Compile .prg   Ctrl+R Compile and run"
 #define BASIC_FILE_HELP " Run menu: Compile / Run. F3 saves the .bas source."
@@ -900,21 +899,23 @@ static unsigned char menu(void)
 {
     static const unsigned char definition[] =
 #ifdef CMDOS_BASIC_EDITOR
-        "\x04\x00\x06" TXT_EDIT_MENU_FILE
-        "\x0a\x0d" NAV_MENU TXT_EDIT_MENU_PAGES TXT_EDIT_MENU_EDIT
+        "\x04"
+#else
+        "\x03"
+#endif
+        "\x00\x06" TXT_EDIT_MENU_FILE
+        "\x0a\x0e" "Line start F6\0Line end F8\0Document start F2\0Document end F4\0"
+        "\0" TXT_EDIT_MENU_PAGES TXT_EDIT_MENU_EDIT
+#ifdef CMDOS_BASIC_EDITOR
         "\x14\x02" COMPILE_MENU RUN_MENU
         "\x1e\x02" TXT_EDIT_MENU_HELP;
 #else
-        "\x03\x00\x06" TXT_EDIT_MENU_FILE
-        "\x0a\x09" TXT_EDIT_MENU_PAGES TXT_EDIT_MENU_EDIT
         "\x14\x02" TXT_EDIT_MENU_HELP;
 #endif
     static const unsigned char actions[] = {
         0,
         MENU_NEW, CH_F1, CH_F3, MENU_SAVE_AS, 0, MENU_EXIT,
-#ifdef CMDOS_BASIC_EDITOR
-        CH_F6, CH_F8, CH_F2, CH_F4,
-#endif
+        CH_F6, CH_F8, CH_F2, CH_F4, 0,
         KEY_PAGE_UP, KEY_PAGE_DOWN,
         0, CH_F5, KEY_COPY, KEY_CUT, KEY_PASTE, 0, CH_DEL,
 #ifdef CMDOS_BASIC_EDITOR

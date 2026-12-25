@@ -25,6 +25,7 @@
 #define KEY_PAGE_UP 21
 #define KEY_PAGE_DOWN 4
 
+unsigned char compose_tracks = 3;
 static struct mus_song song;
 static char filename[17];
 static const char* message = TXT_MUS_NEW;
@@ -134,7 +135,8 @@ static void save_document(unsigned char save_as)
     legacy_preview = 0;
     file_progress_start(name, 1);
     result = sidplayer_save(&song, name, destination, replace);
-    if (result == MUS_RECOVER) message = TXT_MUS_RECOVER;
+    if (result == MUS_STEREO_EXISTS) message = "STR exists. Save as";
+    else if (result == MUS_RECOVER) message = TXT_MUS_RECOVER;
     else if (result == MUS_ERROR) message = TXT_EDIT_SAVE_FAILED;
     else {
         strcpy(filename, name);
@@ -320,7 +322,7 @@ static void grid_row(unsigned char index, unsigned char page)
     line[sizeof(line) - 1] = 0;
     sprintf(number, "%04u", (unsigned int)order * MUS_ROWS + index + 1);
     memcpy(line, number, 4);
-    for (column = 0; column < MUS_TRACKS; ++column) {
+    for (column = 0; column < compose_tracks; ++column) {
         format_note(line + 6 + column * 11, notes[column]);
     }
     mus_draw(3, 4 + index - page, sizeof(line) - 1, KRNL_TUI_TEXT, line);
@@ -334,7 +336,7 @@ static void render(unsigned char quick)
 
     if (last_page == 255) {
         mus_draw(0, 0, 79, KRNL_TUI_ACCENT | REVERSE, TXT_MUS_TITLE);
-        mus_draw(3, 3, 73, KRNL_TUI_TEXT, "      SID1-1     SID1-2     SID1-3     SID2-1     SID2-2     SID2-3");
+        mus_draw(3, 3, compose_tracks * 11 + 3, KRNL_TUI_TEXT, "      SID1-1     SID1-2     SID1-3     SID2-1     SID2-2     SID2-3");
     }
     if (page != last_page || order != last_order) {
         for (line = page; line < page + GRID_HEIGHT; ++line) grid_row(line, page);
@@ -365,12 +367,12 @@ static unsigned char menu(void)
 {
     static const unsigned char definition[] =
         "\x03" "\x00\x06" TXT_EDIT_MENU_FILE
-        "\x0a\x0f" TXT_MUS_MENU_SONG TXT_EDIT_MENU_PAGES "\x18\x02" TXT_EDIT_MENU_HELP;
+        "\x0a\x10" TXT_MUS_MENU_SONG "\x18\x02" TXT_EDIT_MENU_HELP;
     static const unsigned char actions[] = {
         0, ACTION_NEW, CH_F1, CH_F3, ACTION_SAVE_AS, 0, ACTION_EXIT,
         ACTION_SUBTITLE, ACTION_ORDER, CH_F5, ACTION_SID, ACTION_WAVE,
-        0, CH_F6, CH_F8, CH_F2, CH_F4, 0, KEY_EXTEND_NOTE, KEY_SHORTEN_NOTE,
-        KEY_PAGE_UP, KEY_PAGE_DOWN,
+        0, CH_F6, CH_F8, CH_F2, CH_F4, 0, KEY_PAGE_UP, KEY_PAGE_DOWN,
+        0, KEY_EXTEND_NOTE, KEY_SHORTEN_NOTE,
         ACTION_HELP, ACTION_ABOUT
     };
     KRNL_REQUEST.y = 1;
@@ -381,22 +383,15 @@ static unsigned char menu(void)
 
 static unsigned char select_option(unsigned char waveform)
 {
-    unsigned char mode, count = waveform ? sizeof(waves) / sizeof(waves[0]) : MUS_SOUND_MODES;
-    unsigned char definition[KRNL_BUFFER_SIZE];
-    unsigned char* data = definition;
-    const char* label;
+    static const unsigned char wave_menu[] =
+        "\x01\x1e\x04" TXT_MUS_TRI "\0" TXT_MUS_SAW "\0" TXT_MUS_PULSE "\0" TXT_MUS_NOISE;
+    static const unsigned char sid_menu[] =
+        "\x01\x1e\x09" TXT_MUS_NO_SECOND_SID "\0d420\0d440\0d460\0d480\0d4a0\0d4c0\0d4e0\0de00";
 
-    *data++ = 1;
-    *data++ = 30;
-    *data++ = count;
-    for (mode = 0; mode < count; ++mode) {
-        label = waveform ? waves[mode] : (mode ? mus_sound_name(mode) : TXT_MUS_NO_SECOND_SID);
-        strcpy((char*)data, label);
-        data += strlen(label) + 1;
-    }
     KRNL_REQUEST.y = 5;
     KRNL_REQUEST.style = 24;
-    tui_menu(definition, data - definition, waveform ? TXT_MUS_WAVE_TITLE : TXT_MUS_SID_TITLE);
+    if (waveform) tui_menu(wave_menu, sizeof(wave_menu), TXT_MUS_WAVE_TITLE);
+    else tui_menu(sid_menu, sizeof(sid_menu), TXT_MUS_SID_TITLE);
     return KRNL_REQUEST.result;
 }
 
@@ -460,7 +455,11 @@ int main(void)
         else if (action == ACTION_ORDER) { legacy_preview = 0; edit_order(); }
         else if (action == ACTION_SID) {
             selected = select_option(0);
-            if (selected) sound = selected - 1;
+            if (selected) {
+                sound = selected - 1;
+                compose_tracks = sound ? MUS_TRACKS : 3;
+                if (track >= compose_tracks) track = 2;
+            }
         } else if (action == ACTION_WAVE) {
             selected = select_option(1);
             if (selected && song.wave[track] != selected - 1) {
@@ -474,7 +473,7 @@ int main(void)
             case KEY_EXTEND_NOTE: shift_voice(1); break;
             case KEY_SHORTEN_NOTE: shift_voice(0); break;
             case CH_CURS_LEFT: if (track) --track; break;
-            case CH_CURS_RIGHT: if (track + 1 < MUS_TRACKS) ++track; break;
+            case CH_CURS_RIGHT: if (track + 1 < compose_tracks) ++track; break;
             case CH_CURS_UP:
                 quick = 1;
                 if (row) --row;
@@ -496,7 +495,7 @@ int main(void)
                 else mus_play(&song, sound);
                 break;
             case CH_F6: track = 0; break;
-            case CH_F8: track = MUS_TRACKS - 1; break;
+            case CH_F8: track = compose_tracks - 1; break;
             case KEY_PAGE_UP:
                 if (row >= GRID_HEIGHT) row -= GRID_HEIGHT;
                 else if (order) { --order; row += GRID_HEIGHT; }

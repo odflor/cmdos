@@ -23,6 +23,7 @@
 #define MUS_BACKUP 4
 
 #ifndef MUS_PLAYER
+extern unsigned char compose_tracks;
 struct mus_cue {
     unsigned char order, row;
     char text[MUS_CUE_WIDTH + 1];

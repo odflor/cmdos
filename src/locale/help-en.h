@@ -8,7 +8,8 @@
     "F3 recalls the last shell command so you can edit it.\r\n" \
     "\r\n" \
     "CLS clears the screen. VER shows the version.\r\n" \
-    "MEM shows the memory map. STATUS shows the last exit code.\r\n" \
+    "MEM shows Bank 0. Enter shows Bank 1. Esc returns to the shell.\r\n" \
+    "STATUS shows the last exit code.\r\n" \
     "HELP or the HELP key opens this guide.\r\n" \
     "EXIT checks for suspended sessions before shutdown.\r\n"
 
@@ -81,7 +82,7 @@
     "\r\n" \
     "BASRUN name.prg, RUN name.prg or just name runs the saved program.\r\n" \
     "In BASIC, Esc stops execution. At the end, Enter or Esc returns.\r\n" \
-    "BASIC source: 12 KiB and 256 numbered lines. P-code: 8 KiB.\r\n" \
+    "BASIC source: 8.75 KiB and 256 numbered lines. P-code: 8 KiB.\r\n" \
     "Use one statement per line, with ascending line numbers.\r\n" \
     "The editor runs programs with up to seven arrays. BASRUN allows more.\r\n" \
     "Examples: BASIC circuit.bas and BASIC sky-arc.bas.\r\n"
@@ -91,7 +92,7 @@
     "\r\n" \
     "COMPOSE and PLAY run in Bank 1. PLAY loads up to 32.75 KiB per song.\r\n" \
     "COMPOSE [song.mus] opens a historic SIDPlayer tune on the active drive.\r\n" \
-    "It also looks for a matching .str (stereo) and .wds (lyrics).\r\n" \
+    "SID output: None uses 3 voices. Select an address before loading .str.\r\n" \
     "512 editable rows. Longer imports display the beginning of the tune.\r\n" \
     "F7 opens menus. F1 Open, F3 Save, F5 Preview. Esc stops playback.\r\n" \
     "F2/F4 seek the song ends. F6/F8 seek the first/last voice in a row.\r\n" \

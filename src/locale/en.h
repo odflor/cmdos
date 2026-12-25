@@ -223,7 +223,7 @@
 #define TXT_MUS_UNNAMED "(untitled)"
 #define TXT_MUS_MENU_SONG "Subtitle\0Order\0Preview F5\0SID output\0Waveform\0\0" \
                          "Start of row F6\0End of row F8\0Start of song F2\0End of song F4\0\0" \
-                         "Extend Ctrl+I\0Shorten Ctrl+K\0"
+                         TXT_EDIT_MENU_PAGES "\0Extend Ctrl+I\0Shorten Ctrl+K\0"
 #define TXT_MUS_GRID_FULL "No space to extend the voice"
 #define TXT_MUS_ABOUT " COMPOSE - Command-OS"
 #define TXT_MUS_HELP "F5 Play; Z-M notes; <> oct; +/- BPM"

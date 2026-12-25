@@ -24,7 +24,7 @@ In VICE, mount `build/cmd-os.d71` on the 1571 at device 8 and use the 80-column 
 | `REN source destination` | Renames files on the same drive. For example, `REN M:*.txt *.bak`. |
 | `DEL [drive:]pattern [/P]` | Deletes matching files and displays each filename with its result. `ERASE` is an alias. `/P` asks before deleting each file. `DEL *` and `DEL *.*` ask for confirmation before deleting all matches. |
 | `FORMAT M: [/F]`, `M:` | Format the expanded-memory drive or select the mounted Expanded Memory volume, respectively. `/F` allows reformatting a mounted volume. Formatting asks for confirmation and erases files and suspended sessions. |
-| `STATUS`, `MEM`, `VER` | Show the last CMDP exit code, the memory map, and the system version, respectively. |
+| `STATUS`, `MEM`, `VER` | Show the last CMDP exit code, the memory map, and the system version, respectively. MEM opens Bank 0 first. Enter clears the screen and shows Bank 1. Esc returns to the prompt. |
 | `CLS` | Clears the screen and returns to the prompt. |
 | **F3** | Recalls the last shell command for editing. |
 | `EXIT` | Tells you when you can switch the machine off. If sessions are suspended, it lists them and asks for confirmation. |
@@ -37,7 +37,7 @@ Store a batch file as SEQ with a `.bat` extension and run it by name or with `RU
 
 - `RUN128 A:program.prg` exits CMD-OS and starts a native PRG in C128 mode with BASIC 7.
 - `RUN64 B:program.prg` exits CMD-OS, switches to C64 mode, and starts the PRG with BASIC V2 available. Use the 40-column video output for this mode.
-- `COMPOSE [song]` opens the Bank 1 tracker with a 512-row grid. `PLAY [drive:]song[.mus] [sid]` plays historical SIDPlayer files from Bank 1 with synchronized subtitles and one meter per voice. See the [COMPOSE and PLAY manual](doc/compose-play.md) for stereo SID setup and editing controls.
+- `COMPOSE [song]` opens the Bank 1 tracker with a 512-row grid and three voices by default. Select a second SID address under **F7 → Song → SID output** before opening a stereo song with F1. `PLAY [drive:]song[.mus] [sid]` plays historical SIDPlayer files from Bank 1 with synchronized subtitles and one meter per voice. See the [COMPOSE and PLAY manual](doc/compose-play.md) for stereo SID setup and editing controls.
 - `BASIC [source.bas]` opens the Bank 1 editor and compiler. **Run → Compile** (**Ctrl+B**) writes a p-code `.prg`. **Run → Run** (**Ctrl+R**) writes it first and then executes it. From the shell, use `BASRUN program.prg`, `RUN program.prg` or the bare name. See the [BASIC manual and sample games](doc/basic.md).
 - `RUN` recognizes CMD-OS BASIC p-code and launches it through BASRUN while staying in CMD-OS. From `B:`, `A:COMPOSE song` launches COMPOSE from `A:` and leaves `B:` as the active drive. Prefixes also work with explicit commands such as `RUN B:program.prg`.
 - `RUN128` and `RUN64` accept `BASIC` to force BASIC or a decimal machine-code entry address. Put native filenames with spaces in quotes, as in `RUN64 B:"my game.prg"`. If sessions are suspended, press Esc to cancel the exit.
@@ -65,7 +65,7 @@ The kernel starts at `$1400` in **Bank 0**. The separate `shell` binary parses c
 
 - **Application loading.** Bank 0 keeps the shell resident in a 17.75 KiB window after the kernel BSS. Bank 1 provides 44 KiB at `$1000–$BFFF`. Each CMDP divides its window among code, data, and stack and declares its total RAM requirement and on-disk payload size in its v1 header.
 - **ABI 1.** CMDPs call services through a gateway at `$0E00` and a mailbox at `$0F70` with a 128-byte buffer. The gateway saves the Bank 1 context, switches the MMU map to service the call, and restores the application's map. See the [C interface](src/kernel/cmdosk-abi.h).
-- **Menus.** EDIT displays shortcuts in English. Applications can send definitions of up to 1024 bytes in chunks of up to 128 bytes.
+- **Menus.** EDIT and BASIC share the same Edit menu, with separate groups for line and document navigation, paging, selection and clipboard operations, and deletion. Applications can send definitions of up to 1024 bytes in chunks of up to 128 bytes.
 - **Disk I/O.** The kernel provides two concurrent channels shared by IEC and expanded memory. An open operation returns a handle for reads, writes, and close. `EDIT` uses the mailbox, and `COPY` uses the same file services inside the kernel. `CHKDSK` runs in Bank 1 and writes filesystem repairs. On IEC drives, DOS validation can discard improperly closed files. On `M:`, a damaged chain may require shortening the file to the blocks that can be recovered.
 - **Sessions.** The kernel saves the Bank 1 range declared by the CMDP and its execution context in a `.swp` file. It verifies the snapshot before restoring it and frees its blocks after resuming.
 

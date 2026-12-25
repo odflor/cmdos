@@ -1,6 +1,6 @@
 # COMPOSE and PLAY user manual
 
-COMPOSE is a Bank 1 SID tracker for the C128's 80-column display. PLAY also runs in Bank 1. Both language editions share the same files.
+COMPOSE is a Bank 1 SID tracker for the C128's 80-column display. PLAY also runs in Bank 1.
 
 ## From sheet music to the grid
 
@@ -40,22 +40,24 @@ To adjust a note's duration, place the cursor on that note in the voice you want
 
 ### Second SID
 
-To configure preview, open **F7 → Song → SID output**. Use the arrow keys to choose **None** or the second SID address and press **Enter**. **Esc** keeps the previous selection.
+To configure editing, playback and export, open **F7 → Song → SID output**. Use the arrow keys to choose **None** or the second SID address and press **Enter**. **Esc** keeps the previous selection.
 
 During **Preview**, press **1–6** to mute or unmute individual voices. **1–3** control the first SID, and **4–6** control the second when enabled. Mute the other voices to listen to one on its own. Each preview starts with all voices enabled.
 
-The `SID2-1`, `SID2-2`, and `SID2-3` columns are saved in the `.str` file. COMPOSE creates that file even when those columns are empty. PLAY shows six meters when it finds the `.str`, and the second SID meters move when those voices have notes. To hear them, specify the second SID address, for example `play scale d420`.
+The `SID2-1`, `SID2-2`, and `SID2-3` columns are saved in the `.str` file. With **None** (the default), COMPOSE shows and plays only the first three voices and saves only the .mus and .wds files. If a .str already exists, use **Save as** with a different name. Selecting a SID address restores any hidden notes still in memory and enables six voices. PLAY shows six meters when it finds the `.str`, and the second SID meters move when those voices have notes. To hear them, specify the second SID address, for example `play scale d420`.
 
 ## Compose and edit
 
+The Song menu groups **Page up** and **Page down** together. The final group contains **Extend** (Ctrl+I) and **Shorten** (Ctrl+K).
+
 In **Open** and **Save**, the drive appears before the filename. Press **F2** to choose it before typing. **F1** opens the selected drive's file list. Pressing **Enter** with an empty filename also opens the list.
 
-From the grid, **Ctrl+Y** or **Alt+Tab** opens the session menu when the REU is mounted as **M:**. Choose **Shell** to suspend COMPOSE and return to the prompt, or choose another session to resume it.
+From the grid, **Ctrl+Y** or **Alt+Tab** opens the session menu when expanded memory is mounted as **M:**. Choose **Shell** to suspend COMPOSE and return to the prompt, or choose another session to resume it.
 The menu identifies each session by its executable name and a slot number, for example `compose0` or `edit0`.
 
 Row numbers run continuously through the song. At the last row, press **Down** to add a blank 32-row pattern. The arrow keys move across pattern boundaries.
 
-Use `compose enola-gay` or `compose enola-gay.mus` to open a song from the active drive on startup. COMPOSE looks for matching `.str` and `.wds` files on that drive.
+Use `compose enola-gay` or `compose enola-gay.mus` to open a song from the active drive on startup. COMPOSE loads matching lyrics. To import stereo voices, choose a second SID address before opening the song with F1. Reopen a song loaded in mono to import its `.str`.
 
 Type `compose`. **F7** opens the **File**, **Song**, and **Help** menus. Left and Right change menus, Up and Down select an item, Enter activates it, and Esc cancels. Menus show the shortcuts. The status bar shows the song and messages.
 
@@ -69,7 +71,7 @@ Type `compose`. **F7** opens the **File**, **Song**, and **Help** menus. Left an
 
 The grid supports up to 512 rows across 16 order positions of 32 rows, up to 16 distinct patterns, and notes from C0 through B7. In **Song → Order**, use Left and Right to select any pattern for the current position.
 
-**File → Save** writes the historical set as **PRG** files. `.mus` stores voices 1–3, `.str` stores voices 4–6, and `.wds` holds the lyrics. Keep all three files together under the same base name. Export rounds the tempo to the nearest Sidplayer jiffy with a minimum of about 56 BPM.
+**File → Save** writes the historical set as **PRG** files. `.mus` stores voices 1–3, `.str` stores voices 4–6, and `.wds` holds the lyrics. Keep the associated files together under the same base name. Export rounds the tempo to the nearest Sidplayer jiffy with a minimum of about 56 BPM.
 
 **Song → Subtitle** attaches up to 40 PETSCII characters to the current order position and row. Enter confirms, F2 removes the cue, and Esc cancels. Save an empty cue to clear the lyric during playback. A song supports 24 cues.
 

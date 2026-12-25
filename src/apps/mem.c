@@ -3,8 +3,6 @@
 #include "../kernel/cmdosk-abi.h"
 #include "../kernel/cmdosk-memory.h"
 
-#define LAST_SCREEN_ROW 24
-
 struct segment {
     const char* name;
     unsigned int start;
@@ -52,50 +50,18 @@ static void put_size(unsigned int bytes)
     cputs(text);
 }
 
-static unsigned char page_room(unsigned char lines)
-{
-    unsigned char key, row = wherey();
-
-    if (row + lines <= LAST_SCREEN_ROW) return 1;
-    cputsxy(0, row, TXT_MEM_MORE);
-    do {
-        KRNL_REQUEST.operation = KRNL_KEY_READ;
-        ((void (*)(void))0x0E00)();
-        key = KRNL_REQUEST.result;
-        if (KRNL_REQUEST.count == KRNL_SESSION_RESUMED) {
-            clrscr();
-            cputs(TXT_MEM_MORE);
-            row = 0;
-        }
-    } while (key != CH_ENTER && key != CH_ESC);
-    if (key == CH_ESC) {
-        cclearxy(0, row, sizeof(TXT_MEM_MORE) - 1);
-        gotoxy(0, row);
-        return 0;
-    }
-    clrscr();
-    return 1;
-}
-
-static unsigned char show_bank(const char* title, const struct segment* segments,
-                               unsigned char count, unsigned char separator)
+static void show_bank(const char* title, const struct segment* segments,
+                      unsigned char count)
 {
     unsigned char index;
     unsigned int assigned = 0;
     unsigned int free = 0;
 
-    if (!page_room(3 + separator)) return 0;
-    if (separator) cputs("----------------------------------------\r\n");
     cputs(title);
     cputs(TXT_MEM_COLUMNS);
     for (index = 0; index < count; ++index) {
         unsigned int bytes = segments[index].end - segments[index].start + 1;
 
-        if (wherey() == LAST_SCREEN_ROW) {
-            if (!page_room(1)) return 0;
-            cputs(title);
-            cputs(TXT_MEM_COLUMNS);
-        }
         if (segments[index].is_free) {
             free += bytes;
         } else {
@@ -110,24 +76,37 @@ static unsigned char show_bank(const char* title, const struct segment* segments
         cputs(segments[index].name);
         cputs("\r\n");
     }
-    if (!page_room(1)) return 0;
     cputs(TXT_MEM_ASSIGNED);
     put_size(assigned);
     cputs(TXT_MEM_FREE_TOTAL);
     put_size(free);
     cputs(" KiB\r\n");
-    return 1;
 }
 
 int main(void)
 {
-    if (!show_bank(TXT_MEM_BANK0, bank0, sizeof(bank0) / sizeof(bank0[0]), 0))
+    unsigned char key;
+
+    do {
+        clrscr();
+        show_bank(TXT_MEM_BANK0, bank0, sizeof(bank0) / sizeof(bank0[0]));
+        cputs(TXT_MEM_COLOR);
+        cputs(TXT_MEM_MORE);
+        do {
+            KRNL_REQUEST.operation = KRNL_KEY_READ;
+            ((void (*)(void))0x0E00)();
+            key = KRNL_REQUEST.result;
+        } while (KRNL_REQUEST.count != KRNL_SESSION_RESUMED &&
+                 key != CH_ENTER && key != CH_ESC);
+    } while (KRNL_REQUEST.count == KRNL_SESSION_RESUMED);
+
+    if (key == CH_ESC) {
+        cputs("\r\n");
         return 0;
-    if (!page_room(1)) return 0;
-    cputs(TXT_MEM_COLOR);
-    if (!show_bank(TXT_MEM_BANK1, bank1, sizeof(bank1) / sizeof(bank1[0]), 1))
-        return 0;
-    if (!page_room(2)) return 0;
+    }
+
+    clrscr();
+    show_bank(TXT_MEM_BANK1, bank1, sizeof(bank1) / sizeof(bank1[0]));
     cputs(TXT_MEM_COMMON);
     KRNL_REQUEST.operation = KRNL_REU_STATUS;
     ((void (*)(void))0x0E00)();
