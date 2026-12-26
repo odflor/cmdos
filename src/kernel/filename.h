@@ -1,7 +1,7 @@
 #ifndef CMDOS_FILENAME_H
 #define CMDOS_FILENAME_H
 
-#define KRNL_FILENAME_MAX 16
+#include "cmdosk-abi.h"
 
 /* Printable PETSCII, excluding IEC DOS command delimiters. */
 static unsigned char krnl_valid_filename(const char* name)

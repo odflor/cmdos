@@ -5,8 +5,6 @@
 #include "cmdosk-internal.h"
 #include "cmdosk-context.h"
 
-void __fastcall__ krnl_aux_fetch(unsigned int address);
-void __fastcall__ krnl_aux_store(unsigned int address);
 
 static unsigned int clipboard_length;
 
@@ -103,6 +101,7 @@ void krnl_service_dispatch(void)
                                    KRNL_REQUEST.style, KRNL_REQUEST.data);
             }
             break;
+        case KRNL_NEXT_DRIVE:
         case KRNL_DIR_OPEN:
         case KRNL_DIR_NEXT:
         case KRNL_DIR_CLOSE:
@@ -112,6 +111,7 @@ void krnl_service_dispatch(void)
             strcpy((char*)KRNL_REQUEST.data, cmdp_arguments);
             KRNL_REQUEST.y = current_drive;
             KRNL_REQUEST.x = cmdp_basic_drive;
+            KRNL_REQUEST.count = vdc_vram_kib;
             break;
         case KRNL_NATIVE_EXIT:
             if (krnl_disk_busy()) cputs(TXT_SESSION_CLOSE_FILES "\r\n");

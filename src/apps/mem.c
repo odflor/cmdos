@@ -57,8 +57,8 @@ static void show_bank(const char* title, const struct segment* segments,
     unsigned int assigned = 0;
     unsigned int free = 0;
 
-    cputs(title);
     cputs(TXT_MEM_COLUMNS);
+    cputs(title);
     for (index = 0; index < count; ++index) {
         unsigned int bytes = segments[index].end - segments[index].start + 1;
 

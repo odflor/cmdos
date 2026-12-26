@@ -7,7 +7,7 @@
 #define DIR_REU 1
 #define DIR_IEC 2
 
-static unsigned char directory, slot;
+static unsigned char directory, slot, in_image;
 
 void krnl_directory_close(void)
 {
@@ -56,6 +56,7 @@ static unsigned char open_directory(unsigned char device)
         return 0;
     }
     if (device < 8 || device > 11) return KRNL_DISK_ERROR;
+    in_image = krnl_in_image(device);
     result = read_header(device);
     if (result) return result;
     result = cbm_opendir(DIR_LFN, device);
@@ -78,6 +79,7 @@ static unsigned char next_entry(void)
     struct cbm_dirent entry;
     unsigned char result;
 
+    KRNL_REQUEST.x = ' ';
     if (directory == DIR_REU) {
         while (slot < reu_slots) {
             krnl_reu_dir_read(slot++);
@@ -94,15 +96,38 @@ static unsigned char next_entry(void)
     if (directory != DIR_IEC) return KRNL_DISK_ERROR;
     do {
         result = cbm_readdir(DIR_LFN, &entry);
-    } while (!result && entry.type == CBM_T_HEADER);
-    if (!result) directory_entry(entry.name, entry.size, entry.type);
+    } while (!result && (entry.type == CBM_T_HEADER ||
+             (entry.type == CBM_T_DIR && (in_image || !strcmp(entry.name, ".") || !strcmp(entry.name, "..")))));
+    if (!result) {
+        directory_entry(entry.name, entry.size, entry.type);
+        if (!in_image && krnl_image_name((char*)KRNL_REQUEST.data))
+            KRNL_REQUEST.x = '@';
+        else if (entry.type == CBM_T_DIR) KRNL_REQUEST.x = '/';
+    }
     else if (result == KRNL_DIR_END) directory_entry("", entry.size, 0);
     return result;
+}
+
+static unsigned char next_drive(unsigned char device)
+{
+    unsigned char candidate = device;
+    if (device && (device < 8 || device > 11)) return device;
+    for (;;) {
+        candidate = candidate == 11 ? 0 : candidate ? candidate + 1 : 8;
+        if (candidate == device) return device;
+        if (!open_directory(candidate)) {
+            krnl_directory_close();
+            return candidate;
+        }
+    }
 }
 
 void krnl_directory_dispatch(void)
 {
     switch (KRNL_REQUEST.operation) {
+        case KRNL_NEXT_DRIVE:
+            KRNL_REQUEST.result = next_drive(KRNL_REQUEST.y);
+            break;
         case KRNL_DIR_OPEN:
             KRNL_REQUEST.result = open_directory(KRNL_REQUEST.y);
             break;

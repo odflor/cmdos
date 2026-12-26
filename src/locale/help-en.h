@@ -2,13 +2,20 @@
     "Command-OS - CONSOLE AND DRIVES\r\n" \
     "\r\n" \
     "A: to D: select IEC devices 8 to 11. M: selects Expanded Memory.\r\n" \
-    "Prefix external commands with the drive, for example A:COMPOSE demo.\r\n" \
+    "Search current folder, then system root. A:COMPOSE limits lookup to A:.\r\n" \
     "The prefix selects the executable drive. The active drive stays the same.\r\n" \
-    "Use . or .: to refer to the active drive. Example: DIR .\r\n" \
+    "DIR . lists the current folder. DIR B:. lists the current folder on B:.\r\n" \
+    "DOS B: reads status. DOS B: I sends I to channel 15.\r\n" \
+    "CD shows the current path. CD .. goes up. CD / goes to the root.\r\n" \
+    "CD B:music changes B: only. CD /D B:music also selects B:.\r\n" \
+    "Use B:/music/song.mus or B:music/song.mus. Paths change the drive's\r\n" \
+    "current directory. Quote the full path after B: for spaces.\r\n" \
     "F3 recalls the last shell command so you can edit it.\r\n" \
     "\r\n" \
     "CLS clears the screen. VER shows the version.\r\n" \
     "MEM shows Bank 0. Enter shows Bank 1. Esc returns to the shell.\r\n" \
+    "NAVI B:. browses the current folder on B:. F1 Drive, F7 Menu, Esc Exit.\r\n" \
+    "CD .. or Left at an empty prompt goes up or leaves an image.\r\n" \
     "STATUS shows the last exit code.\r\n" \
     "HELP or the HELP key opens this guide.\r\n" \
     "EXIT checks for suspended sessions before shutdown.\r\n"
@@ -64,7 +71,8 @@
     "F5 marks the selection start. Esc clears it.\r\n" \
     "Ctrl+C/Ctrl+X/Ctrl+V: copy, cut and paste. Clipboard: 512 bytes.\r\n" \
     "\r\n" \
-    "In file dialogs, F2 changes drive and F1 opens the file list.\r\n" \
+    "Enter opens /folders and @images. Left goes up or exits an image.\r\n" \
+    "File dialogs: F1 Drive, F2 New folder, Tab Name/List.\r\n" \
     "Enter on an empty name also opens the list. Esc cancels.\r\n" \
     "Save suggests the current filename and drive.\r\n" \
     "Open and Save show a shared multicolor progress bar.\r\n"
@@ -112,7 +120,7 @@
     "\r\n" \
     "FORMAT M: initializes REU or GeoRAM/NeoRAM. /F allows reformatting.\r\n" \
     "M: selects Expanded Memory. It stores files and .swp sessions.\r\n" \
-    "Files use 512-byte blocks on M:.\r\n" \
+    "M: has one directory, no folders. Files use 512-byte blocks.\r\n" \
     "Alt+Tab or Ctrl+Y opens the session menu when M: is mounted.\r\n" \
     "Choose Shell to suspend an app and return to the prompt.\r\n" \
     "Select a session with the arrow keys and press Enter to resume it.\r\n" \

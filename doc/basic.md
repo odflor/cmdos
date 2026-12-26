@@ -2,7 +2,7 @@
 
 `BASIC` opens the Bank 1 editor and compiler. `BASRUN` loads the resulting p-code into a separate Bank 1 application. Both use the Commodore 128's 80-column display.
 
-1. Type `basic circuit.bas` on the system disk, or type `basic` and use **F1** to open a source file. In the file dialog, **F2** cycles available drives. **Enter** with an empty filename opens the file list. **Esc** cancels.
+1. Type `basic circuit.bas` on the system disk, or type `basic` and use **F1** to open a source file. In the dialog and list, **F1** cycles available drives. **Tab** switches between the name and the list. **F2** creates a folder on supported drives. **Enter** opens a selected folder or file. **Enter** on an `@` entry requests an image mount. **Left** goes up one level or leaves the image. **Enter** with an empty filename opens the file list. **Esc** cancels.
 2. Edit the source. Press **F3** to save it as a `.bas` SEQ file. To compile changes in the editor, choose **F7 → Run → Compile** or press **Ctrl+B**. The compiler uses the current buffer and writes a `.prg` next to the named source. Save separately to keep source changes.
 3. Choose **F7 → File → Exit**. Type `basrun circuit.prg`. You can prefix the program filename with a drive, as in `basrun b:circuit.prg`. **Esc** stops a running program. At the end, press **Enter** or **Esc** to return to CMD-OS.
 

@@ -30,7 +30,7 @@ Al cancelar el menú de sesiones con Esc, el intérprete conserva el texto en ed
 ## Plataforma y arranque del prototipo actual
 
 - Desarrollar para Commodore 128 en modo nativo, con CC65 (`-t c128`), C para el intérprete y ca65 para el arranque de aplicaciones. La consola usa el VDC de 80 columnas y las rutinas de pantalla, teclado y disco de CC65/KERNAL.
-- El artefacto principal es `build/cmd-os.d71` para la 1571 del dispositivo 8. `build.ps1` empaqueta `boot`, `kernel`, `shell`, `ramprobe`, `reu.drv`, `geo.drv`, `hello.cmd`, `mem.cmd`, `copy.cmd`, `chkdsk.cmd`, `help.cmd`, `run128.cmd`, `run64.cmd`, `edit.cmd`, `compose.cmd` y `play.cmd` con `c1541`. `tools/make-boot-sector.ps1` instala y reserva la pista 1, sector 0. El sector carga `BOOT` mediante el KERNAL y salta a `$B380`. `BOOT` muestra en el VDC un logo cian centrado con caracteres PETSCII de medio bloque y una barra centrada de 46 caracteres en la línea 22, con ocho colores en tramos de tres caracteres, en orden blanco, gris claro, gris oscuro, azul claro, azul oscuro, rojo claro, rojo oscuro y amarillo. Carga `KERNEL` en `$1400`. El kernel invoca al cargador para leer el primer `SHELL` sin interrumpir la animación. El arranque prescinde de BASIC 7.0.
+- El artefacto principal es `build/cmd-os.d71` para la 1571 del dispositivo 8. `build.ps1` empaqueta `boot`, `kernel`, `shell`, `ramprobe`, `reu.drv`, `geo.drv`, `hello.cmd`, `mem.cmd`, `ver.cmd`, `chkdsk.cmd`, `help.cmd`, `run128.cmd`, `run64.cmd`, `edit.cmd`, `basic.cmd`, `basrun.cmd`, `navi.cmd`, `compose.cmd` y `play.cmd` con `c1541`. `tools/make-boot-sector.ps1` instala y reserva la pista 1, sector 0. El sector carga `BOOT` mediante el KERNAL y salta a `$B380`. `BOOT` muestra en el VDC un logo cian centrado con caracteres PETSCII de medio bloque y una barra centrada de 46 caracteres en la línea 22, con ocho colores en tramos de tres caracteres, en orden blanco, gris claro, gris oscuro, azul claro, azul oscuro, rojo claro, rojo oscuro y amarillo. Carga `KERNEL` en `$1400`. El kernel invoca al cargador para leer el primer `SHELL` sin interrumpir la animación. El arranque prescinde de BASIC 7.0.
 - La MMU deja visible la RAM en `$4000–$BFFF` y conserva el KERNAL, el editor de pantalla y la E/S. CMD-OS selecciona el VDC de 80 columnas, desactiva la salida de 40 columnas y activa el modo de 2 MHz.
 - Los tres lanzadores usan dos unidades 1571 y el segundo SID en `$D420`. `run-vice` arranca sin expansión, `run-vice-reu` con REU de 16 MiB y `run-vice-georam` con GeoRAM de 4 MiB.
 
@@ -55,15 +55,17 @@ En Windows, los lanzadores `build.cmd`, `run-vice.cmd`, `bajar-cambios.cmd` y `s
 | `CHKDSK unidad:` | Mantenimiento de disco desde el banco 1. Acepta `A:` a `D:`, `M:` montada y `.` o `.:` para la unidad activa. Devuelve error si la revisión queda incompleta o persisten errores de lectura. |
 | `REN origen destino` | Renombra dentro de la misma unidad, con patrones como `REN M:*.txt *.bak`. |
 | `DEL [unidad:]patrón [/P]` | Borra los archivos seleccionados. `ERASE` es un alias. `/P` pide confirmación individual. `*` y `*.*` piden confirmación general. |
-| `STATUS` | Muestra el último código de salida CMDP. |
+| `CD [/D] [unidad:][ruta]` | Consulta o cambia la carpeta de una unidad IEC. /D también activa la unidad. |
+| `DOS [unidad:] [orden]` | Envía la orden al canal 15 de IEC 8–11 y muestra la respuesta. Sin orden lee el estado. |
+| `STATUS` | Muestra el último código de salida CMDP o el código DOS de CMD. |
 
-`.` identifica la unidad activa donde se acepta una unidad sola. Por ejemplo, `dir .` lista esa unidad y `copy b:tema.mus .` copia el archivo allí con el mismo nombre. Usá `.:nombre` para indicar un archivo o patrón en la unidad activa.
+`.` representa la carpeta actual del dispositivo indicado. Sin prefijo se usa la unidad activa. Cada dispositivo IEC conserva su propia carpeta. Desde A:, `dir b:.` lista la carpeta actual de B:, `copy notas.txt b:.` copia allí con el mismo nombre y `navi b:.` abre esa carpeta. Estas referencias no envían CD, no regresan a la raíz ni cambian la unidad activa del intérprete. El prefijo `.:` sigue indicando la unidad activa. En M: la única carpeta es la raíz.
 
 Los patrones de archivo admiten `*` y `?`. `COPY`, `REN` y `DEL` enumeran los nombres coincidentes y cierran el canal de directorio antes de operar sobre ellos. La comparación de comandos ignora diferencias entre las letras ASCII minúsculas y mayúsculas. Mantener el flujo de vuelta al prompt tras cada operación, incluidos los errores de disco o formato. Conservar el tratamiento PETSCII al imprimir nombres del disco y `\r\n` en las salidas de la consola.
 
 ## Arquitectura de memoria y servicios del kernel
 
-El **kernel de CMD-OS reside en Bank 0**. Carga el binario independiente `shell` desde la unidad 8. El intérprete lee y presenta comandos mediante la ABI 1. Le entrega al kernel las solicitudes de ejecución y devuelve el control antes de que arranque un CMDP. La unidad activa y el último código de salida quedan en el kernel.
+El **kernel de CMD-OS reside en Bank 0**. Carga el binario `shell` desde la unidad del sistema configurada al compilar (A: por defecto). El intérprete lee y presenta comandos mediante la ABI 1. Le entrega al kernel las solicitudes de ejecución y devuelve el control antes de que arranque un CMDP. La unidad activa y el último código de salida quedan en el kernel.
 
 Cada CMDP se ejecuta en el banco 1. El intérprete se carga al arrancar y permanece en el banco 0. M: comparte su espacio entre archivos y sesiones.
 
@@ -113,7 +115,7 @@ Los nombres de archivo distinguen mayúsculas de minúsculas. Por defecto, CMD-O
 
 Hasta nuevo aviso, en todo CMD-OS, Enter con el nombre vacío abre el selector de la unidad activa, filtrado al tipo que corresponda a la operación. Las flechas arriba y abajo recorren la lista y Enter elige el archivo. Esc cancela desde el campo de nombre, el selector o un diálogo de confirmación. Un nombre ya escrito o sugerido se acepta con Enter. El editor utiliza el selector de la biblioteca TUI con el filtro SEQ. Al elegir un archivo distinto del actual como destino de guardado, el editor pide confirmar su reemplazo.
 
-El editor lee archivos SEQ de la unidad elegida, acepta finales CR, LF o CRLF y guarda en PETSCII con final CR. El límite de 27,5 KiB se aplica después de normalizar los saltos de línea. El diálogo de guardado propone el nombre y la unidad del documento. En EDIT y COMPOSE, F2 recorre las unidades disponibles y F1 lista los archivos de la unidad elegida. Enter con el nombre vacío también abre la lista. Los diálogos de apertura y guardado usan la barra multicolor compartida. Al recibir un nombre por parámetro o en los diálogos de apertura y guardado, `EDIT` agrega `.txt` si el nombre carece de extensión. El nombre completo debe caber en 16 caracteres. Las extensiones explícitas y los nombres elegidos en el selector se conservan. Para reemplazarlo, el editor escribe y cierra `cmdos-edit.tmp`, conserva el original como `cmdos-edit.bak` durante el cambio de nombre y limpia el respaldo después de confirmar la operación. La unidad debe tener espacio para el temporal. El editor redibuja solo los caracteres que cambiaron y, en las ediciones que conservan el ajuste de línea, evita recorrer todo el documento visible.
+El editor lee archivos SEQ de la unidad elegida, acepta finales CR, LF o CRLF y guarda en PETSCII con final CR. El límite de 27,5 KiB se aplica después de normalizar los saltos de línea. El diálogo de guardado propone el nombre y la unidad del documento. En EDIT, BASIC y COMPOSE, F1 recorre las unidades disponibles desde el campo de nombre y la lista mediante KRNL_NEXT_DRIVE ($4C). Tab alterna entre ambos. F2 crea una carpeta desde ambos lugares, igual que en NAVI. No se ofrece en M: ni dentro de una imagen montada por CD. Esc cancela sin perder el nombre propuesto. El diálogo de subtítulos de COMPOSE conserva F2 para quitar el texto. Las carpetas aparecen con / y se muestran aun con filtros de archivo. Enter entra en la carpeta, la flecha izquierda sube al directorio padre en IEC y Esc cancela. F2 permite escribir un nombre nuevo en la carpeta seleccionada. Enter con el nombre vacío también abre la lista. Los diálogos de apertura y guardado usan la barra multicolor compartida. Al recibir un nombre por parámetro o en los diálogos de apertura y guardado, `EDIT` agrega `.txt` si el nombre carece de extensión. El nombre completo debe caber en 16 caracteres. Las extensiones explícitas y los nombres elegidos en el selector se conservan. Para reemplazarlo, el editor escribe y cierra `cmdos-edit.tmp`, conserva el original como `cmdos-edit.bak` durante el cambio de nombre y limpia el respaldo después de confirmar la operación. La unidad debe tener espacio para el temporal. El editor redibuja solo los caracteres que cambiaron y, en las ediciones que conservan el ajuste de línea, evita recorrer todo el documento visible.
 
 ## Aplicaciones externas
 
@@ -153,6 +155,14 @@ Elegir el intérprete desde un archivo de configuración queda como ampliación.
 
 El runtime del intérprete (`src/runtime/cmdos-app-crt0.s`) selecciona el mapa CC65 de Bank 0, guarda la página cero usada por CC65 e inicializa la BSS y su propia pila de C antes de llamar a `main`. Al salir, restaura esa porción de página cero (incluido el puntero a la pila de C del kernel), el puntero de la pila del procesador, `INIT_STATUS` y el mapa MMU. Escribe el valor de salida en `STATUS` y vuelve con `RTS`. El kernel conserva el resultado y el intérprete lo muestra con `STATUS`. Es un contrato de ejecución cooperativa de código nativo. La página cero se reutiliza por turnos, la pila de C de la aplicación tiene su propio espacio y la pila del procesador conserva la cadena de llamadas.
 
+### SD2IEC y Pi1541
+
+Usar Pi1541 en modo explorador para navegar por carpetas. Dentro de una imagen manda el DOS emulado. La raíz del sistema y del arranque es A:/ por defecto. Se configura al compilar con `build.cmd -SystemDrive B` (A a D). Arrancar con la raíz seleccionada o la imagen del sistema montada. Buscar comandos externos sin ruta primero en la carpeta actual y después en la raíz del sistema, sin cambiar la unidad de trabajo. En cada ubicación probar .bat, .cmd y .prg. Respetar siempre la unidad o ruta explícita. CALL conserva su búsqueda local. Si se navega en la unidad del sistema, el dispositivo debe admitir aperturas absolutas con `0//:nombre`. `DOS B:` lee el estado, `DOS B: CD//` vuelve a la raíz y `DOS B: "CD:mis temas"` selecciona una carpeta. M: es un volumen de memoria expandida con un único directorio, como una imagen de disco Commodore de mayor capacidad. No admite subcarpetas ni montaje de imágenes. NAVI y los selectores de archivos omiten la navegación de carpetas en M:. Usar `M:nombre` y `M:.`.
+
+En las rutas de CMD-OS los dos puntos solo delimitan la unidad. Separar carpetas y nombre de archivo con /, como en `PLAY B:/music/enola-gay.mus`. La sintaxis interna de IEC se reserva al kernel y a las órdenes directas de DOS. El kernel resuelve rutas mediante CD antes de acceder al nombre final. La unidad queda en esa carpeta, incluso si falla el acceso al archivo. Admitir rutas relativas como `B:docs/notas.txt`, absolutas como `B:/docs/notas.txt` y comillas después de la unidad como `B:"/mis temas/tema 1.mus"`. Para listar una carpeta usar `DIR B:docs/`. El límite de 16 caracteres PETSCII corresponde al nombre final. La línea admite 79 caracteres y los diálogos 38. Solo el componente final admite comodines. REN recibe un destino sin ruta. COPY acepta ruta de destino en otra unidad. Para cambiar de carpeta en la misma unidad se puede usar M: como intermediaria. Al reanudar una sesión o continuar un lote, conservar la carpeta que contiene sus archivos.
+
+La ABI 1 agrega `KRNL_IEC_COMMAND` ($46) con dispositivo en device, orden y respuesta en data y código en result. `KRNL_PATH` ($4B) recibe unidad en y, indicadores en style y argumento en data. Devuelve result=1, unidad y nombre final al resolverlo. Recompilar el conjunto completo. En VICE con GeoRAM de 4 MiB se comprobó el estado de una 1571, la respuesta a I, el error 31 con CD y la consulta por STATUS. Con el dispositivo de carpetas de VICE se probó DIR con comodines y COPY desde una ruta con espacios. La copia coincidió por SHA-256. Queda pendiente la verificación física con SD2IEC, Pi1541 y NeoRAM Remix.
+
 ### Mapa efectivo y límites de Bank 0
 
 BOOT ejecuta `ramprobe` en la dirección del intérprete. El detector comprueba REU y GeoRAM y restaura los bytes usados en la prueba. BOOT carga el controlador que corresponde en `$1300–$13FF`. MEM muestra los 256 bytes de esa reserva aun sin expansión. El intérprete ocupa después la zona del detector. GeoRAM transfiere por la ventana en `$DE00` con selectores en `$DFFE` y `$DFFF`.
@@ -163,8 +173,16 @@ BOOT ejecuta `ramprobe` en la dirección del intérprete. El detector comprueba 
 | `$0400–$05F6` | Respaldo del área común en memoria del VIC-II. |
 | `$1300–$13FF` | Ventana para el controlador opcional de M:. |
 | Desde `$1400` hasta el fin de la BSS | Kernel residente. |
-| Después de la BSS | Intérprete de 17,75 KiB, historial de 80 bytes y pila de C del kernel, en ese orden. |
-| Después de la pila hasta `$BFFF` | Un solo tramo de RAM sin asignar, incluido el espacio que libera BOOT. |
+| Después de la BSS | Intérprete de 17,25 KiB e historial de 80 bytes. |
+| Después del historial hasta `$B97F` | RAM sin asignar tras el arranque. |
+| `$B980–$BB31` | Retorno de NAVI y marcos de lotes. |
+| `$BB32–$BC31` | Rutas IEC. |
+| `$BC32–$BC51` | RAM sin asignar. |
+| `$BC52–$BFFF` | Pila de C del kernel. BOOT usa temporalmente parte de la zona y la pila crece desde $C000. La imagen cargable de SHELL debe terminar antes de $B380. |
+| `$C000–$C1FF` | Portapapeles bajo ROM. |
+| `$C200–$CFFF` | RAM auxiliar disponible mediante la MMU. |
+| `$E000–$F0EE` | Coincidencias del intérprete bajo ROM. |
+| `$F0EF–$FEFF` | RAM auxiliar disponible mediante la MMU. |
 
 La compilación lee las etiquetas del kernel para ubicar el detector y el intérprete y generar el mapa de MEM. Para cada CMDP, `__APP_STACK_TOP__` determina la reserva de RAM dentro de `$1000–$BFFF` del banco 1.
 
@@ -268,7 +286,7 @@ Los componentes de CMD-OS se mantienen como un conjunto de la misma versión. CM
 
 Para ejecutar, adaptar o consultar un componente de una versión anterior, usar el release correspondiente y su código fuente. [Releases de CMD-OS en GitHub](https://github.com/odflor/cmdos/releases)
 
-CMD-OS 1.0.0 es la primera versión de producción. Esta revisión informa **CMD-OS 1.5.0** y actualiza los siguientes componentes.
+CMD-OS 1.0.0 es la primera versión de producción. La versión **CMD-OS 1.5.0** corresponde a la primera publicación que modifique cualquiera de los siguientes componentes.
 
 - El kernel de CMD-OS.
 - La ABI entre el kernel y las aplicaciones.
@@ -297,3 +315,38 @@ Esta regla fija la versión de la próxima publicación que incluya uno de esos 
 5. Verificar la detección de NeoRAM Remix y el funcionamiento de M: en una C128 física. En VICE se probaron los dos idiomas sin expansión, con GeoRAM de 512 KiB y 2 MiB, y con REU de 128 KiB y 16 MiB.
 6. Probar RUN128 en una C128 real y verificar RUN128 y RUN64 con nombres entre comillas que contengan espacios y otros caracteres admitidos.
 7. Comparar los eventos y escrituras al SID de PLAY con un reproductor histórico. Usar los ejemplos para detectar diferencias de ritmo y timbre. Conservar el original durante la vista previa y documentar la simplificación de la exportación desde la grilla.
+
+### NAVI y retorno desde un programa
+
+- NAVI es un CMDP de banco 1. Mantener navi.cmd y edit.cmd en la raíz configurada del sistema. La navegación parte de la unidad activa. F1 cambia de unidad, F2 crea carpeta, F3 visualiza SEQ, F4 abre EDIT, F5 copia, F6 elimina con confirmación y F7 abre el menú. Esc cancela. El árbol muestra los últimos siete niveles recorridos y las carpetas hijas. Se leen hasta 1024 entradas por directorio.
+- Enter ejecuta CMDP y PRG de CMD-OS BASIC. El kernel conserva 128 bytes en $B980–$B9FF para la unidad, la rama y los índices. Las tres estructuras de lotes ocupan $BA00–$BB31 después de BOOT. MEM muestra ambos espacios bajo NAVI/BATCH.
+- KRNL_CHAIN_SAVE ($68) guarda la vista. KRNL_CHAIN ($67) solicita el programa con los campos de RUN. NAVI termina y libera el banco 1. Al volver del programa o de BASRUN, el kernel recarga navi.cmd con @resume. KRNL_CHAIN_RESTORE ($69) recupera la vista durante ese retorno. Este mecanismo no requiere REU ni GeoRAM y no abarca el cambio al modo nativo.
+- KRNL_PATH indica en x si el nombre estaba entre comillas. EDIT abre esos nombres literalmente aunque no tengan extensión. El visor SEQ lee por bloques y evita interpretar códigos de control como órdenes de pantalla.
+- Tras un CD exitoso a una imagen D64, D71, D81, D80, D82, G64, G71 o NIB, NAVI presenta un directorio plano, sin árbol ni creación de carpetas. Enter sobre IMG solicita el montaje. Izquierda solicita salir de la imagen. Mientras esté montada en B:, b:. representa el disco de la imagen. KRNL_CD_SUFFIX ($4D) devuelve el sufijo de la ruta actual por unidad IEC. Los cambios externos al sistema no se detectan.
+
+### DOS y CD
+
+DOS sustituye a CMD como comando interno de acceso al canal 15. CD es un comando interno independiente. CD y CD B: muestran la ruta registrada. CD B:docs cambia la carpeta de B: sin activar esa unidad. CD /D B:/docs selecciona también B: tras completar la ruta. CD .. y CD.. suben al nivel anterior. CD / vuelve a la raíz. Se admite / o el carácter PETSCII $5C como separador. Encerrar entre comillas dobles rutas con espacios, guiones bajos o caracteres especiales. CD disco.d64 solicita el montaje y CD .. solicita salir.
+
+El kernel reserva $BB32 a $BC31 para cuatro rutas IEC de 64 bytes. KRNL_CWD ($4E) devuelve la ruta relativa a la raíz. Al arrancar se presupone la raíz. Los cambios hechos fuera de CMD-OS no se detectan. El signo ? indica una ruta abreviada. Se recorren los componentes uno por uno y ante un error se conserva el último directorio alcanzado. La raíz se solicita con CD//. Si el dispositivo devuelve error 30, se sube por los niveles conocidos.
+
+### Política de residencia en el banco 0
+
+El kernel y el intérprete deben permanecer residentes. Se puede reorganizar todo el banco 0, incluida la RAM bajo ROM, respetando la MMU, los vectores, la página cero, el área común, la E/S y las reservas activas. Priorizar las operaciones habituales y compartir rutinas. Separar como CMDP las utilidades cuando sea conveniente por su función, frecuencia o tamaño, por ejemplo VER, MEM y HELP.
+
+COPY, DEL, ERASE, REN y RENAME son residentes. El intérprete guarda hasta 255 nombres de 17 bytes bajo la ROM del KERNAL mientras enumera el directorio. Cierra el canal antes de operar. El área es temporal y no debe conservar datos de aplicaciones entre ejecuciones. VER se carga desde ver.cmd y obtiene la VRAM mediante el campo count de KRNL_ARGS.
+
+La compilación enlaza el intérprete con rutinas de cc65 sin estado del kernel a partir de kernel.lbl. El arranque compara el identificador de compilación del kernel y la cabecera de SHELL con BOOT. Distribuir los tres archivos juntos. La cabecera interna de SHELL lleva un byte de idioma y cuatro de identificación de compilación en orden little-endian. Las cabeceras CMDP y BASIC se conservan.
+
+### Navegación global de carpetas e imágenes IEC
+
+La navegación es común a todo CMD-OS. El kernel mantiene la ruta y el estado de montaje por unidad. DIR, NAVI y los selectores de Abrir y Guardar de EDIT, BASIC y COMPOSE comparten el directorio. KRNL_DIR_NEXT conserva el tipo de archivo y devuelve en x el marcador de carpeta (/), imagen montable (@) o archivo (espacio). Los filtros de extensión solo afectan a los archivos. NAVI identifica las imágenes con IMG.
+
+Enter solicita entrar en una carpeta o montar una imagen. Dentro de una imagen se presenta un directorio plano y se desactiva la creación de carpetas. CD .. y la flecha izquierda en una línea vacía del intérprete solicitan subir o salir de la imagen. La flecha izquierda tiene el mismo efecto en las listas y en NAVI. En otros contextos de edición conserva su función habitual. Solo se actualiza la ruta si la unidad acepta la orden. M: conserva un único directorio sin navegación ni montaje.
+
+## Estado de integración del 26 de diciembre de 2026
+
+- La versión de trabajo es 1.5.0. La ABI sigue en 1. Se amplió la cabecera interna de SHELL. Se conservan las cabeceras CMDP y BASIC y el formato de M:.
+- La implementación residente de COPY, DEL, ERASE, REN y RENAME está en `src/apps/dos-files.h`. Los antiguos fuentes independientes `copy.c` y `fileops.c` se conservan fuera de la compilación. VER, MEM y HELP se cargan como CMDP.
+- En VICE se verificaron DOS, CD, el directorio por unidad, NAVI, el retorno desde EDIT y HELLO, la creación de carpetas desde los editores, los comodines y el rechazo de un SHELL incompatible. La simulación de montaje usó una carpeta con extensión D64.
+- Pendientes en equipos reales: probar montaje y salida de imágenes con SD2IEC y Pi1541, sesiones con NeoRAM Remix y ejecución con RUN128. Las sesiones con REU y el funcionamiento de RUN64 ya fueron confirmados por el usuario.

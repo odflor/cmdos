@@ -1,6 +1,7 @@
 #include "../locale/locale.h"
 #include "../kernel/cmdosk-abi.h"
 #include "dos-path.h"
+#include "../kernel/filename.h"
 #include "basic-code.h"
 #include <cbm.h>
 #include <stdlib.h>

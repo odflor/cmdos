@@ -15,7 +15,7 @@ static unsigned char progress_pages, progress_width;
 
 /* KSWP identifies snapshots tied to the kernel ABI. */
 static const unsigned char signature[] = {0x4B, 0x53, 0x57, 0x50, KRNL_ABI_VERSION};
-static const unsigned long build_tag = CMDOS_BUILD_TAG;
+const unsigned long build_tag = CMDOS_BUILD_TAG;
 
 static void show_transfer(const char* title, unsigned int size)
 {

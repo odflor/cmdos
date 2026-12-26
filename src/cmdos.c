@@ -19,7 +19,10 @@
 #define CMDP_FLAG_BANK1  0x02
 #define CMDP_FLAG_KEEP_SCREEN 0x04
 
-unsigned char current_drive = 8;
+unsigned char current_drive = SYSTEM_DEVICE;
+extern unsigned char system_cd;
+unsigned char basic_root;
+static unsigned char system_root;
 static unsigned char program_drive;
 unsigned char shell_active;
 static unsigned char shell_action, shell_run_flags;
@@ -30,6 +33,7 @@ unsigned char cmdp_basic_drive = KRNL_ARGS_DEFAULT;
 
 static void queue_basic(unsigned char device, const char* name)
 {
+    basic_root = system_root;
     cmdp_basic_drive = device;
     strcpy(shell_arguments, name);
     shell_action = KRNL_SHELL_BASIC;
@@ -103,9 +107,9 @@ static void close_program(void)
 
 static unsigned char open_program(const char* name)
 {
-    char request[19];
+    char request[21];
     if (program_drive) {
-        strcpy(request, "0:");
+        strcpy(request, system_root ? "0//:" : "0:");
         strcat(request, name);
         return cbm_open(PROGRAM_LFN, program_drive, CBM_READ, request);
     }
@@ -252,7 +256,7 @@ static unsigned char iec_file_type(char* name, unsigned char fold_prg)
 }
 
 unsigned char reu_detected, reu_slots, expanded_hardware;
-static unsigned char vdc_vram_kib;
+unsigned char vdc_vram_kib;
 unsigned char krnl_vdc_vram_kib(void);
 unsigned char krnl_reu_mount(void);
 void krnl_reu_format(void);
@@ -261,6 +265,13 @@ unsigned char mounted;
 static unsigned char program_exists(char* name, unsigned char fold_prg)
 {
     unsigned char slot;
+    if (system_root) {
+        unsigned char byte;
+        if (open_program(name)) return 0;
+        slot = read_program(&byte, 1) == 1;
+        close_program();
+        return slot;
+    }
     if (program_drive) return iec_file_type(name, fold_prg) != 255;
     if (krnl_reu_find(name)) return 1;
     if (fold_prg) {
@@ -275,11 +286,19 @@ static unsigned char program_exists(char* name, unsigned char fold_prg)
     return 0;
 }
 
+/* BOOT has returned before these work areas are used. */
+#define batch_frames ((struct cmdosk_batch_frame*)0xBA00)
+#define chain_state ((unsigned char*)0xB980)
+enum { CHAIN_IDLE, CHAIN_QUEUED, CHAIN_RUNNING, CHAIN_RETURN };
+static unsigned char chain_pending;
+static unsigned char batch_depth;
+
 static unsigned char run_requested(void)
 {
     char name[17];
     char* extension;
     unsigned char prg, found;
+    struct cmdosk_batch_frame* frame;
 
     if (make_program_name(shell_name, name)) {
         cputs(shell_run_flags & KRNL_RUN_IMPLICIT ?
@@ -290,11 +309,36 @@ static unsigned char run_requested(void)
     }
     extension = strrchr(name, '.');
     prg = same_prg_name(extension, ".prg");
-    if (prg || (shell_run_flags & KRNL_RUN_IMPLICIT) || !strrchr(shell_name, '.')) {
+    system_root = 0;
+    if (shell_run_flags & KRNL_RUN_SYSTEM) system_root = system_cd;
+    else {
+search:
         found = program_exists(name, prg);
         if (!found && !strrchr(shell_name, '.')) {
             strcpy(extension, ".prg");
             found = program_exists(name, 1);
+        }
+        if (!found && !(shell_run_flags & KRNL_RUN_EXPLICIT) &&
+            !system_root && (program_drive != SYSTEM_DEVICE || system_cd)) {
+            program_drive = SYSTEM_DEVICE;
+            system_root = system_cd;
+            if (!strrchr(shell_name, '.') || same_prg_name(extension, ".bat")) {
+                strcpy(extension, ".bat");
+                if (program_exists(name, 0)) {
+                    if (!batch_depth) {
+                        batch_depth = 1;
+                        batch_frames[0].echo = 1;
+                    }
+                    frame = &batch_frames[batch_depth - 1];
+                    frame->position = frame->shift = 0;
+                    frame->device = 255; /* System root, including subsequent reads. */
+                    strcpy(frame->name, name);
+                    strcpy(frame->arguments, shell_arguments);
+                    return 0;
+                }
+                if (!strrchr(shell_name, '.')) strcpy(extension, ".cmd");
+            }
+            goto search;
         }
         if (found) strcpy(shell_name, name);
         else if (shell_run_flags & KRNL_RUN_IMPLICIT) {
@@ -305,9 +349,6 @@ static unsigned char run_requested(void)
     cmdp_arguments = shell_arguments;
     return 1;
 }
-
-static struct cmdosk_batch_frame batch_frames[KRNL_BATCH_DEPTH];
-static unsigned char batch_depth;
 
 static void shell_batch_service(void)
 {
@@ -337,19 +378,45 @@ static void shell_batch_service(void)
 unsigned char krnl_shell_dispatch(void)
 {
     unsigned char device = KRNL_REQUEST.y;
-    if (!shell_active) return 0;
+    unsigned int address;
+    if (!shell_active) {
+        if (KRNL_REQUEST.operation == KRNL_CHAIN_SAVE) {
+            memcpy(chain_state, KRNL_REQUEST.data, KRNL_BUFFER_SIZE);
+            return 1;
+        }
+        if (KRNL_REQUEST.operation == KRNL_CHAIN_RESTORE) {
+            if (chain_pending == CHAIN_RETURN) {
+                memcpy(KRNL_REQUEST.data, chain_state, KRNL_BUFFER_SIZE);
+                KRNL_REQUEST.result = 1;
+            }
+            return 1;
+        }
+        if (KRNL_REQUEST.operation != KRNL_CHAIN) return 0;
+        chain_pending = CHAIN_QUEUED;
+        KRNL_REQUEST.operation = KRNL_SHELL_ACTION;
+        KRNL_REQUEST.x = KRNL_SHELL_RUN;
+    }
     switch (KRNL_REQUEST.operation) {
         case KRNL_SHELL_BATCH:
             shell_batch_service();
             break;
         case KRNL_SHELL_MATCH:
-            /* The shell runs only while the Bank 1 application window is idle. */
+            /* 255 names in Bank 0 RAM under KERNAL, outside the I/O window. */
             if (KRNL_REQUEST.x == 255) break;
+            address = 0xE000u + (unsigned int)KRNL_REQUEST.x * 17;
             KRNL_REQUEST.count = 17;
-            if (KRNL_REQUEST.style)
-                krnl_bank1_store(CMDP_BANK1_START + (unsigned int)KRNL_REQUEST.x * 17);
-            else
-                krnl_bank1_fetch(CMDP_BANK1_START + (unsigned int)KRNL_REQUEST.x * 17);
+            if (KRNL_REQUEST.style) {
+                KRNL_REQUEST.style = 0;
+                krnl_aux_store(address);
+            } else krnl_aux_fetch(address);
+            break;
+        case KRNL_CWD:
+        case KRNL_IEC_COMMAND:
+            krnl_disk_dispatch();
+            last_exit_code = KRNL_REQUEST.result;
+            break;
+        case KRNL_SHELL_RESULT:
+            last_exit_code = device;
             break;
         case KRNL_SHELL_STATE:
             KRNL_REQUEST.y = current_drive;
@@ -401,7 +468,7 @@ void main(void)
     int result;
     void (*shell)(void) = (void (*)(void))cmdos_shell_start;
 
-    while (!CMDOS_BOOT_LOAD_SHELL()) {
+    while (!CMDOS_BOOT_LOAD_SHELL(&build_tag)) {
         gotoxy(0, 23);
         cputs(TXT_INSERT_DISK);
         cgetc();
@@ -419,6 +486,7 @@ void main(void)
         mounted = krnl_reu_mount();
     }
     krnl_session_boot_notice();
+    memset((void*)0xBB32, 0, 256);
     cmdos_shell_history[0] = 0;
     cputs(TXT_BOOT_HELP);
 
@@ -430,20 +498,36 @@ void main(void)
         shell_active = 0;
         krnl_bank1_finish();
 
+execute:
         if (shell_action == KRNL_SHELL_RUN && run_requested()) {
             result = run_program(shell_name);
             if (shell_action == KRNL_SHELL_BASIC) {
-                program_drive = 8;
+                program_drive = SYSTEM_DEVICE;
+                system_root = system_cd;
                 result = run_program("basrun.cmd");
             }
             if (!(shell_run_flags & KRNL_RUN_QUIET_STATUS)) last_exit_code = result;
             cmdp_arguments = "";
+            basic_root = 0;
             cmdp_basic_drive = KRNL_ARGS_DEFAULT;
         } else if (shell_action == KRNL_SHELL_SESSIONS) {
             krnl_session_switch_pending();
         } else if (shell_action == KRNL_SHELL_EXIT && krnl_session_confirm_exit(TXT_SESSION_ASK_EXIT)) {
             cputs(TXT_POWER_OFF);
             for (;;) cgetc();
+        }
+        if (chain_pending == CHAIN_RUNNING) {
+            chain_pending = CHAIN_RETURN;
+            program_drive = SYSTEM_DEVICE;
+            system_root = system_cd;
+            cmdp_arguments = "@resume";
+            run_program("navi.cmd");
+            cmdp_arguments = "";
+            if (chain_pending == CHAIN_RETURN) chain_pending = CHAIN_IDLE;
+        }
+        if (chain_pending == CHAIN_QUEUED) {
+            chain_pending = CHAIN_RUNNING;
+            goto execute;
         }
         while (bank1_suspend_pending) {
             bank1_suspend_pending = 0;

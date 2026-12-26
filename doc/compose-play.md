@@ -50,7 +50,7 @@ The `SID2-1`, `SID2-2`, and `SID2-3` columns are saved in the `.str` file. With 
 
 The Song menu groups **Page up** and **Page down** together. The final group contains **Extend** (Ctrl+I) and **Shorten** (Ctrl+K).
 
-In **Open** and **Save**, the drive appears before the filename. Press **F2** to choose it before typing. **F1** opens the selected drive's file list. Pressing **Enter** with an empty filename also opens the list.
+In **Open** and **Save**, the drive appears before the filename. Press **F1** to cycle drives from the name field or list. **Tab** switches between them. **F2** creates a folder on supported drives. Select a `/folder` and press **Enter** to open it. **Enter** on an `@` entry requests an image mount. **Left** goes up one level or leaves the image. Use **Tab** to type a new name in that folder. Pressing **Enter** with an empty filename also opens the list.
 
 From the grid, **Ctrl+Y** or **Alt+Tab** opens the session menu when expanded memory is mounted as **M:**. Choose **Shell** to suspend COMPOSE and return to the prompt, or choose another session to resume it.
 The menu identifies each session by its executable name and a slot number, for example `compose0` or `edit0`.

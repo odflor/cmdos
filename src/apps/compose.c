@@ -75,14 +75,18 @@ static unsigned char ask_name(char* name, unsigned char save, unsigned char* fil
 
     strcpy(name, save ? filename : "");
     *file_device = save && *name ? device : active_device;
+input_name:
     popup(title, TXT_EDIT_PICK_TIP, TXT_NAME_KEYS, 1);
     result = file_name_input(name, file_device);
     if (!result) return 0;
     if (result == 2 || !*name) {
-        KRNL_REQUEST.device = *file_device;
         KRNL_REQUEST.style = CBM_T_PRG | KRNL_PICK_MUS;
-        krnl_tui_pick_file();
-        if (KRNL_REQUEST.result != KRNL_PICK_SELECTED) return 0;
+        result = krnl_tui_pick_file(file_device);
+        if (!result) return 0;
+        if (result == 1) {
+            krnl_tui_clear();
+            goto input_name;
+        }
         strcpy(name, (char*)KRNL_REQUEST.data);
         if (mus_name(name, 0)) return 2;
     } else if (mus_name(name, 1)) {

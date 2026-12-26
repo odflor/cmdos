@@ -154,15 +154,13 @@ static void batch_goto(char* label)
     }
 }
 
-static unsigned char batch_start(const char* name, const char* args, unsigned char nested)
+static unsigned char batch_start(const Path* path, const char* args, unsigned char nested)
 {
-    Path path;
     char filename[17], *extension;
     unsigned char handle, length;
 
-    if (!dos_path(name, current_drive, 0, &path) || dos_wild(path.name)) return 0;
-    length = strlen(path.name);
-    strcpy(filename, path.name);
+    length = strlen(path->name);
+    strcpy(filename, path->name);
     extension = strrchr(filename, '.');
     if (extension) {
         uppercase(extension);
@@ -172,11 +170,11 @@ static unsigned char batch_start(const char* name, const char* args, unsigned ch
         if (length > 12) return 0;
         strcpy(filename + length, ".bat");
     }
-    handle = batch_open(path.device, filename);
+    handle = batch_open(path->device, filename);
     if (!handle) return 0;
     batch_close(handle);
     batch.position = 0;
-    batch.device = path.device;
+    batch.device = path->device;
     if (!batch_active) batch.echo = 1;
     batch.shift = 0;
     strcpy(batch.name, filename);
@@ -207,7 +205,7 @@ static unsigned char batch_expand(char* output, const char* input)
                     size = dos_word_end(parameter) - parameter;
                 } else {
                     size = strlen(parameter);
-                    if (!dos_simple_name(parameter)) {
+                    if (parameter[strspn(parameter, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-.")]) {
                         if (size + 2 >= CMDLINE_SIZE - length) return 0;
                         output[length++] = '"';
                         memcpy(output + length, parameter, size);

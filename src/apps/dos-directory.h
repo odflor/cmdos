@@ -2,15 +2,7 @@
 #define CMDOS_DOS_DIRECTORY_H
 
 /* The directory channel must be closed before a copy or mutation. */
-#ifdef DOS_SHELL_MATCH_SCRATCH
-static void read_match(unsigned char index, char* name)
-{
-    KRNL_REQUEST.x = index;
-    KRNL_REQUEST.style = 0;
-    call(KRNL_SHELL_MATCH);
-    strcpy(name, (const char*)KRNL_REQUEST.data);
-}
-#else
+#ifndef DOS_SHELL_MATCH_SCRATCH
 static char matches[255][17];
 #endif
 static unsigned char match_count;

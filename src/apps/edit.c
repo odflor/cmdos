@@ -55,6 +55,7 @@ static char compile_status[40];
 #define KEY_PAGE_DOWN 4
 #define REVERSE 0x80
 #include "dos-path.h"
+#include "../kernel/filename.h"
 
 /* The cursor is the gap. Text after it starts at tail. */
 static unsigned int head, tail = CAPACITY, top;
@@ -533,13 +534,11 @@ static unsigned char complete_name(char* name);
 
 static unsigned char browse_name(char* name)
 {
-    KRNL_REQUEST.device = file_device;
+    unsigned char result;
     KRNL_REQUEST.style = CBM_T_SEQ;
-    krnl_tui_pick_file();
+    result = krnl_tui_pick_file(&file_device);
     memset(screen, 0, sizeof(screen));
-    if (KRNL_REQUEST.result != KRNL_PICK_SELECTED) {
-        return 0;
-    }
+    if (result != 2) return result;
     if (!krnl_valid_filename((char*)KRNL_REQUEST.data)) {
         status = TXT_EDIT_BAD_NAME;
         return 0;
@@ -577,7 +576,13 @@ static unsigned char ask_name(const char* title, char* name, const char* suggest
     file_device = *name ? document_device : active_device;
     popup(title, TXT_EDIT_PICK_TIP, TXT_NAME_KEYS, 1);
     while ((result = file_name_input(name, &file_device)) != 0) {
-        if (result == 2 || !*name) return browse_name(name);
+        if (result == 2 || !*name) {
+            result = browse_name(name);
+            if (result != 1) return result;
+            render();
+            popup(title, TXT_EDIT_PICK_TIP, TXT_NAME_KEYS, 1);
+            continue;
+        }
         if (!strcmp(name, suggestion) || complete_name(name)) return 1;
         popup(title, TXT_EDIT_NAME_TIP, TXT_NAME_KEYS, 1);
     }
@@ -943,7 +948,12 @@ int main(void)
         status = TXT_EDIT_BAD_NAME;
         args = (char*)KRNL_REQUEST.data;
         if (dos_path(dos_next_word(&args), file_device, 0, &path) &&
-            !*dos_next_word(&args) && complete_name(path.name)) {
+            !*dos_next_word(&args) &&
+#ifndef CMDOS_BASIC_EDITOR
+            (KRNL_REQUEST.x || complete_name(path.name))) {
+#else
+            complete_name(path.name)) {
+#endif
             file_device = path.device;
             load_document(path.name, 1);
         }

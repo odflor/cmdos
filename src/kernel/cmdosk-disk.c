@@ -5,6 +5,39 @@
 #include "reu.h"
 #include "filename.h"
 
+unsigned char system_cd;
+/* Four 64-byte slots above the batch frames, released by BOOT. */
+#define CWD(dev) ((char*)0xBB32 + ((dev) & 3) * 64u)
+extern unsigned char basic_root;
+
+static void track_cd(unsigned char device, const char* command)
+{
+    char* path;
+    char* slash;
+    if (device < 8 || device > 11 || strncasecmp(command, "cd", 2)) return;
+    path = CWD(device);
+    command += 2;
+    if (*command == '/' && command[1] == '/') {
+        *path = 0;
+        command += 2;
+    } else if (*command == ':' || *command == '/') ++command;
+    if (*command == 0x5f && !command[1]) {
+        slash = strrchr(path, '/');
+        if (slash) *slash = 0;
+        else *path = 0;
+    } else if (*command) {
+        if (strlen(path) + strlen(command) >= 63) {
+            strcpy(path,"?");
+            slash = strrchr(command,'/');
+            if (slash) command = slash+1;
+        }
+        if (strlen(command) < 62) {
+            if (*path) strcat(path,"/");
+            strcat(path,command);
+        }
+    }
+    if (device == SYSTEM_DEVICE) system_cd = *path != 0;
+}
 #define STATUS_LFN 15
 #define KERNAL_IO_STATUS (*(volatile unsigned char*)0x90)
 #define KERNAL_OPEN_FILES (*(volatile unsigned char*)0x98)
@@ -63,6 +96,7 @@ unsigned char krnl_disk_send_command(unsigned char device, const char* command)
 
     if (device && cbm_open(STATUS_LFN, device, 15, command) == 0) {
         result = krnl_disk_status(STATUS_LFN);
+        if (!result) track_cd(device, command);
         cbm_k_close(STATUS_LFN);
     }
     return result;
@@ -83,7 +117,12 @@ unsigned char krnl_file_open(unsigned char device, const char* name,
 {
     unsigned char i, slot, handle;
     Channel* ch;
-    char request[24], suffix[] = ",p,r";
+    char request[26], suffix[] = ",p,r";
+    unsigned char root = basic_root;
+    if (shell_active && device == 255 && !write && type == CBM_T_SEQ) {
+        device = SYSTEM_DEVICE;
+        root = system_cd;
+    }
 
     *result = KRNL_DISK_ERROR;
     if (!krnl_valid_filename(name) || (device && (device < 8 || device > 11))) return 0;
@@ -98,7 +137,7 @@ unsigned char krnl_file_open(unsigned char device, const char* name,
         unsigned char first = !krnl_iec_in_use(device);
 
         if (write) suffix[3] = 'w';
-        strcpy(request, "0:");
+        strcpy(request, root && !write && device == SYSTEM_DEVICE ? "0//:" : "0:");
         strcat(request, name);
         strcat(request, suffix);
         if (first && cbm_open(status_lfn, device, 15, "") != 0) return 0;
@@ -233,11 +272,126 @@ unsigned char krnl_disk_busy(void)
     return 0;
 }
 
+/* DOS uses a separate operation so existing command callers keep their data. */
+static void iec_command(void)
+{
+    char* text = (char*)KRNL_REQUEST.data;
+    unsigned char n = 0, ch, device = KRNL_REQUEST.device;
+    char original[KRNL_BUFFER_SIZE];
+
+    KRNL_REQUEST.result = KRNL_DISK_ERROR;
+    text[KRNL_BUFFER_SIZE - 1] = 0;
+    if (device >= 8 && device <= 11 && !krnl_disk_busy() &&
+        !cbm_open(STATUS_LFN, device, 15, text)) {
+        strcpy(original, text);
+        if (!cbm_k_chkin(STATUS_LFN)) {
+            do {
+                ch = cbm_k_basin();
+                if (ch == CH_ENTER || !ch) break;
+                text[n++] = ch;
+            } while (!cbm_k_readst() && n < KRNL_BUFFER_SIZE - 1);
+        }
+        cbm_k_clrch();
+        cbm_k_close(STATUS_LFN);
+    }
+    text[n] = 0;
+    if (n >= 2 && (unsigned char)(text[0] - '0') < 10 &&
+                  (unsigned char)(text[1] - '0') < 10)
+        KRNL_REQUEST.result = (text[0] - '0') * 10 + text[1] - '0';
+    if (!KRNL_REQUEST.result) track_cd(device, original);
+}
+
+/* Resolve a token in place. Leave subsequent application arguments intact.
+ * A successful CD selects the directory on this device until the next CD. */
+static void resolve_path(void)
+{
+    char* text = (char*)KRNL_REQUEST.data;
+    char* leaf;
+    char* slash;
+    char cd[KRNL_BUFFER_SIZE + 3];
+    unsigned char drive = KRNL_REQUEST.y, flags = KRNL_REQUEST.style;
+    unsigned char length, letter, i;
+
+    text[KRNL_BUFFER_SIZE - 1] = 0;
+    if (*text && text[1] == ':') {
+        letter = *text;
+        if (letter >= 'a' && letter <= 'z') letter -= 'a' - 'A';
+        if (letter == 'M') drive = 0;
+        else if (letter >= 'A' && letter <= 'D') drive = 8 + letter - 'A';
+        else if (letter != '.') return;
+        text += 2;
+    }
+    /* The dot belongs to the selected device. Never issue CD for it. */
+    if (text[0] == '.' && !text[1]) ++text;
+    KRNL_REQUEST.x = *text == '"';
+    length = strlen(text);
+    if (*text == '"') {
+        if (length < 3 || text[length - 1] != '"') return;
+        text[length - 1] = 0;
+        ++text;
+    } else if (!(flags & KRNL_PATH_DIALOG) && text[strspn(text,
+        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-.*?/")]) return;
+    if (*text == '0' && text[1] == '/') ++text;
+    slash = strrchr(text, '/');
+    leaf = slash ? slash + 1 : text;
+    length = strlen(leaf);
+    if (length > KRNL_FILENAME_MAX || (!length && !(flags & KRNL_PATH_EMPTY))) return;
+    if (length) {
+        strcpy(cd, leaf);
+        if (flags & KRNL_PATH_PATTERN) {
+            for (i = 0; i < length; ++i)
+                if (cd[i] == '*' || cd[i] == '?') cd[i] = 'a';
+        }
+        if (!krnl_valid_filename(cd)) return;
+    }
+    if (slash) {
+        if (!drive || (flags & KRNL_PATH_LEAF_ONLY) || krnl_disk_busy()) return;
+        *slash = 0;
+        if (strpbrk(text, "\"*?:,=")) return;
+        strcpy(cd, "cd");
+        /* A single leading slash is absolute in CMD-OS. IEC CD uses two. */
+        if (*text == '/') {
+            if (text[1] != '/') strcat(cd, "/");
+        } else strcat(cd, strchr(text, '/') ? "/" : ":");
+        strcat(cd, text);
+        if (slash == text || (slash == text + 1 && *text == '/')) strcpy(cd, "cd//");
+        if (krnl_disk_send_command(drive, cd)) return;
+    }
+    memmove(KRNL_REQUEST.data, leaf, length + 1);
+    KRNL_REQUEST.y = drive;
+    KRNL_REQUEST.result = 1;
+}
+
+unsigned char krnl_in_image(unsigned char device)
+{
+    return device && krnl_image_name(CWD(device));
+}
+
 void krnl_disk_dispatch(void)
 {
     int count;
 
     switch (KRNL_REQUEST.operation) {
+        case KRNL_MKDIR:
+            KRNL_REQUEST.result = KRNL_DISK_ERROR;
+            if (krnl_in_image(KRNL_REQUEST.device) ||
+                !krnl_valid_filename((char*)KRNL_REQUEST.data+3) ||
+                strchr((char*)KRNL_REQUEST.data+3,'/')) break;
+            goto send;
+        case KRNL_CD_SUFFIX:
+            count = strlen(CWD(KRNL_REQUEST.y));
+            strcpy((char*)KRNL_REQUEST.data, count >= 4 ? CWD(KRNL_REQUEST.y)+count-4 : "");
+            KRNL_REQUEST.x = krnl_in_image(KRNL_REQUEST.y);
+            break;
+        case KRNL_CWD:
+            strcpy((char*)KRNL_REQUEST.data, CWD(KRNL_REQUEST.y));
+            break;
+        case KRNL_IEC_COMMAND:
+            iec_command();
+            break;
+        case KRNL_PATH:
+            resolve_path();
+            break;
         case KRNL_COPY:
             KRNL_REQUEST.count = 0;
             if (krnl_disk_busy()) KRNL_REQUEST.result = KRNL_COPY_IO;
@@ -261,6 +415,7 @@ void krnl_disk_dispatch(void)
             krnl_reu_invalidate_cache();
             break;
         case KRNL_DISK_COMMAND:
+send:
             if (krnl_disk_busy()) {
                 KRNL_REQUEST.result = KRNL_DISK_ERROR;
                 break;

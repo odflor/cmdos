@@ -75,10 +75,10 @@ static unsigned char load_image(const char* name, unsigned int address,
                                 unsigned int size, const unsigned char* prefix,
                                 unsigned char prefix_size)
 {
-    unsigned char header[2];
+    unsigned char header[5];
     unsigned int offset = 0, chunk;
 
-    if (cbm_open(BOOT_LFN, 8, CBM_READ, name)) return 0;
+    if (cbm_open(BOOT_LFN, SYSTEM_DEVICE, CBM_READ, name)) return 0;
     if (cbm_read(BOOT_LFN, header, prefix_size) == prefix_size &&
         !memcmp(header, prefix, prefix_size)) {
         while (offset < size) {
@@ -94,10 +94,16 @@ static unsigned char load_image(const char* name, unsigned int address,
     return offset == size;
 }
 
-unsigned char boot_load_shell(void)
+unsigned char boot_load_shell(const unsigned long* kernel_tag)
 {
-    static const unsigned char language = CMDOS_LANGUAGE_ID;
-    return load_image("shell", CMDOS_SHELL_START, SHELL_IMAGE_SIZE, &language, 1);
+    static const struct {
+        unsigned char language;
+        unsigned long tag;
+    } prefix = { CMDOS_LANGUAGE_ID, CMDOS_BUILD_TAG };
+
+    if (*kernel_tag != prefix.tag) return 0;
+    return load_image("shell", CMDOS_SHELL_START, SHELL_IMAGE_SIZE,
+                      (const unsigned char*)&prefix, sizeof(prefix));
 }
 
 unsigned int boot_status(void)

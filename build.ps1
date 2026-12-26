@@ -1,10 +1,12 @@
 param(
     [string] $Cc65Bin = 'D:\temp\cc65\bin',
     [string] $ViceBin = 'D:\temp\GTK3VICE-3.9-win64\bin',
+    [ValidateSet('A','B','C','D')][string] $SystemDrive = 'A',
     [string] $ImageName = 'cmd-os.d71'
 )
 
 $ErrorActionPreference = 'Stop'
+$systemDevice = 8 + 'ABCD'.IndexOf($SystemDrive.ToUpperInvariant())
 
 $projectRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 if (!$PSBoundParameters.ContainsKey('Cc65Bin') -and !(Test-Path "$Cc65Bin\cl65.exe")) {
@@ -48,7 +50,7 @@ $inputs = Get-ChildItem -LiteralPath (Join-Path $projectRoot 'src'), (Join-Path 
     Where-Object { $_.Extension -in '.c', '.h', '.s', '.cfg', '.inc' } |
     Sort-Object FullName
 $fingerprint = ($inputs | Get-FileHash | ForEach-Object Hash) -join ''
-$fingerprint += (Get-FileHash -LiteralPath $cl65).Hash
+$fingerprint += (Get-FileHash -LiteralPath $PSCommandPath).Hash + "$systemDevice" + (Get-FileHash -LiteralPath $cl65).Hash
 $sha = [Security.Cryptography.SHA256]::Create()
 try {
     $digest = $sha.ComputeHash([Text.Encoding]::ASCII.GetBytes($fingerprint))
@@ -58,11 +60,12 @@ try {
 $tag = [BitConverter]::ToString($digest, 0, 4).Replace('-', '')
 
 $kernelCfg = Join-Path $projectRoot 'cfg\cmdos.cfg'
-& $cl65 -t c128 -Or -D CMDOS_DISPLAY_BOX -D "CMDOS_BUILD_TAG=0x${tag}UL" -C $kernelCfg -m $map -Ln $kernelLabels -o $program `
+& $cl65 -t c128 -Or -D "SYSTEM_DEVICE=$systemDevice" -D CMDOS_DISPLAY_BOX -D "CMDOS_BUILD_TAG=0x${tag}UL" -C $kernelCfg -m $map -Ln $kernelLabels -o $program `
     (Join-Path $projectRoot 'src\runtime\cmdos-crt0.s') $source `
     (Join-Path $projectRoot 'src\lib\cmdosk-tui.c') `
     (Join-Path $projectRoot 'src\kernel\cmdosk-dispatch.c') `
     (Join-Path $projectRoot 'src\kernel\cmdosk-disk.c') `
+    (Join-Path $projectRoot 'src\kernel\image-name.s') `
     (Join-Path $projectRoot 'src\kernel\cmdosk-directory.c') `
     (Join-Path $projectRoot 'src\kernel\cmdosk-copy.c') `
     (Join-Path $projectRoot 'src\kernel\cmdosk-swap.c') `
@@ -83,8 +86,29 @@ function Get-LinkAddress([string] $Labels, [string] $Symbol) {
 $shellStart = Get-LinkAddress $kernelLabels '_cmdos_shell_start'
 $historyStart = Get-LinkAddress $kernelLabels '_cmdos_shell_history'
 $stackTop = Get-LinkAddress $kernelLabels '_cmdos_kernel_stack_top'
-$stackStart = $historyStart + 0x50
+if ($historyStart + 0x50 -gt 0xB980) { throw "History overlaps NAVI" }
+$stackStart = $stackTop - 0x03AE
 $shellBase = '-D,__SHELL_START__=0x{0:X4}' -f $shellStart
+# Share stateless cc65 routines in Bank 0. Keep startup, constructors,
+# BSS initialization and application-specific data private.
+$sharedNames = @'
+_ltoa _ultoa _memcpy _memmove _strcat _strchr _strcmp _strcpy _strlen _strlen_ptr4 _strncasecmp _strnicmp _strpbrk _strrchr _strspn
+addeq0sp addeqysp addysp addysp1 axlong axulong bnega bnegax booleq boolge boolgt boolle boollt boolne booluge boolugt boolule boolult
+callax ctypemask ctypemaskdirect decax1 decaxy decsp1 decsp2 decsp3 decsp4 decsp6 incax1 incax2 incax3 incax4 incax5 incaxy incsp1 incsp2 incsp3 incsp4 incsp5 incsp6 incsp7
+ldax0sp ldaxi ldaxidx ldaxysp ldeax0sp ldeaxysp ldptr10sp ldptr1ysp leaa0sp leaaxsp memcpy_getparams memcpy_upwards mul8x16 mul8x16a negeax popax popptr1
+push0 push0ax pusha pusha0 pusha0sp pushax pushaysp pusheax pushl0 pushptr1idx pushw pushw0sp pushwidx pushwysp staspidx stax0sp staxspidx staxysp subeq0sp subeqysp subysp
+tosadda0 tosaddax tosicmp tosicmp0 tosmula0 tossuba0 tossubax tosumula0
+'@ -split '\s+'
+$sharedRuntime = Join-Path $buildDir 'shell-runtime.s'
+Get-Content -LiteralPath $kernelLabels | ForEach-Object {
+    if ($_ -cmatch '^al ([0-9A-F]+) \.([a-z_][a-z_0-9]*)$' -and $Matches[2] -cin $sharedNames) {
+        $address = [Convert]::ToInt32($Matches[1],16)
+        if ($address -ge 0x1400 -and $address -lt $shellStart) {
+            '.export {0} : absolute = ${1:X4}' -f $Matches[2],$address
+        }
+    }
+} | Sort-Object -Unique | Set-Content -LiteralPath $sharedRuntime -Encoding Ascii
+
 $probe = Join-Path $buildDir 'ramprobe.prg'
 & $cl65 -t c128 -Wl $shellBase -C (Join-Path $projectRoot 'cfg\cmdos-probe.cfg') -o $probe `
     (Join-Path $projectRoot 'src\runtime\expanded-probe.s') `
@@ -92,14 +116,15 @@ $probe = Join-Path $buildDir 'ramprobe.prg'
     (Join-Path $projectRoot 'src\runtime\geo-probe.s')
 if ($LASTEXITCODE) { throw 'CC65 no pudo compilar el detector de memoria expandida.' }
 $probeSize = (Get-Item -LiteralPath $probe).Length - 2
-& $cl65 -t c128 -O -Wl $shellBase -Wl '-D,__STACKSIZE__=0x0380' -C $shellCfg -o $shell `
-    (Join-Path $projectRoot 'src\apps\shell.c') $appCrt0
+& $cl65 -t c128 -O -D "SYSTEM_DEVICE=$systemDevice" -Wl $shellBase -Wl '-D,__STACKSIZE__=0x0380' -C $shellCfg -o $shell `
+    (Join-Path $projectRoot 'src\apps\shell.c') $appCrt0 $sharedRuntime
 if ($LASTEXITCODE -ne 0) { throw 'CC65 no pudo compilar el interprete.' }
 $shellSize = (Get-Item -LiteralPath $shell).Length
-[IO.File]::WriteAllBytes($shellImage, [byte[]](@($languageId) + [IO.File]::ReadAllBytes($shell)))
+if ($shellStart + $shellSize -gt 0xB380) { throw "Shell overlaps BOOT by $($shellStart + $shellSize - 0xB380) bytes" }
+[IO.File]::WriteAllBytes($shellImage, [byte[]](@($languageId) + [BitConverter]::GetBytes([Convert]::ToUInt32($tag,16)) + [IO.File]::ReadAllBytes($shell)))
 
 $kernelSize = (Get-Item -LiteralPath $program).Length - 2
-& $cl65 -t c128 -O -D "KERNEL_IMAGE_SIZE=$kernelSize" -D "SHELL_IMAGE_SIZE=$shellSize" `
+& $cl65 -t c128 -O -D "SYSTEM_DEVICE=$systemDevice" -D "CMDOS_BUILD_TAG=0x${tag}UL" -D "KERNEL_IMAGE_SIZE=$kernelSize" -D "SHELL_IMAGE_SIZE=$shellSize" `
     -D ('CMDOS_SHELL_START=0x{0:X4}u' -f $shellStart) `
     -D "REU_DRIVER_SIZE=$reuDriverSize" -D "GEO_DRIVER_SIZE=$geoDriverSize" -D "EXPANDED_PROBE_SIZE=$probeSize" `
     -C (Join-Path $projectRoot 'cfg\cmdos-boot.cfg') -o $boot `
@@ -129,10 +154,17 @@ $memoryRows += @(
     '    { TXT_MEM_VIC_BACKUP, 0x0400, 0x05F6, 0 },'
     '    { "M: DRV", 0x1300, 0x13FF, 0 },'
     ('    {{ TXT_MEM_SHELL_WINDOW, 0x{0:X4}, 0x{1:X4}, 0 }},' -f $shellStart, ($historyStart - 1))
-    ('    {{ "HISTORY", 0x{0:X4}, 0x{1:X4}, 0 }},' -f $historyStart, ($stackStart - 1))
+    ('    {{ "HISTORY", 0x{0:X4}, 0x{1:X4}, 0 }},' -f $historyStart, ($historyStart + 0x4F))
+    '    { "CLIPBOARD", 0xC000, 0xC1FF, 0 },'
+    '    { "Auxiliary RAM under ROM (free)", 0xC200, 0xCFFF, 1 },'
+    '    { "Shell matches under ROM", 0xE000, 0xF0EE, 0 },'
+    '    { "Auxiliary RAM under ROM (free)", 0xF0EF, 0xFEFF, 1 },'
     ('    {{ TXT_MEM_KERNEL_STACK, 0x{0:X4}, 0x{1:X4}, 0 }},' -f $stackStart, ($stackTop - 1))
     # The boot loader runs in this range before releasing it to CMD-OS.
-    ('    {{ TXT_MEM_FREE, 0x{0:X4}, 0xBFFF, 1 }},' -f $stackTop)
+    ('    {{ TXT_MEM_FREE, 0x{0:X4}, 0x{1:X4}, 1 }},' -f ($historyStart + 0x50), 0xB97F)
+    '    { "NAVI/BATCH", 0xB980, 0xBB31, 0 },'
+    '    { "IEC PATHS", 0xBB32, 0xBC31, 0 },'
+    ('    {{ TXT_MEM_FREE, 0x{0:X4}, 0x{1:X4}, 1 }},' -f 0xBC32, ($stackStart - 1))
 )
 Set-Content -LiteralPath $memoryInclude -Value ($memoryRows | Sort-Object {
     [Convert]::ToInt32([regex]::Match($_, '0x([0-9A-F]+)').Groups[1].Value, 16)
@@ -149,7 +181,7 @@ $tuiMenus = @('cmdosk-menu.c', 'cmdosk-picker.c', 'cmdosk-picker-filter.s' | For
 })
 $musicSource = Join-Path $projectRoot 'src\apps\music.c'
 $sidplayerSource = Join-Path $projectRoot 'src\apps\sidplayer.c'
-foreach ($app in 'hello', 'mem', 'copy', 'chkdsk', 'help', 'run128', 'run64') {
+foreach ($app in 'hello', 'mem', 'ver', 'chkdsk', 'help', 'run128', 'run64') {
     $appSource = Join-Path $projectRoot "src\apps\$app.c"
     $appRaw = Join-Path $buildDir "$app.raw"
     $appCmd = Join-Path $buildDir "$app.cmd"
@@ -173,7 +205,7 @@ foreach ($app in 'hello', 'mem', 'copy', 'chkdsk', 'help', 'run128', 'run64') {
         -InputFile $appRaw -OutputFile $appCmd -Bank BANK1 -LoadAddress 0x1000 -RamSize (Get-AppRamSize $labels 0x1000) -LanguageId $languageId -KeepScreen
 }
 
-foreach ($app in 'edit', 'compose', 'basic', 'basrun', 'play') {
+foreach ($app in 'edit', 'compose', 'basic', 'basrun', 'play', 'navi') {
     $appRaw = Join-Path $buildDir "$app.raw"
     $appCmd = Join-Path $buildDir "$app.cmd"
     $labels = Join-Path $buildDir "$app.lbl"
@@ -182,7 +214,10 @@ foreach ($app in 'edit', 'compose', 'basic', 'basrun', 'play') {
     $appFlags = @()
     $packageFlags = @{}
     $source = Join-Path $projectRoot "src\apps\$app.c"
-    if ($app -eq 'compose') {
+    if ($app -eq 'navi') {
+        $extraSources = @($tuiDialogs)
+        $appFlags = @('-D', 'CMDOS_DISPLAY_BOX', "-DSYSTEM_DEVICE=$systemDevice")
+    } elseif ($app -eq 'compose') {
         $extraSources += @($musicSource, $sidplayerSource)
         $linkFlags = @('-Wl', '-D,__STACKSIZE__=0x0200')
     } elseif ($app -eq 'edit') {
@@ -212,7 +247,7 @@ foreach ($app in 'edit', 'compose', 'basic', 'basrun', 'play') {
         -RamSize (Get-AppRamSize $labels 0x1000) -LanguageId $languageId @packageFlags
 }
 
-& $cl65 -t c128 -C (Join-Path $projectRoot 'cfg\cmdos-boot-sector.cfg') -o $bootSector `
+& $cl65 -t c128 -Wa "-D,SYSTEM_DEVICE=$systemDevice" -C (Join-Path $projectRoot 'cfg\cmdos-boot-sector.cfg') -o $bootSector `
     (Join-Path $projectRoot 'src\runtime\cmdos-boot-sector.s')
 if ($LASTEXITCODE -ne 0) { throw 'CC65 no pudo compilar el sector de autoboot.' }
 
@@ -232,7 +267,7 @@ if ($LASTEXITCODE -ne 0) { throw 'VICE c1541 no pudo formatear la imagen D71.' }
     -write (Join-Path $buildDir 'hello.cmd') hello.cmd `
     -write (Join-Path $buildDir 'mem.cmd') mem.cmd `
     -write (Join-Path $buildDir 'chkdsk.cmd') chkdsk.cmd `
-    -write (Join-Path $buildDir 'copy.cmd') copy.cmd `
+    -write (Join-Path $buildDir 'ver.cmd') ver.cmd `
     -write (Join-Path $buildDir 'help.cmd') help.cmd `
     -write (Join-Path $buildDir 'run128.cmd') run128.cmd `
     -write (Join-Path $buildDir 'run64.cmd') run64.cmd `
@@ -242,6 +277,7 @@ if ($LASTEXITCODE -ne 0) { throw 'VICE c1541 no pudo formatear la imagen D71.' }
     -write (Join-Path $buildDir 'basrun.cmd') basrun.cmd `
     -write (Join-Path $projectRoot 'examples\basic\circuit.bas') circuit.bas `
     -write (Join-Path $projectRoot 'examples\basic\sky-arc.bas') sky-arc.bas `
+    -write (Join-Path $buildDir 'navi.cmd') navi.cmd `
     -write (Join-Path $buildDir 'play.cmd') play.cmd
 if ($LASTEXITCODE -ne 0) { throw "VICE c1541 no pudo crear la imagen D71." }
 

@@ -16,6 +16,9 @@ void krnl_tui_box(unsigned char x, unsigned char y, unsigned char width,
 void tui_menu(const unsigned char* definition, unsigned int size, const char* title);
 void tui_dialog(const char* title, const char* message, const char* keys, unsigned char input);
 unsigned char tui_application_key(void);
-void krnl_tui_pick_file(void);
+const char* tui_file_keys(unsigned char drive);
+void tui_new_folder(unsigned char drive);
+unsigned char tui_next_drive(unsigned char device);
+unsigned char krnl_tui_pick_file(unsigned char* device);
 
 #endif

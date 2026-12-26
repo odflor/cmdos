@@ -2,28 +2,15 @@
 #define CMDOS_DOS_PATH_H
 
 #include <string.h>
+#include "../kernel/cmdosk-abi.h"
+#ifdef DOS_FILE_PATTERNS
 #include "../kernel/filename.h"
+#endif
 
 typedef struct {
     unsigned char device;
     char name[KRNL_FILENAME_MAX + 1];
 } Path;
-
-#ifdef DOS_FILE_PATTERNS
-static unsigned char dos_pattern(const char* name)
-{
-    char literal[17];
-    unsigned char i, length = strlen(name);
-
-    if (!length || length > 16) return 0;
-    for (i = 0; i < length; ++i) {
-        literal[i] = name[i] == '*' || name[i] == '?' ? 'a' : name[i];
-    }
-    literal[i] = 0;
-    return krnl_valid_filename(literal);
-}
-
-#endif
 
 /* Preserve quotes until the filename parser validates the token. */
 static const char* dos_word_end(const char* text)
@@ -47,40 +34,21 @@ static char* dos_next_word(char** text)
     return word;
 }
 
-static unsigned char dos_simple_name(const char* text)
-{
-    return !text[strspn(text,
-        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-.*?")];
-}
-
 static unsigned char dos_path(const char* text, unsigned char device,
-                              unsigned char empty, Path* path)
+                              unsigned char flags, Path* path)
 {
-    unsigned char letter = *text;
-    unsigned int length;
-    if (letter && text[1] == ':') {
-        if (letter >= 'a' && letter <= 'z') letter -= 'a' - 'A';
-        if (letter == 'M') device = 0;
-        else if (letter >= 'A' && letter <= 'D') device = 8 + letter - 'A';
-        else if (letter != '.') return 0;
-        text += 2;
-    }
-    path->device = device;
-    if (text[0] == '.' && !text[1]) ++text;
-    length = strlen(text);
-    if (*text == '"') {
-        if (length < 3 || text[length - 1] != '"') return 0;
-        ++text;
-        length -= 2;
-    } else if (!dos_simple_name(text)) return 0;
-    if (length > KRNL_FILENAME_MAX) return 0;
-    memcpy(path->name, text, length);
-    path->name[length] = 0;
+    memmove(KRNL_REQUEST.data, text, strlen(text) + 1);
+    KRNL_REQUEST.y = device;
 #ifdef DOS_FILE_PATTERNS
-    return length ? dos_pattern(path->name) : empty;
-#else
-    return length ? krnl_valid_filename(path->name) : empty;
+    flags |= KRNL_PATH_PATTERN;
 #endif
+    KRNL_REQUEST.style = flags;
+    KRNL_REQUEST.operation = KRNL_PATH;
+    ((void (*)(void))0x0E00)();
+    if (!KRNL_REQUEST.result) return 0;
+    path->device = KRNL_REQUEST.y;
+    strcpy(path->name, (char*)KRNL_REQUEST.data);
+    return 1;
 }
 
 #ifdef DOS_FILE_PATTERNS

@@ -10,11 +10,17 @@
 #define KRNL_TUI_WIDTH 80
 #define KRNL_ABI_VERSION 1
 #define KRNL_BUFFER_SIZE 128
+#define KRNL_FILENAME_MAX 16
+#define KRNL_PATH_EMPTY 1
+#define KRNL_PATH_PATTERN 2
+#define KRNL_PATH_LEAF_ONLY 4
+#define KRNL_PATH_DIALOG 8
 
 /* CONSOLE_WRITE: count bytes from data, style nonzero for raw PETSCII.
  * CONSOLE_POSITION: style 0 queries x/y, 1 moves, 2 sets cursor from x.
  * DIR_OPEN/NEXT/CLOSE: y selects unit on open; NEXT returns result
  * 0 for entry, 2 for end, otherwise an error. style is the type;
+ * x marks a folder ('/'), mountable image ('@') or file (' ').
  * data contains the name, followed by a little-endian size at byte 17.
  * DIR_OPEN returns count bytes of raw IEC header in data, or REU slots in count.
  * At end of M:, data[17..18] is the allocated block count and data[19..20]
@@ -48,8 +54,15 @@ struct cmdosk_batch_frame {
     char name[17], arguments[80];
 };
 
+/* CHAIN uses the RUN layout. SAVE/RESTORE transfer 128 bytes across a child. */
+#define KRNL_SHELL_RESULT 0x6A /* y: status of a resident command */
+#define KRNL_CHAIN 0x67
+#define KRNL_CHAIN_SAVE 0x68
+#define KRNL_CHAIN_RESTORE 0x69
 #define KRNL_RUN_IMPLICIT 1
 #define KRNL_RUN_QUIET_STATUS 2
+#define KRNL_RUN_EXPLICIT 4
+#define KRNL_RUN_SYSTEM 8
 #define KRNL_SHELL_ARGUMENT_OFFSET 17
 #define KRNL_SHELL_ARGUMENT_SIZE 80
 #define KRNL_DIR_END 2
@@ -76,7 +89,13 @@ enum cmdosk_operation {
     KRNL_DISK_WRITE      = 0x43,
     KRNL_DISK_CLOSE      = 0x44,
     KRNL_DISK_COMMAND    = 0x45,
+    KRNL_IEC_COMMAND     = 0x46, /* device, data: command in, status line out */
     KRNL_COPY            = 0x47,
+    KRNL_PATH            = 0x4B, /* y default drive, style flags, data token, x returns quoted */
+    KRNL_MKDIR           = 0x4F, /* device, data: md:leaf, result: DOS status */
+    KRNL_CWD             = 0x4E, /* y: IEC device, data: path relative to root */
+    KRNL_CD_SUFFIX       = 0x4D, /* y: IEC device, data: CD suffix, x: image */
+    KRNL_NEXT_DRIVE      = 0x4C, /* y: current device, result: next available device */
     KRNL_REU_STATUS      = 0x50,
     KRNL_NATIVE_EXIT     = 0x51, /* Checks open disk channels and suspended sessions. */
     KRNL_REU_RESCAN     = 0x52, /* Invalidate allocation and file caches after maintenance. */
@@ -90,7 +109,8 @@ enum cmdosk_operation {
 };
 /* AUX: x/y = little-endian address, style = bank (0 or 1).
  * Accessible ranges are $C000-$CFFF and $E000-$FEFF. Bank 0's first
- * 512 bytes are reserved for the clipboard. Transfers use data and count
+ * 512 bytes are reserved for the clipboard. Bank 0 $E000-$F0EE is
+ * temporary shell storage between applications. Transfers use data and count
  * (1..128); result is 1 on success. No pointers cross the gate.
  * CLIP: x/y = offset. Read with count 0 returns length in x/y.
  * Reads return actual count, including 0 at EOF. Write at offset 0
@@ -129,6 +149,6 @@ enum cmdosk_copy_result {
     KRNL_COPY_UNSUPPORTED = 0x3F
 };
 
-/* KRNL_ARGS returns the NUL-terminated PETSCII argument tail in data. */
+/* KRNL_ARGS returns the PETSCII argument tail in data and VDC KiB in count. */
 
 #endif

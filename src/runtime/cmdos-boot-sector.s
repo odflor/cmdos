@@ -14,7 +14,7 @@
         ldy #>filename
         jsr SETNAM
         lda #1
-        ldx #8
+        ldx #SYSTEM_DEVICE
         ldy #1
         jsr SETLFS
         lda #0

@@ -26,51 +26,97 @@ static void draw_bar(unsigned char x, unsigned char width,
     krnl_tui_text_span(x, BAR_Y, width, style, (const unsigned char*)text);
 }
 
-static unsigned char next_drive(unsigned char device)
+unsigned char tui_next_drive(unsigned char device)
 {
-    unsigned char candidate = device;
+    KRNL_REQUEST.y = device;
+    call(KRNL_NEXT_DRIVE);
+    return KRNL_REQUEST.result;
+}
 
-    do {
-        candidate = candidate == 11 ? 0 : candidate ? candidate + 1 : 8;
-        if (candidate == device) break;
-        KRNL_REQUEST.y = candidate;
-        call(KRNL_DIR_OPEN);
-        if (!KRNL_REQUEST.result) {
-            call(KRNL_DIR_CLOSE);
-            return candidate;
+static unsigned char folders;
+
+const char* tui_file_keys(unsigned char drive)
+{
+    KRNL_REQUEST.y = drive;
+    call(KRNL_CD_SUFFIX);
+    folders = drive && !KRNL_REQUEST.x;
+    return TXT_FILE_LIST_KEYS + (folders ? 0 : drive ? sizeof(" F2 Mkdir")-1 : sizeof(" F2 Mkdir Left Up")-1);
+}
+
+void tui_new_folder(unsigned char drive)
+{
+    char name[41];
+    char* cmd = (char*)KRNL_REQUEST.data;
+    if (!folders) return;
+    name[0]=0;
+    krnl_tui_text_span(16,11,48,KRNL_TUI_POPUP,(const unsigned char*)" New folder   Enter Create   Esc Cancel");
+    if (file_name_input(name,0)==1) {
+        strcpy(cmd,"md:");
+        strcat(cmd,name);
+        KRNL_REQUEST.device=drive;
+        call(KRNL_MKDIR);
+        if (KRNL_REQUEST.result) {
+            draw_bar(17,41,KRNL_TUI_POPUP,"Cannot create folder");
+            tui_application_key();
         }
-    } while (1);
-    return device;
+    }
+    krnl_tui_text_span(16,11,48,KRNL_TUI_POPUP,(const unsigned char*)"");
 }
 
 unsigned char file_name_input(char* name, unsigned char* device)
 {
     char drive[] = "M:";
+    char input[39];
+    char* field = device ? input : name;
     unsigned char size = strlen(name), key;
-    unsigned char suggested = device ? size : 0, limit = device ? 16 : 40;
+    unsigned char suggested = device ? size : 0, limit = device ? 38 : 40;
     unsigned char left = device ? 21 : 17;
+
+    if (device) strcpy(field, name);
+refresh:
+    if (device) krnl_tui_text_span(16,14,48,KRNL_TUI_POPUP,
+        (const unsigned char*)tui_file_keys(*device));
 
     for (;;) {
         if (device) {
             drive[0] = *device ? 'A' + *device - 8 : 'M';
             draw_bar(17, 2, KRNL_TUI_POPUP | 0x80, drive);
         }
-        draw_bar(left, limit + 1, KRNL_TUI_POPUP | 0x80, name);
+        draw_bar(left, limit + 1, KRNL_TUI_POPUP | 0x80, field);
         gotoxy(left + size, BAR_Y);
         call(KRNL_KEY_CURSOR);
         key = KRNL_REQUEST.result;
         if (key == CH_ESC) return 0;
-        if (key == (device ? CH_F1 : CH_F2)) return 2;
-        if (key == CH_ENTER || key == 10) return 1;
-        if (device && key == CH_F2) {
-            *device = next_drive(*device);
+        if (device && key == 9) return 2;
+        if (key == CH_F2) {
+            if (!device) return 2;
+            tui_new_folder(*device);
+            continue;
+        }
+        if (key == CH_ENTER || key == 10) {
+            if (!device) return 1;
+            strcpy((char*)KRNL_REQUEST.data, field);
+            KRNL_REQUEST.y = *device;
+            KRNL_REQUEST.style = KRNL_PATH_DIALOG | KRNL_PATH_EMPTY;
+            call(KRNL_PATH);
+            if (!KRNL_REQUEST.result) {
+                krnl_tui_text_span(17, BAR_Y - 1, 42, KRNL_TUI_POPUP, (const unsigned char*)"Invalid path");
+                continue;
+            }
+            *device = KRNL_REQUEST.y;
+            strcpy(name, (char*)KRNL_REQUEST.data);
+            return 1;
+        }
+        if (device && key == CH_F1) {
+            *device = tui_next_drive(*device);
+            goto refresh;
         } else if (key == CH_DEL && size) {
-            name[--size] = 0;
+            field[--size] = 0;
             suggested = 0;
         } else if (((key >= 32 && key <= 127) || key >= 160) && (size < limit || suggested)) {
             if (suggested) size = 0;
-            name[size++] = key;
-            name[size] = 0;
+            field[size++] = key;
+            field[size] = 0;
             suggested = 0;
         }
     }

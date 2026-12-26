@@ -35,7 +35,14 @@ int main(void)
     second = dos_next_word(&first);
     if (!dos_path(second, active, 0, &src)) goto usage;
     second = dos_next_word(&first);
-    if (!dos_path(second, active, 1, &dst) || *dos_next_word(&first)) goto usage;
+    if (*dos_next_word(&first)) goto usage;
+    /* A destination CD must never redirect the source on the same device. */
+    if (strchr(second, '/')) {
+        char prefix[3] = "";
+        if (second[1] == ':') memcpy(prefix, second, 2);
+        if (!dos_path(prefix, active, 1, &dst) || dst.device == src.device) goto usage;
+    }
+    if (!dos_path(second, active, 1, &dst)) goto usage;
     if (!collect_matches(&src) || !match_count) {
         cputs(TXT_COPY_MISSING_LINE);
         return 1;

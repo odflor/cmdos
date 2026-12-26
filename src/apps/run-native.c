@@ -5,6 +5,7 @@
 #include "../kernel/cmdosk-abi.h"
 #include "../locale/locale.h"
 #include "dos-path.h"
+#include "../kernel/filename.h"
 
 #define NATIVE_LINE ((char*)0x0B00)
 #define IEC_STATUS (*(volatile unsigned char*)0x90)
