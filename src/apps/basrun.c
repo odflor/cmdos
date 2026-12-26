@@ -52,7 +52,7 @@ int main(void)
     char name[KRNL_FILENAME_MAX + 1];
     char* argument;
     Path path;
-    unsigned char device;
+    unsigned char device, exact;
     call(KRNL_ARGS);
     device = KRNL_REQUEST.y;
     argument = (char*)KRNL_REQUEST.data;
@@ -61,6 +61,8 @@ int main(void)
         strcpy(name, argument);
         goto execute_file;
     }
+    exact = !strncmp(argument, "/exact ", 7);
+    if (exact) argument += 7;
     if (!dos_path(dos_next_word(&argument), device, 0, &path) ||
         *dos_next_word(&argument) || !krnl_valid_filename(path.name)) {
         basic_vm_message(USAGE);
@@ -69,6 +71,7 @@ int main(void)
     }
     device = path.device;
     strcpy(name, path.name);
+    if (exact) goto execute_file;
     if (!strrchr(name, '.') && strlen(name) <= KRNL_FILENAME_MAX - 4) strcat(name, ".prg");
     if (!strrchr(name, '.') || strcasecmp(strrchr(name, '.'), ".prg")) {
         basic_vm_message(USAGE);

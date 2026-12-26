@@ -60,12 +60,9 @@ unsigned char mus_audio_start(unsigned char mode, unsigned char tracks);
 unsigned char mus_audio_frame(void);
 void mus_audio_stop(void);
 volatile unsigned char* mus_sid(unsigned char chip);
-#ifdef MUS_PLAYER
-#define MUS_CONTROL(reg, track, value) ((reg)[4] = (value))
-#else
+unsigned char mus_sid_menu(void);
 void mus_control(unsigned char track, unsigned char value);
 #define MUS_CONTROL(reg, track, value) mus_control(track, value)
-#endif
 void mus_level(unsigned char voice, unsigned char level);
 void mus_attack(unsigned char voice);
 void mus_lyric(const char* text);

@@ -63,6 +63,7 @@ struct cmdosk_batch_frame {
 #define KRNL_RUN_QUIET_STATUS 2
 #define KRNL_RUN_EXPLICIT 4
 #define KRNL_RUN_SYSTEM 8
+#define KRNL_RUN_EXACT 16
 #define KRNL_SHELL_ARGUMENT_OFFSET 17
 #define KRNL_SHELL_ARGUMENT_SIZE 80
 #define KRNL_DIR_END 2

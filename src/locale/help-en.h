@@ -14,7 +14,8 @@
     "\r\n" \
     "CLS clears the screen. VER shows the version.\r\n" \
     "MEM shows Bank 0. Enter shows Bank 1. Esc returns to the shell.\r\n" \
-    "NAVI B:. browses the current folder on B:. F1 Drive, F7 Menu, Esc Exit.\r\n" \
+    "Unknown PRG in NAVI: Enter, choose CMDP/BASIC/C64/C128 or Esc to cancel.\r\n" \
+    "NAVI Enter opens text in EDIT, .bas in BASIC and .mus in PLAY. F3 views SEQ.\r\n" \
     "CD .. or Left at an empty prompt goes up or leaves an image.\r\n" \
     "STATUS shows the last exit code.\r\n" \
     "HELP or the HELP key opens this guide.\r\n" \
@@ -98,7 +99,7 @@
 #define HELP_MUSIC \
     "Command-OS - COMPOSE AND PLAY\r\n" \
     "\r\n" \
-    "COMPOSE and PLAY run in Bank 1. PLAY loads up to 32.75 KiB per song.\r\n" \
+    "COMPOSE and PLAY run in Bank 1. PLAY loads up to 30.75 KiB per song.\r\n" \
     "COMPOSE [song.mus] opens a historic SIDPlayer tune on the active drive.\r\n" \
     "SID output: None uses 3 voices. Select an address before loading .str.\r\n" \
     "512 editable rows. Longer imports display the beginning of the tune.\r\n" \
@@ -112,7 +113,7 @@
     "During preview, press 1-6 to toggle voices.\r\n" \
     "\r\n" \
     "PLAY [drive:]song[.mus] [mono|SID address]\r\n" \
-    "PLAY shows 3 meters, or 6 with a .str, and lyrics from .wds.\r\n" \
+    "PLAY: 1-6 mute or restore voices. F7 selects SID output.\r\n" \
     "Example: PLAY B:canon-in-d D420. Esc or STOP ends playback.\r\n"
 
 #define HELP_MEMORY \

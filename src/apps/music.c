@@ -24,10 +24,9 @@ static const unsigned char meter_colors[MUS_TRACKS] = {
 static unsigned char sound_mode, meter_tracks, meter_y, meter_spacing, meter_x, lyric_y;
 static unsigned char meter_level[MUS_TRACKS], meter_peak[MUS_TRACKS], meter_drawn[MUS_TRACKS], meter_tick;
 #ifdef MUS_PLAYER
-static unsigned char silent_sid[25];
-#else
-static unsigned char mute_mask[MUS_TRACKS], voice_control[MUS_TRACKS];
+static unsigned char sid2_image[25];
 #endif
+static unsigned char mute_mask[MUS_TRACKS], voice_control[MUS_TRACKS];
 
 void mus_call(unsigned char operation)
 {
@@ -190,18 +189,36 @@ static unsigned char video_rate(void)
 volatile unsigned char* mus_sid(unsigned char chip)
 {
 #ifdef MUS_PLAYER
-    if (chip && !sound_mode) return silent_sid;
+    if (chip) return sid2_image;
 #endif
     return (volatile unsigned char*)(chip ? sid_addresses[sound_mode] : 0xD400);
 }
 
-#ifndef MUS_PLAYER
 void mus_control(unsigned char track, unsigned char value)
 {
+#ifdef MUS_PLAYER
+    /* Preserve a falling gate even when the next attack is in this frame. */
+    if (track >= 3 && sound_mode && !(value & 1))
+        ((volatile unsigned char*)sid_addresses[sound_mode])[(track - 3) * 7 + 4] = value & mute_mask[track];
+#endif
     voice_control[track] = value;
     mus_sid(track / 3)[(track % 3) * 7 + 4] = value & mute_mask[track];
 }
+
+unsigned char mus_sid_menu(void)
+{
+    static const unsigned char sid_menu[] =
+#ifdef MUS_PLAYER
+        "\x01\x36\x09"
+#else
+        "\x01\x1e\x09"
 #endif
+        TXT_MUS_NO_SECOND_SID "\0d420\0d440\0d460\0d480\0d4a0\0d4c0\0d4e0\0de00";
+    KRNL_REQUEST.y = 5;
+    KRNL_REQUEST.style = 24;
+    tui_menu(sid_menu, sizeof(sid_menu), TXT_MUS_SID_TITLE);
+    return KRNL_REQUEST.result;
+}
 
 void mus_level(unsigned char voice, unsigned char level)
 {
@@ -223,9 +240,16 @@ unsigned char mus_audio_start(unsigned char mode, unsigned char tracks)
     unsigned char i;
     char label[] = "SID1-1";
 
+    memset(mute_mask, 255, sizeof(mute_mask));
+    memset(voice_control, 0, sizeof(voice_control));
     sound_mode = mode;
     sid_setup(mus_sid(0), MUS_START_VOLUME);
+#ifdef MUS_PLAYER
+    sid_setup(sid2_image, MUS_START_VOLUME);
+    if (mode) sid_setup((volatile unsigned char*)sid_addresses[mode], MUS_START_VOLUME);
+#else
     if (mode) sid_setup(mus_sid(1), MUS_START_VOLUME);
+#endif
     meter_tracks = tracks;
     meter_tick = 0;
     memset(meter_level, 0, sizeof(meter_level));
@@ -245,8 +269,6 @@ unsigned char mus_audio_start(unsigned char mode, unsigned char tracks)
     meter_spacing = 1;
     meter_x = 8;
 #else
-    memset(mute_mask, 255, sizeof(mute_mask));
-    memset(voice_control, 0, sizeof(voice_control));
     krnl_tui_clear();
     mus_draw(0, 0, 79, KRNL_TUI_ACCENT | 0x80, TXT_MUS_PLAY_TITLE);
     mus_draw(8, 3, 20, KRNL_TUI_TEXT, mus_sound_name(mode));
@@ -269,6 +291,10 @@ unsigned char mus_audio_frame(void)
     char bar[METER_WIDTH + 1];
     unsigned char i, last, level, low, width, style;
 
+#ifdef MUS_PLAYER
+    /* Keep stereo events in sync even while the second output is disabled. */
+    if (sound_mode) memcpy((void*)sid_addresses[sound_mode], sid2_image, 25);
+#endif
     next_frame();
     i = meter_tick;
     if (++meter_tick == meter_tracks) meter_tick = 0;
@@ -278,9 +304,7 @@ unsigned char mus_audio_frame(void)
         level = meter_peak[i];
     }
     if (meter_peak[i]) meter_peak[i] -= 3;
-#ifndef MUS_PLAYER
     level &= mute_mask[i];
-#endif
     if (last != level) {
         style = meter_colors[i];
         if (last < level) {
@@ -297,23 +321,37 @@ unsigned char mus_audio_frame(void)
         mus_draw(meter_x + low, meter_y + i * meter_spacing, width, style, bar);
     }
     mus_call(KRNL_KEY_POLL);
-#ifndef MUS_PLAYER
+#ifdef MUS_PLAYER
+    if (KRNL_REQUEST.result == CH_F7) {
+        for (i = 0; i < 3; ++i) mus_sid(0)[7 * i + 4] = 0;
+        if (sound_mode) sid_setup((volatile unsigned char*)sid_addresses[sound_mode], 0);
+        i = mus_sid_menu();
+        if (i && meter_tracks == 6) sound_mode = i - 1;
+        for (i = 0; i < 3; ++i) mus_control(i, voice_control[i]);
+        mus_draw(sizeof(TXT_MUS_PLAY_TITLE) + 1, meter_y - 2, 4, KRNL_TUI_TEXT, mus_sound_name(sound_mode));
+        return 0;
+    }
+#endif
     i = KRNL_REQUEST.result - '1';
     if (i < meter_tracks) {
         mute_mask[i] ^= 255;
         mus_control(i, voice_control[i]);
-    }
+#ifdef MUS_PLAYER
+        mus_draw(meter_x - 2, meter_y + i * meter_spacing, 1, KRNL_TUI_TEXT, mute_mask[i] ? " " : "M");
 #endif
+        return 0;
+    }
     return KRNL_REQUEST.result == 27 || KRNL_REQUEST.result == 3;
 }
 
 void mus_audio_stop(void)
 {
     sid_setup(mus_sid(0), 0);
-    if (sound_mode) sid_setup(mus_sid(1), 0);
 #ifdef MUS_PLAYER
+    if (sound_mode) sid_setup((volatile unsigned char*)sid_addresses[sound_mode], 0);
     mus_draw(0, lyric_y + 1, 0, KRNL_TUI_TEXT, "");
 #else
+    if (sound_mode) sid_setup(mus_sid(1), 0);
     krnl_tui_clear();
 #endif
 }

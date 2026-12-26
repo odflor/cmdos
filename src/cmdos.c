@@ -72,14 +72,12 @@ static void directory_error(unsigned char error, const char* action)
 
 static unsigned char make_program_name(const char* requested, char* name)
 {
-    unsigned int length = (unsigned int)strlen(requested);
-
     if (!krnl_valid_filename(requested)) {
         return 1;
     }
     strcpy(name, requested);
-    if (!strrchr(name, '.')) {
-        if (length + 4 > KRNL_FILENAME_MAX) {
+    if (!(shell_run_flags & KRNL_RUN_EXACT) && !strrchr(name, '.')) {
+        if (strlen(name) > KRNL_FILENAME_MAX - 4) {
             return 1;
         }
         strcat(name, ".cmd");
@@ -300,6 +298,7 @@ static unsigned char run_requested(void)
     unsigned char prg, found;
     struct cmdosk_batch_frame* frame;
 
+    if (shell_run_flags & KRNL_RUN_EXACT) { system_root = 0; goto ready; }
     if (make_program_name(shell_name, name)) {
         cputs(shell_run_flags & KRNL_RUN_IMPLICIT ?
               TXT_BAD_COMMAND : TXT_BAD_NAME);
@@ -346,6 +345,7 @@ search:
             return 0;
         }
     }
+ready:
     cmdp_arguments = shell_arguments;
     return 1;
 }
@@ -387,6 +387,7 @@ unsigned char krnl_shell_dispatch(void)
         if (KRNL_REQUEST.operation == KRNL_CHAIN_RESTORE) {
             if (chain_pending == CHAIN_RETURN) {
                 memcpy(KRNL_REQUEST.data, chain_state, KRNL_BUFFER_SIZE);
+                KRNL_REQUEST.x = (unsigned char)last_exit_code;
                 KRNL_REQUEST.result = 1;
             }
             return 1;

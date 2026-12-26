@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include "../lib/tui.h"
 #include "../kernel/filename.h"
+#include "basic-code.h"
 
 #define R KRNL_REQUEST
 #define DATA ((char*)R.data)
@@ -342,25 +343,82 @@ close:
     call(KRNL_DISK_CLOSE);
 }
 
-/* The kernel reloads NAVI after the child releases Bank 1. */
-static unsigned char launch(Entry* e,unsigned char edit)
+enum { AS_CANCEL, AS_CMDP, AS_BASIC, AS_C64, AS_C128, AS_EDIT, AS_SOURCE, AS_PLAY };
+
+static unsigned char run_as(Entry* e)
 {
-    const char* ext=strrchr(e->name,'.');
+    static const char* const items[]={" CMDP"," BASIC"," C64"," C128"};
+    unsigned char h,n,i,k,s=0,known;
+    if (e->type!=CBM_T_PRG) {
+        status=" Select a PRG to run.";
+        return AS_CANCEL;
+    }
+    R.y=pos.drive;
+    R.style=CBM_T_PRG;
+    strcpy(DATA,e->name);
+    call(KRNL_DISK_READ_OPEN);
+    h=R.x;
+    if (!h) { status=" Cannot open PRG."; return AS_CANCEL; }
+    R.x=h;
+    R.count=16;
+    n=call(KRNL_DISK_READ);
+    known=(n==16 && !memcmp(DATA,"\x43\x4d\x44\x50\x01",5)) ||
+          (n>=BASIC_HEADER_SIZE && !memcmp(DATA,BASIC_HEADER,BASIC_HEADER_SIZE));
+    R.x=h;
+    R.count=0;
+    if (call(KRNL_DISK_CLOSE) || n>16) {
+        status=" Cannot read PRG.";
+        return AS_CANCEL;
+    }
+    /* The kernel dispatches both recognized headers, including p-code. */
+    if (known) return AS_CMDP;
+    krnl_tui_box(25,7,30,10,"Run as"," Up/Down   Enter   Esc");
+    paint(27,9,26,GOLD,e->name);
+    for (;;) {
+        for (i=0;i<4;++i) paint(27,11+i,26,i==s ? HOT : GOLD,items[i]);
+        k=key();
+        if (!k || k==CH_ESC) return AS_CANCEL;
+        if (k==CH_ENTER) return AS_CMDP+s;
+        if (k==CH_CURS_DOWN) s=(s+1)&3;
+        if (k==CH_CURS_UP) s=(s+3)&3;
+    }
+}
+
+/* The kernel reloads NAVI after the child releases Bank 1. */
+static unsigned char launch(Entry* e,unsigned char mode)
+{
+    static const char* const tools[]={"basrun.cmd","run64.cmd","run128.cmd","edit.cmd","basic.cmd","play.cmd"};
     char* arg=DATA+KRNL_SHELL_ARGUMENT_OFFSET;
-    if (!edit && (e->type!=CBM_T_PRG || !ext ||
-        (stricmp(ext,".cmd") && stricmp(ext,".prg")) ||
-        !stricmp(e->name,"navi.cmd"))) {
-        status=" Choose a CMDP or CMD-OS BASIC program.";
+    const char* ext=strrchr(e->name,'.');
+    if (!mode) {
+        if (ext && !stricmp(ext,".mus") && (e->type==CBM_T_SEQ || e->type==CBM_T_PRG))
+            mode=AS_PLAY;
+        else if (e->type==CBM_T_SEQ)
+            mode=ext && !stricmp(ext,".bas") ? AS_SOURCE : AS_EDIT;
+        else mode=run_as(e);
+    }
+    if (!mode) return 0;
+    if (mode==AS_CMDP && !stricmp(e->name,"navi.cmd")) {
+        status=" NAVI is already running.";
+        return 0;
+    }
+    if (!pos.drive && (mode==AS_C64 || mode==AS_C128)) {
+        status=" Native programs require an IEC drive.";
         return 0;
     }
     memset(DATA,0,128);
     memcpy(DATA,&pos,sizeof(pos));
     call(KRNL_CHAIN_SAVE);
-    R.y=edit ? SYSTEM_DEVICE : pos.drive;
-    R.style=edit ? KRNL_RUN_SYSTEM : KRNL_RUN_EXPLICIT;
-    strcpy(DATA,edit ? "edit.cmd" : e->name);
     *arg=0;
-    if (edit) {
+    if (mode==AS_CMDP) {
+        R.y=pos.drive;
+        R.style=KRNL_RUN_EXPLICIT|KRNL_RUN_EXACT;
+        strcpy(DATA,e->name);
+    } else {
+        R.y=SYSTEM_DEVICE;
+        R.style=KRNL_RUN_SYSTEM;
+        strcpy(DATA,tools[mode-AS_BASIC]);
+        if (mode==AS_BASIC) { strcpy(arg,"/exact "); arg+=7; }
         strcpy(arg,"A:\"");
         arg[0]=letter(pos.drive);
         strcat(arg,e->name);
@@ -414,6 +472,7 @@ int main(void)
     pos.drive=R.y;
     if (!strcmp(DATA,"@resume")) {
         if (!call(KRNL_CHAIN_RESTORE)) return 1;
+        if (R.x) status=" Program returned an error.";
         memcpy(&pos,DATA,sizeof(pos));
         for (k=0;k<7;++k) pos.path[k][16]=0;
         if (pos.depth>7 || (pos.drive && (pos.drive<8 || pos.drive>11))) return 1;
@@ -465,9 +524,9 @@ int main(void)
         else if (k==CH_ENTER && (pos.tree || e->image)) navigate(e);
         else if (pos.tree) status=" Enter opens a folder. F6 removes an empty folder.";
         else if (k==CH_F5) copy_file(e);
-        else if ((k==CH_ENTER || k==CH_F3) && e->type==CBM_T_SEQ) view(e);
+        else if (k==CH_F3 && e->type==CBM_T_SEQ) view(e);
         else if (k==CH_F4 && e->type==CBM_T_SEQ) {
-            if (launch(e,1)) return 0;
+            if (launch(e,AS_EDIT)) return 0;
         } else if (k==CH_ENTER) {
             if (launch(e,0)) return 0;
         } else status=" Select a SEQ file to view or edit.";

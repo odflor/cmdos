@@ -35,7 +35,7 @@ In VICE, mount `build/cmd-os.d71` on the 1571 at device 8 and use the 80-column 
 
 ### NAVI file manager
 
-Type `navi` or `navi .` for the current folder, or `navi B:.` for the current folder on B:. Keep `navi.cmd` and `edit.cmd` in the system root. The left pane shows the current branch and its child folders. The right pane shows files and their sizes in disk blocks (bytes on M:). Use Tab or Right to switch panes, Up/Down to select, Ctrl+U/D to page, Enter to open and Left to go up. R refreshes the directory. Esc closes a dialog or leaves NAVI.
+Type `navi` or `navi .` for the current folder, or `navi B:.` for the current folder on B:. Keep NAVI and its associated applications in the system root. The left pane shows the current branch and its child folders. The right pane shows files and their sizes in disk blocks (bytes on M:). Use Tab or Right to switch panes, Up/Down to select, Ctrl+U/D to page, Enter to open and Left to go up. R refreshes the directory. Esc closes a dialog or leaves NAVI.
 
 | Key | Action |
 | --- | --- |
@@ -47,7 +47,7 @@ Type `navi` or `navi .` for the current folder, or `navi B:.` for the current fo
 | F6 | Delete the selected file or remove an empty folder. Confirm with Y. |
 | F7 | Open the action menu. |
 
-Enter on a CMDP (`.cmd`) or CMD-OS BASIC program (`.prg`) runs it and reloads NAVI when it exits. This works without expanded memory. Native programs launched outside CMD-OS cannot return through this mechanism.
+Enter opens .mus files (PRG or SEQ) in PLAY, .bas sources in BASIC and other SEQ text in EDIT. Compiled BASIC programs run through BASRUN. NAVI recognizes CMDP and CMD-OS BASIC by their headers, even without an extension. For other PRG files, choose **CMDP**, **BASIC** (BASRUN), **C64** (RUN64) or **C128** (RUN128) with Up/Down and Enter. Esc cancels. Choosing a format does not convert the file. CMD-OS programs return to NAVI without requiring expanded memory. Native programs require an IEC drive and leave CMD-OS.
 
 Folder and image navigation is shared across CMD-OS. Press **Left** at an empty shell prompt or type `CD ..` to go up one level or leave an image. On IEC drives, Enter on an IMG entry in NAVI or an `@` entry in an Open or Save list requests a mount with CD. File filters keep folders and mountable images visible. After a successful CD to a recognized image (including D64, D71 and D81), the kernel exposes a flat directory to DIR, NAVI and the file dialogs. Left requests a return to the parent. B:. refers to the mounted disk while it is selected. Detection uses the last successful CD through CMD-OS and cannot track external image changes.
 
@@ -94,7 +94,7 @@ Store a batch file as SEQ with a `.bat` extension and run it by name or with `RU
 
 - `RUN128 A:program.prg` exits CMD-OS and starts a native PRG in C128 mode with BASIC 7.
 - `RUN64 B:program.prg` exits CMD-OS, switches to C64 mode, and starts the PRG with BASIC V2 available. Use the 40-column video output for this mode.
-- `COMPOSE [song]` opens the Bank 1 tracker with a 512-row grid and three voices by default. Select a second SID address under **F7 → Song → SID output** before opening a stereo song with F1. `PLAY [drive:]song[.mus] [sid]` plays historical SIDPlayer files from Bank 1 with synchronized subtitles and one meter per voice. See the [COMPOSE and PLAY manual](doc/compose-play.md) for stereo SID setup and editing controls.
+- `COMPOSE [song]` opens the Bank 1 tracker with a 512-row grid and three voices by default. Select a second SID address under **F7 → Song → SID output** before opening a stereo song with F1. `PLAY [drive:]song[.mus] [sid]` plays historical SIDPlayer files from Bank 1 with synchronized subtitles and one meter per voice. Press 1–6 to toggle voices and F7 to select the second SID during playback. See the [COMPOSE and PLAY manual](doc/compose-play.md) for stereo SID setup and editing controls.
 - `BASIC [source.bas]` opens the Bank 1 editor and compiler. **Run → Compile** (**Ctrl+B**) writes a p-code `.prg`. **Run → Run** (**Ctrl+R**) writes it first and then executes it. From the shell, use `BASRUN program.prg`, `RUN program.prg` or the bare name. See the [BASIC manual and sample games](doc/basic.md).
 - `RUN` recognizes CMD-OS BASIC p-code and launches it through BASRUN while staying in CMD-OS. From `B:`, `A:COMPOSE song` launches COMPOSE from `A:` and leaves `B:` as the active drive. Prefixes also work with explicit commands such as `RUN B:program.prg`.
 - `RUN128` and `RUN64` accept `BASIC` to force BASIC or a decimal machine-code entry address. Put native filenames with spaces in quotes, as in `RUN64 B:"my game.prg"`. If sessions are suspended, press Esc to cancel the exit.

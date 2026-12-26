@@ -37,6 +37,9 @@ if ($status) {
     if ($LASTEXITCODE -ne 0) {
         throw 'No se pudieron preparar los cambios.'
     }
+    # Keep both identities consistent across development machines.
+    $env:GIT_AUTHOR_NAME = $env:GIT_COMMITTER_NAME = 'Oscar Flor'
+    $env:GIT_AUTHOR_EMAIL = $env:GIT_COMMITTER_EMAIL = 'oflor@yahoo.com'
     git commit -m $Mensaje
     if ($LASTEXITCODE -ne 0) {
         throw 'No se pudo crear el commit.'

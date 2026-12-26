@@ -227,8 +227,8 @@ foreach ($app in 'edit', 'compose', 'basic', 'basrun', 'play', 'navi') {
         $appFlags = @('-D', 'CMDOS_BASIC_EDITOR')
         $extraSources += @((Join-Path $projectRoot 'src\apps\basic-compile.c'), (Join-Path $projectRoot 'src\apps\basic-vm.c'))
     } elseif ($app -eq 'play') {
-        $extraSources = @($musicSource, $sidplayerSource)
-        $appFlags = @('-D', 'MUS_PLAYER')
+        $extraSources = @($musicSource, $sidplayerSource, $tuiDialogs, $tuiMenus[0])
+        $appFlags = @('-Or', '-D', 'MUS_PLAYER', '-D', 'CMDOS_DISPLAY_BOX')
         $linkFlags = @('-Wl', '-D,__STACKSIZE__=0x0200')
         $packageFlags.KeepScreen = $true
     } else {

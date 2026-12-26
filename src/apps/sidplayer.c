@@ -8,7 +8,7 @@
 
 /* Raw files remain data. Neither the PRG load word nor voice bytes are executed. */
 #ifdef MUS_PLAYER
-#define SID_FILE_SPACE (33536u)
+#define SID_FILE_SPACE ((30u * 1024u + 768u))
 #else
 #define SID_FILE_SPACE (12u * 1024u)
 #endif
@@ -303,7 +303,7 @@ void sidplayer_play(unsigned char mode)
 #endif
     filter_route[0] = filter_route[1] = 0;
     chip_command(0, 0, 0);
-    if (mode) chip_command(1, 0, 0);
+    if (mode || tracks == 6) chip_command(1, 0, 0);
     do {
         ticks = 1;
         if (fps == 50) {

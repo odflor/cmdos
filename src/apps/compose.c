@@ -389,13 +389,10 @@ static unsigned char select_option(unsigned char waveform)
 {
     static const unsigned char wave_menu[] =
         "\x01\x1e\x04" TXT_MUS_TRI "\0" TXT_MUS_SAW "\0" TXT_MUS_PULSE "\0" TXT_MUS_NOISE;
-    static const unsigned char sid_menu[] =
-        "\x01\x1e\x09" TXT_MUS_NO_SECOND_SID "\0d420\0d440\0d460\0d480\0d4a0\0d4c0\0d4e0\0de00";
-
+    if (!waveform) return mus_sid_menu();
     KRNL_REQUEST.y = 5;
     KRNL_REQUEST.style = 24;
-    if (waveform) tui_menu(wave_menu, sizeof(wave_menu), TXT_MUS_WAVE_TITLE);
-    else tui_menu(sid_menu, sizeof(sid_menu), TXT_MUS_SID_TITLE);
+    tui_menu(wave_menu, sizeof(wave_menu), TXT_MUS_WAVE_TITLE);
     return KRNL_REQUEST.result;
 }
 
