@@ -14,6 +14,7 @@
     "\r\n" \
     "CLS clears the screen. VER shows the version.\r\n" \
     "MEM shows Bank 0. Enter shows Bank 1. Esc returns to the shell.\r\n" \
+    "F7 opens menus. Ctrl+W exits NAVI, EDIT, BASIC and COMPOSE. Esc closes menus.\r\n" \
     "Unknown PRG in NAVI: Enter, choose CMDP/BASIC/C64/C128 or Esc to cancel.\r\n" \
     "NAVI Enter opens text in EDIT, .bas in BASIC and .mus in PLAY. F3 views SEQ.\r\n" \
     "CD .. or Left at an empty prompt goes up or leaves an image.\r\n" \
@@ -39,6 +40,9 @@
     "  IEC DOS validation can discard files that were left open.\r\n" \
     "Names: 16 PETSCII characters. Quote spaces, underscores and symbols.\r\n" \
     "Example: COPY B:\"my_file.txt\" M:\"my file.txt\"\r\n" \
+    "NAVI: Space marks/unmarks a file. Ctrl+A marks all. Ctrl+L clears marks.\r\n" \
+    "F5 copies marked files. F6 deletes them after confirmation.\r\n" \
+    "In Folders, F5 copies a tree to another IEC drive with folder support.\r\n" \
     "* matches several characters. ? matches one character.\r\n"
 
 #define HELP_PROGRAMS \

@@ -92,7 +92,7 @@ static unsigned int choose_session(unsigned char from_app, unsigned char discard
     }
     for (slot = 0; slot < reu_slots; ++slot) {
         if (!session_entry(slot) ||
-            (!discard && !krnl_swap_available(slot, KRNL_CONTEXT_SIZE))) continue;
+            (!discard && !krnl_swap_available(slot))) continue;
         if (count == 17) break;
         targets[count++] = slot;
     }
@@ -154,7 +154,7 @@ void krnl_session_boot_notice(void)
 
     if (!mounted) return;
     for (slot = 0; slot < reu_slots; ++slot) {
-        if (session_entry(slot) && krnl_swap_available(slot, KRNL_CONTEXT_SIZE)) {
+        if (session_entry(slot) && krnl_swap_available(slot)) {
             cputs(TXT_SESSION_RECOVERABLE);
             return;
         }
@@ -206,7 +206,7 @@ void krnl_session_suspend(void)
         if (!krnl_reu_find(name)) {
             krnl_bank1_capture_context();
             cmdosk_context[KRNL_CONTEXT_DEVICE] = KRNL_REQUEST.device;
-            if (!krnl_swap_save(name, cmdosk_context, KRNL_CONTEXT_SIZE, active_ram_size)) {
+            if (!krnl_swap_save(name, active_ram_size)) {
                 pending_target = target;
                 bank1_suspend_pending = 1;
                 return;
@@ -230,7 +230,7 @@ static void resume_session(unsigned int slot)
     if (length < 2 || length > sizeof(active_root)) return;
 
     krnl_bank1_prepare(8);
-    if (krnl_swap_restore(name, cmdosk_context, KRNL_CONTEXT_SIZE, &active_ram_size) ||
+    if (krnl_swap_restore(name, &active_ram_size) ||
         cmdosk_context[1] != 0x4e) {
         krnl_bank1_finish();
         krnl_tui_reset();

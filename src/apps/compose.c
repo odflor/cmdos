@@ -12,7 +12,7 @@
 #define ESCAPE 27
 #define GRID_HEIGHT 16
 #define ACTION_NEW 1
-#define ACTION_EXIT 2
+#define ACTION_EXIT TUI_KEY_EXIT
 #define ACTION_HELP 3
 #define ACTION_ABOUT 4
 #define ACTION_SAVE_AS 5
@@ -439,6 +439,7 @@ int main(void)
         }
         value = KRNL_REQUEST.result;
         action = value == CH_F7 ? menu() : 0;
+        if (value == TUI_KEY_EXIT) action = ACTION_EXIT;
         if (action == ACTION_EXIT && discard()) break;
         if (action == ACTION_NEW && discard()) {
             mus_new(&song);

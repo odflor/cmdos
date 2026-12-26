@@ -58,6 +58,11 @@ void tui_menu(const unsigned char* definition, unsigned int size, const char* ti
         for (;;) {
             key=tui_application_key();
             if (KRNL_REQUEST.count==KRNL_SESSION_RESUMED) return;
+            /* The last action in the first group is Exit in every main menu. */
+            if (!title && key==TUI_KEY_EXIT) {
+                KRNL_REQUEST.result=definition[1];
+                return;
+            }
             if (key==CH_ENTER || key==10 || key==CH_ESC ||
                 (groups>1 && (key==CH_CURS_LEFT || key==CH_CURS_RIGHT))) break;
             if (key!=CH_CURS_UP && key!=CH_CURS_DOWN) continue;

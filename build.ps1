@@ -215,7 +215,7 @@ foreach ($app in 'edit', 'compose', 'basic', 'basrun', 'play', 'navi') {
     $packageFlags = @{}
     $source = Join-Path $projectRoot "src\apps\$app.c"
     if ($app -eq 'navi') {
-        $extraSources = @($tuiDialogs)
+        $extraSources = @($tuiDialogs, $tuiMenus[0])
         $appFlags = @('-D', 'CMDOS_DISPLAY_BOX', "-DSYSTEM_DEVICE=$systemDevice")
     } elseif ($app -eq 'compose') {
         $extraSources += @($musicSource, $sidplayerSource)

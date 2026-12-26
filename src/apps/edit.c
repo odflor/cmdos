@@ -37,12 +37,17 @@ static char compile_status[40];
 #endif
 #define NO_SELECTION 0xffffu
 #define COLUMNS KRNL_TUI_WIDTH
-#define CACHE_VALID (COLUMNS + 1)
+/* Cache the prefix plus the full length. Uncached tails are always painted. */
+#ifdef CMDOS_BASIC_EDITOR
+#define CACHE_VALID 80
+#else
+#define CACHE_VALID 24
+#endif
 #define DOCUMENT_TOP 1
 #define ROWS 21
 #define FILENAME_MAX 16
 #define ESCAPE 27
-#define MENU_EXIT 240
+#define MENU_EXIT TUI_KEY_EXIT
 #define MENU_NEW 241
 #define MENU_SAVE_AS 242
 #define MENU_HELP 243
@@ -63,18 +68,11 @@ static unsigned char dirty;
 static unsigned char active_device, document_device, file_device;
 static unsigned char fast_edit, edit_y;
 static unsigned int edit_row, edit_end;
-#ifdef CMDOS_BASIC_EDITOR
 #define STATUS_ROW 22
 #define SIZE_ROW 23
 #define CURSOR_ONLY 2
-static char screen[SIZE_ROW + 1][COLUMNS + 2];
-static unsigned int displayed_size;
-static unsigned char displayed_dirty, displayed_mark;
-static const char* displayed_status;
-#else
-static char screen[ROWS + 1][COLUMNS + 2];
-#endif
-static unsigned char marked_from[24], marked_to[24];
+static char screen[ROWS + 1][CACHE_VALID + 1];
+static unsigned char marked_to[24];
 static char filename[FILENAME_MAX + 1];
 static unsigned char document[CAPACITY];
 static unsigned int selection = NO_SELECTION;
@@ -101,27 +99,19 @@ static void draw(unsigned char x, unsigned char y, unsigned char width,
 static void draw_row(unsigned char x, unsigned char y, unsigned char width,
                      unsigned char style, const char* text)
 {
-    unsigned char first, last, old_length, new_length;
-    char* old = screen[y];
-
-    if (!old[CACHE_VALID] || strcmp(old, text) != 0) {
-        first = 0;
-        last = width;
-        if (old[CACHE_VALID]) {
-            old_length = strlen(old);
-            new_length = strlen(text);
-            last = old_length > new_length ? old_length : new_length;
-            while (first < last && old[first] == text[first]) {
-                ++first;
-            }
-            while (new_length == old_length && last > first && old[last - 1] == text[last - 1]) {
-                --last;
-            }
-        }
-        draw(x + first, y, last - first, style, text + first);
-        strcpy(old, text);
-        old[CACHE_VALID] = 1;
+    unsigned char first=0, n=strlen(text), last=width;
+    char* old=screen[y==SIZE_ROW ? 0 : y];
+    unsigned char prior=old[CACHE_VALID];
+    if (prior) {
+        --prior;
+        last=prior>n ? prior : n;
+        while (first<last && first<CACHE_VALID && old[first]==text[first]) ++first;
+        if (last<=CACHE_VALID && prior==n)
+            while (last>first && old[last-1]==text[last-1]) --last;
     }
+    if (last>first) draw(x+first,y,last-first,style,text+first);
+    strncpy(old,text,CACHE_VALID);
+    old[CACHE_VALID]=n+1;
 }
 
 static unsigned int length(void)
@@ -157,7 +147,6 @@ static void move_to(unsigned int position)
 
 static unsigned int row_end(unsigned int start)
 {
-#ifdef CMDOS_BASIC_EDITOR
     unsigned int size = length();
     unsigned int count, before_gap;
     const unsigned char* found;
@@ -175,15 +164,6 @@ static unsigned int row_end(unsigned int start)
     if (!count) return start;
     found = memchr(document + start + (tail - head), CH_ENTER, count);
     return found ? found - document - (tail - head) : start + count;
-#else
-    unsigned int end = start;
-    unsigned int size = length();
-
-    while (end < size && end - start < COLUMNS && byte_at(end) != CH_ENTER) {
-        ++end;
-    }
-    return end;
-#endif
 }
 
 static unsigned char next_row(unsigned int* start)
@@ -197,63 +177,50 @@ static unsigned char next_row(unsigned int* start)
     return 1;
 }
 
-static unsigned int cursor_row(unsigned int start, unsigned int* previous)
+/* All bytes before the cursor are contiguous. A soft wrap always spans
+   COLUMNS bytes. At a hard break only the preceding logical line matters. */
+static unsigned int previous_row(unsigned int row)
 {
-    unsigned int row = start;
-    unsigned int next = row;
-
-    *previous = start;
-    while (next_row(&next) && next <= head) {
-        *previous = row;
-        row = next;
-    }
-    return row;
+    unsigned int start;
+    if (!row) return 0;
+    if (document[row-1] != CH_ENTER) return row-COLUMNS;
+    start = --row;
+    while (start && document[start-1] != CH_ENTER) --start;
+    if (start == row) return start;
+    return row - 1 - (row - start - 1) % COLUMNS;
 }
 
-static void vertical(unsigned char down)
+static void vertical(unsigned char down, unsigned char count)
 {
-    unsigned int previous, row, destination, column, end;
-
-    row = cursor_row(head < top ? 0 : top, &previous);
-    if (!down && row == previous && row != 0) {
-        row = cursor_row(0, &previous);
-    }
-    column = head - row;
-    destination = down ? row : previous;
-    if (down ? !next_row(&destination) : row == 0) {
-        return;
-    }
-    end = row_end(destination);
-    if (end - destination > column) {
-        end = destination + column;
-    } else if (end < length() && byte_at(end) != CH_ENTER) {
-        --end; /* The wrap position belongs to the following row. */
-    }
-    move_to(end);
-}
-
-static void page(unsigned char down)
-{
-    unsigned char rows = ROWS;
-    unsigned int before;
-#ifdef CMDOS_BASIC_EDITOR
-    unsigned int previous, current, seek = 0;
-    unsigned char visible_row = edit_y - DOCUMENT_TOP;
-#endif
+    unsigned int row = edit_row, end;
+    unsigned char column = head - edit_row;
+    unsigned char page = count != 1;
+    unsigned char y = edit_y;
 
     do {
-        before = head;
-        vertical(down);
-    } while (head != before && --rows);
-#ifdef CMDOS_BASIC_EDITOR
-    current = cursor_row(0, &previous);
-    top = 0;
-    while (seek < current) {
-        next_row(&seek);
-        if (visible_row) --visible_row;
-        else next_row(&top);
+        if (down) {
+            if (!next_row(&row)) break;
+        } else row = previous_row(row);
+    } while (--count && row);
+    if (row == edit_row) return;
+    end = row_end(row);
+    if (page || (down ? y == ROWS : y == DOCUMENT_TOP)) {
+        /* Scroll in blocks so held arrows do not repaint on every key. */
+        if (!page) y = down ? ROWS-6 : DOCUMENT_TOP+6;
+        page = y; /* Desired cursor row after repositioning the viewport. */
+    } else if (selection == NO_SELECTION && screen[y][CACHE_VALID]) {
+        edit_y += down ? 1 : -1;
+        fast_edit = CURSOR_ONLY;
     }
-#endif
+    edit_row = row;
+    edit_end = end;
+    if (end-row > column) end = row+column;
+    else if (end < length() && byte_at(end) != CH_ENTER) --end;
+    move_to(end);
+    if (page) {
+        top = row;
+        while (--page && top) top = previous_row(top);
+    }
 }
 
 static void clipboard_call(unsigned char op, unsigned int offset, unsigned char count)
@@ -335,63 +302,55 @@ static void render_line(unsigned int row, unsigned int end, unsigned char y)
             right = (last < end ? last : end) - row;
         }
     }
-    while (row < end) {
-        value = byte_at(row++);
-        line[i++] = printable(value) ? value : '.';
+    /* Walk the two spans without indexing through byte_at for every byte. */
+    {
+        register const unsigned char* p = document + row;
+        if (row > head && row < end) p += tail - head;
+        while (row < end) {
+            if (row++ == head) p = document + tail;
+            value = *p++;
+            line[i++] = printable(value) ? value : '.';
+        }
     }
     line[i] = 0;
     if (!right && !marked_to[y]) {
         draw_row(0, y, COLUMNS, KRNL_TUI_TEXT, line);
-    } else if (!cached[CACHE_VALID] || left != marked_from[y] ||
-               right != marked_to[y] || strcmp(cached, line)) {
+    } else {
         if (left) draw(0, y, left, KRNL_TUI_TEXT, line);
         if (right) draw(left, y, right - left, KRNL_TUI_TEXT | REVERSE, line + left);
         if (right < COLUMNS)
             draw(right, y, COLUMNS - right, KRNL_TUI_TEXT, line + right);
-        strcpy(cached, line);
-        cached[CACHE_VALID] = 1;
-        marked_from[y] = left;
+        cached[CACHE_VALID] = 0;
         marked_to[y] = right;
     }
 }
 
 static void render_document(void)
 {
-    unsigned int current, previous, edge, row, end;
-    unsigned char i, y;
+    unsigned int row, end, size = length();
+    unsigned char y;
 
-    current = cursor_row(head < top ? 0 : top, &previous);
-    if (current < top) {
-        top = current;
+    /* Find the cursor's visual row from the local line, even after a jump. */
+    row = head;
+    while (row && document[row-1] != CH_ENTER) --row;
+    if (head != row) {
+        unsigned int span = head-row;
+        if (head == size || document[tail] == CH_ENTER) --span;
+        row += span / COLUMNS * COLUMNS;
     }
-    edge = top;
-    for (i = 1; i < ROWS && next_row(&edge); ++i) {
-    }
-    while (edge < current) {
-        next_row(&top);
-        next_row(&edge);
-    }
-
+    edit_row = row;
+    if (row < top) top = row;
+    for (y=1; y<ROWS && row>top; ++y) row=previous_row(row);
+    if (row>top) top=row;
     row = top;
-    for (y = DOCUMENT_TOP; y < DOCUMENT_TOP + ROWS; ++y) {
+    for (y=DOCUMENT_TOP; y<=ROWS; ++y) {
         end = row_end(row);
-        render_line(row, end, y);
-        if (row == current) {
-            edit_row = row;
-            edit_end = end;
-            edit_y = y;
+        render_line(row,end,y);
+        if (row==edit_row) {
+            edit_end=end;
+            edit_y=y;
         }
-#ifdef CMDOS_BASIC_EDITOR
-        if (end < length()) {
-            row = end + (byte_at(end) == CH_ENTER);
-        } else {
-            row = length() + 1;
-        }
-#else
-        if (!next_row(&row)) {
-            row = length() + 1;
-        }
-#endif
+        row = end<size ? end+(byte_at(end)==CH_ENTER) : size+1;
     }
 }
 
@@ -399,63 +358,40 @@ static void render(void)
 {
     char line[79];
     unsigned int column;
-#ifdef CMDOS_BASIC_EDITOR
     unsigned int size = length();
     unsigned char marked = selection != NO_SELECTION;
 
     if (fast_edit == 1) {
         render_line(edit_row, edit_end, edit_y);
     } else if (!fast_edit) {
-#else
-    if (fast_edit) {
-        edit_end = row_end(edit_row);
-        render_line(edit_row, edit_end, edit_y);
-    } else {
-#endif
         if (!screen[0][CACHE_VALID]) {
             draw(0, 0, 79, KRNL_TUI_ACCENT | REVERSE, EDIT_BAR);
             screen[0][CACHE_VALID] = 1;
         }
         render_document();
     }
-#ifdef CMDOS_BASIC_EDITOR
-    if (!fast_edit || !screen[STATUS_ROW][CACHE_VALID] || displayed_status != status) {
+    if (!fast_edit) {
         strcpy(line, TXT_EDIT_FILENAME);
         strcat(line, filename[0] ? filename : TXT_EDIT_UNNAMED);
         strcat(line, "  |  ");
         strcat(line, status);
-        draw_row(0, STATUS_ROW, 79, KRNL_TUI_ACCENT | REVERSE, line);
-        displayed_status = status;
+        draw(0, STATUS_ROW, 79, KRNL_TUI_ACCENT | REVERSE, line);
     }
-    if (!screen[SIZE_ROW][CACHE_VALID] || displayed_size != size ||
-        displayed_dirty != dirty || displayed_mark != marked) {
+    if (fast_edit != CURSOR_ONLY) {
         strcpy(line, dirty ? TXT_EDIT_DIRTY : "  ");
         utoa(size, line + strlen(line), 10);
-        strcat(line, " / 12288");
+#ifdef CMDOS_BASIC_EDITOR
+        strcat(line, " / 8960");
+#else
+        strcat(line, " / 28160");
+#endif
         strcat(line, marked ? TXT_EDIT_SELECTED : " bytes");
         draw_row(0, SIZE_ROW, 79, KRNL_TUI_TEXT, line);
-        displayed_size = size;
-        displayed_dirty = dirty;
-        displayed_mark = marked;
     }
-#else
-    strcpy(line, TXT_EDIT_FILENAME);
-    strcat(line, filename[0] ? filename : TXT_EDIT_UNNAMED);
-    strcat(line, "  |  ");
-    strcat(line, status);
-    draw(0, 22, 79, KRNL_TUI_ACCENT | REVERSE, line);
-    strcpy(line, dirty ? TXT_EDIT_DIRTY : "  ");
-    utoa(length(), line + strlen(line), 10);
-    strcat(line, " / ");
-    utoa(CAPACITY, line + strlen(line), 10);
-    strcat(line, selection == NO_SELECTION ? " bytes" : TXT_EDIT_SELECTED);
-    draw(0, 23, 79, KRNL_TUI_TEXT, line);
-#endif
     column = head - edit_row;
     gotoxy(column < COLUMNS ? (unsigned char)column : COLUMNS - 1, edit_y);
 }
 
-#ifdef CMDOS_BASIC_EDITOR
 static void move_cursor(unsigned int position)
 {
     if (selection == NO_SELECTION && screen[edit_y][CACHE_VALID] &&
@@ -465,9 +401,7 @@ static void move_cursor(unsigned int position)
     }
     move_to(position);
 }
-#else
-#define move_cursor move_to
-#endif
+
 
 static void popup(const char* title, const char* message, const char* keys, unsigned char input)
 {
@@ -835,7 +769,6 @@ static void save_document(unsigned char save_as)
 static unsigned int compile_buffer(void (*progress)(void))
 {
     unsigned int size = basic_compile(byte_at, length(), compiled, progress);
-    screen[STATUS_ROW][CACHE_VALID] = 0;
     if (!size) {
         strcpy(compile_status, COMPILE_ERROR);
         utoa(basic_error_line, compile_status + strlen(compile_status), 10);
@@ -989,12 +922,10 @@ int main(void)
                 }
                 continue;
             }
-            if (value == MENU_EXIT) {
-                if (discard()) {
-                    return 0;
-                }
-                continue;
-            }
+        }
+        if (value == MENU_EXIT) {
+            if (discard()) return 0;
+            continue;
         }
         switch (value) {
 #ifdef CMDOS_BASIC_EDITOR
@@ -1012,8 +943,8 @@ int main(void)
             case CH_F8:
                 move_cursor(edit_end - (edit_end < length() && byte_at(edit_end) != CH_ENTER));
                 break;
-            case KEY_PAGE_UP: page(0); break;
-            case KEY_PAGE_DOWN: page(1); break;
+            case KEY_PAGE_UP: vertical(0, ROWS); break;
+            case KEY_PAGE_DOWN: vertical(1, ROWS); break;
             case HELP_KEY: show_help(0); break;
             case KEY_COPY: copy_selection(0); break;
             case KEY_CUT: copy_selection(1); break;
@@ -1021,11 +952,9 @@ int main(void)
             case CH_ESC: selection = NO_SELECTION; break;
             case 9:
                 if (tail - head >= 4) {
-#ifdef CMDOS_BASIC_EDITOR
                     fast_edit = selection == NO_SELECTION && screen[edit_y][CACHE_VALID] &&
                                 edit_end - edit_row < COLUMNS - 4;
                     if (fast_edit) edit_end += 4;
-#endif
                     memset(document + head, ' ', 4);
                     head += 4;
                     selection = NO_SELECTION;
@@ -1036,16 +965,14 @@ int main(void)
                 break;
             case CH_CURS_LEFT: if (head) move_cursor(head - 1); break;
             case CH_CURS_RIGHT: if (tail < CAPACITY) move_cursor(head + 1); break;
-            case CH_CURS_UP: vertical(0); break;
-            case CH_CURS_DOWN: vertical(1); break;
+            case CH_CURS_UP: vertical(0, 1); break;
+            case CH_CURS_DOWN: vertical(1, 1); break;
             case CH_DEL:
                 if (head) {
                     fast_edit = selection == NO_SELECTION &&
                                     screen[DOCUMENT_TOP][CACHE_VALID] &&
                                 head > edit_row && edit_end - edit_row < COLUMNS;
-#ifdef CMDOS_BASIC_EDITOR
                     if (fast_edit) --edit_end;
-#endif
                     --head;
                     selection = NO_SELECTION;
                     dirty = 1;
@@ -1058,9 +985,7 @@ int main(void)
                                     screen[DOCUMENT_TOP][CACHE_VALID] &&
                                     value != CH_ENTER && value != 10 &&
                                     edit_end - edit_row < COLUMNS - 1;
-#ifdef CMDOS_BASIC_EDITOR
                         if (fast_edit) ++edit_end;
-#endif
                         document[head++] = value == 10 ? CH_ENTER : value;
                         selection = NO_SELECTION;
                         dirty = 1;

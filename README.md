@@ -1,6 +1,6 @@
 # CMD-OS 1.5.0
 
-[Developer guidelines in Spanish](doc/lineamientos-cmd-os-es.md)
+[Developer guidelines](AGENTS.md) · [Lineamientos en español](AGENTS-es.md)
 
 [Illustrated user manual for release 1.0.0 (PDF)](doc/CMD-OS_1.0.0_User_Manual.pdf) · [HTML source](doc/CMD-OS_1.0.0_User_Manual.html)
 
@@ -35,17 +35,26 @@ In VICE, mount `build/cmd-os.d71` on the 1571 at device 8 and use the 80-column 
 
 ### NAVI file manager
 
-Type `navi` or `navi .` for the current folder, or `navi B:.` for the current folder on B:. Keep NAVI and its associated applications in the system root. The left pane shows the current branch and its child folders. The right pane shows files and their sizes in disk blocks (bytes on M:). Use Tab or Right to switch panes, Up/Down to select, Ctrl+U/D to page, Enter to open and Left to go up. R refreshes the directory. Esc closes a dialog or leaves NAVI.
+Type `navi` or `navi .` for the current folder, or `navi B:.` for the current folder on B:. Keep NAVI and its associated applications in the system root. The left pane shows the current branch and its child folders. The right pane shows files and their sizes in disk blocks (bytes on M:). Use Tab or Right to switch panes, Up/Down to select, Ctrl+U/D to page, Enter to open and Left to go up. R refreshes the directory. F7 opens Disk, File and Help. Disk → Exit closes NAVI. Use Left/Right to switch menus and Esc to close them. Ctrl+W exits NAVI, EDIT, BASIC and COMPOSE.
 
 | Key | Action |
 | --- | --- |
 | F1 | Cycle through detected drives. Each device keeps its working directory. |
 | F2 | Create a folder on a device that supports MD. |
-| F3 | Read a SEQ file. Space or Enter advances one page. Esc closes the viewer. |
+| F3 | View a SEQ file. Ctrl+U goes back one page, even at the end. Ctrl+D, Space or Enter advances. Esc closes the viewer. |
 | F4 | Open the selected SEQ file in EDIT. Use File → Exit to return. |
-| F5 | Copy a PRG, SEQ or USR file. F1 changes the destination drive. Edit the proposed name to make a copy in the same folder. Existing files are preserved. |
-| F6 | Delete the selected file or remove an empty folder. Confirm with Y. |
-| F7 | Open the action menu. |
+| Space | Toggle the asterisk on the current file. The bottom line shows the marked count. |
+| Ctrl+A / Ctrl+L | Mark all files in the loaded list / clear all marks. |
+| F5 | Copy the marked files or the current file. In the folder pane, copy the selected folder and its contents. F1 changes the destination drive. |
+| F6 | Delete marked files with one Y confirmation. Without marks, delete the current file. In the folder pane, remove only an empty folder. |
+| F7 | Open Disk for drives, folders and Exit, File for file actions and navigation, or Help for shortcuts and About. |
+| Ctrl+W | Exit NAVI. |
+
+**Copy a group.** In Files, mark the files with Space, press F5, select another drive with F1 and press Enter. NAVI keeps the filenames and uses the destination drive's current directory. To copy a single file under a new name on the same drive, clear all marks first. Refreshing or reloading a directory clears its marks.
+
+**Copy a folder.** Use Tab to select the folder pane, highlight a folder and press F5. Choose another IEC drive that supports directories. NAVI creates a new folder with the same name and copies its PRG, SEQ and USR files, subfolders and empty folders. M: and mounted disk images can receive individual files and groups of files but cannot contain folders. The folder tree must fit the 63-character path limit on both drives.
+
+Esc cancels before confirmation or stops between items. A conflict or error stops the operation. Existing files are preserved and existing folders are not merged. Completed copies and deletions remain in effect. Check the bottom line for the result.
 
 Enter opens .mus files (PRG or SEQ) in PLAY, .bas sources in BASIC and other SEQ text in EDIT. Compiled BASIC programs run through BASRUN. NAVI recognizes CMDP and CMD-OS BASIC by their headers, even without an extension. For other PRG files, choose **CMDP**, **BASIC** (BASRUN), **C64** (RUN64) or **C128** (RUN128) with Up/Down and Enter. Esc cancels. Choosing a format does not convert the file. CMD-OS programs return to NAVI without requiring expanded memory. Native programs require an IEC drive and leave CMD-OS.
 
@@ -114,7 +123,7 @@ Store a batch file as SEQ with a `.bat` extension and run it by name or with `RU
 
 The kernel and command shell stay resident in Bank 0 while applications run in Bank 1. COPY, DEL and REN share a list of up to 255 filenames in RAM under the KERNAL ROM (`$E000–$F0EE`). MEM distinguishes this temporary workspace from the clipboard and unused auxiliary RAM. Returning to the prompt requires no disk reload.
 
-With `M:` mounted, press **Alt+Tab** from EDIT, COMPOSE, or the shell to open **Switch session**. Use **Ctrl+Y** in VICE if the host captures Alt+Tab. From either application, choose **Shell** or another suspended session. Session slots use the executable name and an index, such as `compose0`. From the shell, you can resume a session or select **Discard** and confirm its removal. The session dialogs show the available keys in their footers. Saving and restoring a session shows a 46-character multicolor bar with a percentage. **Esc** returns to the active screen. Close open disk channels before switching sessions. If expanded memory retains its contents across a restart, Command-OS announces sessions compatible with the running build and language.
+With `M:` mounted, press **Alt+Tab** from EDIT, COMPOSE, or the shell to open **Switch session**. Use **Ctrl+Y** in VICE if the host captures Alt+Tab. From either application, choose **Shell** or another suspended session. Session slots use the executable name and an index, such as `compose0`. From the shell, you can resume a session or select **Discard** and confirm its removal. The session dialogs show the available keys in their footers. On both REU and GeoRAM, saving and restoring a session shows a 46-character bar in the boot color sequence. The percentage below it tracks the memory pages transferred. If the total is unknown, the line stays blank. **Esc** returns to the active screen. Close open disk channels before switching sessions. If expanded memory retains its contents across a restart, Command-OS announces sessions compatible with the running build and language.
 
 ## 3. Architecture for developers
 
@@ -126,7 +135,7 @@ The kernel starts at `$1400` in **Bank 0**. The separate `shell` binary shares s
 - **Disk I/O.** The kernel provides two concurrent channels shared by IEC and expanded memory. An open operation returns a handle for reads, writes, and close. `EDIT` uses the mailbox, and `COPY` uses the same file services inside the kernel. `CHKDSK` runs in Bank 1 and writes filesystem repairs. On IEC drives, DOS validation can discard improperly closed files. On `M:`, a damaged chain may require shortening the file to the blocks that can be recovered.
 - **Sessions.** The kernel saves the Bank 1 range declared by the CMDP and its execution context in a `.swp` file. It verifies the snapshot before restoring it and frees its blocks after resuming.
 
-Development uses a single ABI. When the contract changes, rebuild the kernel, shell, and CMDPs together and update any application copies stored on `M:`. The [developer guidelines](doc/lineamientos-cmd-os-es.md) describe the memory map, mailbox fields, and CMDP format. The [examples directory](examples/) contains source code, programs, disk images, and archives.
+Development uses a single ABI. When the contract changes, rebuild the kernel, shell, and CMDPs together and update any application copies stored on `M:`. The [developer guidelines](AGENTS.md) describe the memory map, mailbox fields, and CMDP format. The [examples directory](examples/) contains source code, programs, disk images, and archives.
 
 ## 4. Building and running
 

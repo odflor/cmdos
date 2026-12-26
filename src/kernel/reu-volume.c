@@ -198,7 +198,7 @@ unsigned char krnl_reu_swap_payload(unsigned char slot, unsigned int size, unsig
         last = block = find_block(slot, index, command == 0x90);
         if (!block) return 0;
         bytes = size < REU_BLOCK_SIZE ? size : REU_BLOCK_SIZE;
-        while (bytes < size && (expanded_hardware != KRNL_EXPANDED_GEO || bytes < 4096u)) {
+        while (bytes < size && bytes < 4096u) {
             next = find_block(slot, index + 1, command == 0x90);
             if (!next) return 0;
             if (next != last + 1) break;
@@ -211,7 +211,7 @@ unsigned char krnl_reu_swap_payload(unsigned char slot, unsigned int size, unsig
         address += bytes;
         size -= bytes;
         ++index;
-        if (expanded_hardware == KRNL_EXPANDED_GEO) krnl_swap_progress(size);
+        krnl_swap_progress(size);
     }
     return 1;
 }

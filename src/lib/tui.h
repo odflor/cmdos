@@ -1,5 +1,6 @@
 #ifndef CMDOS_TUI_H
 #define CMDOS_TUI_H
+#define TUI_KEY_EXIT 23 /* Ctrl+W */
 
 #include <conio.h>
 #include "../kernel/cmdosk-abi.h"
