@@ -4,6 +4,8 @@
 
 [Illustrated user manual for release 1.0.0 (PDF)](doc/CMD-OS_1.0.0_User_Manual.pdf) · [HTML source](doc/CMD-OS_1.0.0_User_Manual.html)
 
+**CMD-OS BASIC · p-code v2** · [English manual (PDF)](doc/basic.pdf) · [Manual en español (PDF)](doc/basic-es.pdf)
+
 ## 1. Overview
 
 In 1.5.0, use **DOS** for IEC channel 15, **CD** to navigate folders and **NAVI** to browse files. COPY, DEL and REN run from memory. Install BOOT, KERNEL and SHELL together from the same disk image. Physical SD2IEC and Pi1541 testing is still pending.
