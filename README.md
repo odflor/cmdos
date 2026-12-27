@@ -2,7 +2,11 @@
 
 [Developer guidelines](AGENTS.md) · [Lineamientos en español](AGENTS-es.md)
 
-[Illustrated user manual for release 1.0.0 (PDF)](doc/CMD-OS_1.0.0_User_Manual.pdf) · [HTML source](doc/CMD-OS_1.0.0_User_Manual.html)
+**CMD-OS 1.5.0** · [Illustrated user manual (PDF)](doc/CMD-OS_1.5.0_User_Manual.pdf) · [Manual ilustrado del usuario (PDF)](doc/CMD-OS_1.5.0_Manual_del_usuario.pdf)
+
+Markdown · [English](doc/CMD-OS_1.5.0_User_Manual.md) · [Español](doc/CMD-OS_1.5.0_Manual_del_usuario.md)
+
+Archive · [Illustrated user manual for release 1.0.0 (PDF)](doc/CMD-OS_1.0.0_User_Manual.pdf) · [HTML source](doc/CMD-OS_1.0.0_User_Manual.html)
 
 **CMD-OS BASIC · p-code v2** · [English manual (PDF)](doc/basic.pdf) · [Manual en español (PDF)](doc/basic-es.pdf)
 
