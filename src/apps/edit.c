@@ -55,6 +55,11 @@ unsigned char document[CAPACITY];
 static unsigned int selection = NO_SELECTION;
 static const char* status = TXT_EDIT_NEW;
 
+static void invalidate_screen(void)
+{
+    memset(screen, 0, sizeof(screen));
+}
+
 static void set_name(const char* name)
 {
     const char* ext = strrchr(name, '.');
@@ -353,7 +358,7 @@ static void render(void)
     } else if (!fast_edit) {
         if (!screen[0][CACHE_VALID]) {
             draw(0, 0, 79, KRNL_TUI_ACCENT | REVERSE, EDIT_BAR);
-            if (basic) draw(41,0,5,KRNL_TUI_ACCENT | REVERSE,"Basic");
+            if (basic) draw(31,0,14,KRNL_TUI_ACCENT | REVERSE,"Basic     Help");
         }
         render_document();
     }
@@ -473,7 +478,7 @@ static void show_help(unsigned char about)
         for (row = 0; row < sizeof(lines) / sizeof(lines[0]); ++row) {
             draw(11, row + 7, 58, KRNL_TUI_POPUP, lines[row]);
         }
-        for (row = 5; row <= 17; ++row) screen[row][CACHE_VALID] = 0;
+        invalidate_screen();
     }
     key();
 }
@@ -497,7 +502,7 @@ static unsigned char browse_name(char* name)
     unsigned char result;
     KRNL_REQUEST.style = CBM_T_SEQ;
     result = krnl_tui_pick_file(&file_device);
-    memset(screen, 0, sizeof(screen));
+    invalidate_screen();
     if (result != 2) return result;
     KRNL_REQUEST.y = file_device;
     KRNL_REQUEST.style = KRNL_PATH_DIALOG | KRNL_PATH_LEAF_ONLY;
@@ -553,7 +558,7 @@ static unsigned char open_file(const char* name, unsigned char write)
 
 static void start_progress(const char* name, unsigned char saving)
 {
-    memset(screen, 0, sizeof(screen));
+    invalidate_screen();
     file_progress_start(name, saving);
 }
 
@@ -729,15 +734,15 @@ static void save_document(unsigned char save_as)
 
 static unsigned char menu(void)
 {
-#define HELP_GROUP "\x1e\x02" TXT_EDIT_MENU_HELP
-#define BASIC_GROUP "\x28\x02" "Compile Ctrl+B\0Run Ctrl+E\0"
+#define HELP_GROUP "\x28\x02" TXT_EDIT_MENU_HELP
+#define BASIC_GROUP "\x1e\x02" "Compile Ctrl+B\0Run Ctrl+E\0"
     static unsigned char definition[] =
         "\x04"
         "\x00\x06" TXT_EDIT_MENU_FILE
         "\x0a\x0e" "Line start F6\0Line end F8\0Document start F2\0Document end F4\0"
         "\0" TXT_EDIT_MENU_PAGES TXT_EDIT_MENU_EDIT
         "\x14\x04" "Find Ctrl+F\0Replace Ctrl+R\0Continue Ctrl+G\0Undo Ctrl+Z\0"
-        HELP_GROUP "\0" BASIC_GROUP;
+        BASIC_GROUP HELP_GROUP;
     static const unsigned char actions[] = {
         0,
         MENU_NEW, CH_F1, CH_F3, MENU_SAVE_AS, 0, MENU_EXIT,
@@ -745,13 +750,16 @@ static unsigned char menu(void)
         KEY_PAGE_UP, KEY_PAGE_DOWN,
         0, CH_F5, KEY_COPY, KEY_CUT, KEY_PASTE, 0, CH_DEL,
         KEY_FIND, KEY_REPLACE, KEY_CONTINUE, KEY_UNDO,
-        MENU_HELP, MENU_ABOUT, FLOW_COMPILE, FLOW_RUN
+        FLOW_COMPILE, FLOW_RUN, MENU_HELP, MENU_ABOUT
     };
+    /* Hide Basic in text mode while retaining stable action numbers. */
     definition[0] = basic ? 5 : 4;
+    definition[sizeof(definition) - sizeof(BASIC_GROUP HELP_GROUP)] = basic ? 30 : 255;
+    definition[sizeof(definition) - sizeof(HELP_GROUP)] = basic ? 40 : 30;
     KRNL_REQUEST.y = 1;
     KRNL_REQUEST.style = 22;
     tui_menu(definition, sizeof(definition), 0);
-    memset(screen, 0, sizeof(screen));
+    invalidate_screen();
     return KRNL_REQUEST.result < sizeof(actions) ? actions[KRNL_REQUEST.result] : 0;
 }
 
@@ -787,7 +795,7 @@ int main(void)
         value = KRNL_REQUEST.result;
         fast_edit = 0;
         if (KRNL_REQUEST.count == KRNL_SESSION_RESUMED) {
-            memset(screen, 0, sizeof(screen));
+            invalidate_screen();
             krnl_tui_clear();
             continue;
         }

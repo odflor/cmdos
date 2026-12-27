@@ -271,7 +271,7 @@ END
 
 ![basic](manual-1.5.0/basic.png)
 
-*The Basic menu in EDIT with the example circuit.bas open.*
+*In EDIT, Basic appears just before Help for .bas files.*
 
 - **Ctrl+B** — Compile saves the source and calls BASCOMP to create count.prg. Check the name in the confirmation.
 

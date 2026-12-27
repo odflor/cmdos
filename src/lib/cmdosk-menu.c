@@ -37,7 +37,7 @@ void tui_menu(const unsigned char* definition, unsigned int size, const char* ti
     for (;;) {
         p=definition;
         first=1;
-        for (i=0;i<=group;++i) {
+        for (i=0;;) {
             if (p+2>=end) return;
             x=*p++;
             count=*p++;
@@ -48,7 +48,9 @@ void tui_menu(const unsigned char* definition, unsigned int size, const char* ti
                 if (p==end) return;
                 ++p;
             }
-            if (i<group) first+=count;
+            /* Column 255 hides a group but reserves its action numbers. */
+            if (x!=255 && i++==group) break;
+            first+=count;
         }
         height=count+(title ? 6 : 2);
         if (x>80-width || height>24-y) return;

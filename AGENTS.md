@@ -195,7 +195,7 @@ Block session switching with an open API channel or KERNAL IEC disk channel.
 
 ### Main menus and navigation
 
-In EDIT, COMPOSE and NAVI, F7 opens the menu, Esc closes it and Ctrl+W exits. Keep Exit last in the first menu (Disk in NAVI, File in editors) and confirm unsaved changes. Main pull-downs have no title or footer. Dialogs and lists retain key hints.
+In EDIT, COMPOSE and NAVI, F7 opens the menu, Esc closes it and Ctrl+W exits. Keep Exit last in the first menu (Disk in NAVI, File in editors) and confirm unsaved changes. Always place Help last on the menu bar. In EDIT, show Basic immediately before Help only for .bas files. Main pull-downs have no title or footer. Dialogs and lists retain key hints.
 
 NAVI displays 19 rows and Disk, File, Help, F7 MENU. Help includes Help and About. File contains file and navigation actions, Disk contains drive and directory actions. Reserve the footer for counts and messages. Within one page, reuse the directory in memory and redraw only the old and new selection.
 

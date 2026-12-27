@@ -249,7 +249,7 @@ El gestor bloquea el intercambio de sesiones mientras haya un canal de la API ab
 
 ### Menús principales y navegación
 
-En EDIT, COMPOSE y NAVI, F7 abre el menú principal, Esc lo cierra y Ctrl+W sale de la aplicación. Mantener Exit al final del primer menú, tras un separador (Disk en NAVI y File en los editores). Conservar las opciones de salida y las confirmaciones de cambios sin guardar. Los menús principales se despliegan sin título ni pie. Los diálogos y listas conservan sus propias indicaciones.
+En EDIT, COMPOSE y NAVI, F7 abre el menú principal, Esc lo cierra y Ctrl+W sale de la aplicación. Mantener Exit al final del primer menú, tras un separador (Disk en NAVI y File en los editores). Conservar las opciones de salida y las confirmaciones de cambios sin guardar. Help siempre es el último menú de la barra. En EDIT, Basic aparece justo antes de Help solo al editar archivos .bas. Los menús principales se despliegan sin título ni pie. Los diálogos y listas conservan sus propias indicaciones.
 
 NAVI muestra 19 filas y la barra Disk, File, Help y F7 MENU. Disk reúne las acciones de unidad y directorio. File reúne las de archivo y navegación. Help incluye Help y About con el crédito común. La pantalla principal reserva el pie para el recuento o los mensajes. El movimiento dentro de una página reutiliza el directorio en memoria y vuelve a dibujar solo la selección anterior y la nueva.
 
