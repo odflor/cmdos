@@ -287,7 +287,7 @@ static unsigned char program_exists(char* name, unsigned char fold_prg)
 /* BOOT has returned before these work areas are used. */
 #define batch_frames ((struct cmdosk_batch_frame*)0xBA00)
 #define chain_state ((unsigned char*)0xB980)
-enum { CHAIN_IDLE, CHAIN_QUEUED, CHAIN_RUNNING, CHAIN_RETURN };
+enum { CHAIN_IDLE, CHAIN_QUEUED, CHAIN_RUNNING, CHAIN_RETURN, CHAIN_NEXT = 4 };
 static unsigned char chain_pending;
 static unsigned char batch_depth;
 
@@ -393,7 +393,8 @@ unsigned char krnl_shell_dispatch(void)
             return 1;
         }
         if (KRNL_REQUEST.operation != KRNL_CHAIN) return 0;
-        chain_pending = CHAIN_QUEUED;
+        if (KRNL_REQUEST.style & KRNL_RUN_NEXT) chain_pending |= CHAIN_NEXT;
+        else chain_pending = CHAIN_QUEUED;
         KRNL_REQUEST.operation = KRNL_SHELL_ACTION;
         KRNL_REQUEST.x = KRNL_SHELL_RUN;
     }
@@ -516,6 +517,10 @@ execute:
         } else if (shell_action == KRNL_SHELL_EXIT && krnl_session_confirm_exit(TXT_SESSION_ASK_EXIT)) {
             cputs(TXT_POWER_OFF);
             for (;;) cgetc();
+        }
+        if (chain_pending & CHAIN_NEXT) {
+            chain_pending &= ~CHAIN_NEXT;
+            goto execute;
         }
         if (chain_pending == CHAIN_RUNNING) {
             chain_pending = CHAIN_RETURN;

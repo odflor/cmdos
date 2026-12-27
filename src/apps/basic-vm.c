@@ -3,34 +3,26 @@
 #include "../kernel/cmdosk-abi.h"
 #include "basic-code.h"
 #include <cbm.h>
+#include <time.h>
 #include <stdlib.h>
 #include <string.h>
 
 #define CODE_ERROR "Invalid BASIC p-code or runtime error."
-#ifdef CMDOS_BASIC_EDITOR
-#define RETURN_TIP "Press Enter or Esc to return to the BASIC editor."
-#define ARRAY_ERROR "The editor supports up to 7 arrays per run. Use BASRUN."
-#else
-#define RETURN_TIP "Press Enter or Esc to return to CMD-OS."
-#endif
+#define RETURN_TIP "Press Enter or Esc to return."
 
-#ifdef CMDOS_BASIC_EDITOR
-#define ARRAY_SLOTS BASIC_EDITOR_ARRAYS
-static unsigned char array_slot[26], slots;
-static unsigned char array_limit;
-#else
-#define ARRAY_SLOTS 26
-#endif
 
+
+char basic_run_arg[80];
+unsigned char basic_run_op;
 static const unsigned char* code;
-static int variables[26], stack[64];
+
 static unsigned int returns[32], size, pc, random_state;
-static unsigned char sp, rp, pending_key, cancelled, fault;
-#ifdef CMDOS_BASIC_EDITOR
-#define arrays basic_workspace.arrays
-#else
-static int arrays[ARRAY_SLOTS][BASIC_ARRAY_SIZE];
-#endif
+static unsigned char rp, pending_key, cancelled, fault;
+#include "basic-number.h"
+static Value stack[320];
+static unsigned int sp, available;
+static unsigned char pool[8192], types[BASIC_VARS], ranks[BASIC_VARS];
+static unsigned int offsets[BASIC_VARS], bytes[BASIC_VARS];
 
 static void call(unsigned char operation)
 {
@@ -54,11 +46,8 @@ static void console(const unsigned char* data, unsigned int count)
 
 static void newline(void)
 {
-    KRNL_REQUEST.data[0] = '\r';
-    KRNL_REQUEST.data[1] = '\n';
-    KRNL_REQUEST.style = 0;
-    KRNL_REQUEST.count = 2;
-    call(KRNL_CONSOLE_WRITE);
+    /* KERNAL CR advances once at the active left margin. */
+    cbm_k_bsout(13);
 }
 
 void basic_vm_message(const char* text)
@@ -106,81 +95,412 @@ static unsigned int word(void)
     return low | ((unsigned int)fetch() << 8);
 }
 
-static int pop(void)
+static Value pop(void)
 {
     if (sp) return stack[--sp];
     fault = 1;
     return 0;
 }
 
-static void push(int value)
+static void push(Value value)
 {
     if (sp < sizeof(stack) / sizeof(stack[0])) stack[sp++] = value;
     else fault = 1;
 }
 
+/* Directory strings are immutable snapshots. Retain entries copied to
+ * another variable when refreshing the destination array. */
+typedef struct {
+    char name[17];
+    unsigned int size;
+    unsigned char type, device, live;
+} DirString;
+static DirString entries[255];
+static char row_text[2][46];
+
+static const char* kind(unsigned char type)
+{
+    switch (type) {
+        case KRNL_SWAP_TYPE: return "SWP";
+        case CBM_T_PRG: return "PRG";
+        case CBM_T_SEQ: return "SEQ";
+        case CBM_T_USR: return "USR";
+        case CBM_T_REL: return "REL";
+        case CBM_T_DIR: return "DIR";
+        default: return "???";
+    }
+}
+
+static void right_number(char* end, unsigned int n)
+{
+    do {
+        *--end = '0'+n%10;
+        n /= 10;
+    } while (n);
+}
+
+/* Match the file rows of SHELL DIR (blocks, KiB, type, quoted name). */
+static void format_entry(char* s, DirString* entry)
+{
+    unsigned int size = entry->size;
+    unsigned int whole, fraction;
+    unsigned long kb100;
+    if (entry->device) kb100 = ((unsigned long)size*25400UL+512)/1024;
+    else kb100 = ((unsigned long)size*100+512)/1024;
+    whole = kb100/100;
+    fraction = kb100%100;
+    memset(s,' ',26);
+    right_number(s+6,entry->device ? size : (size>>9)+((size&511)!=0));
+    right_number(s+13,whole);
+    s[whole>=10000 ? 7 : whole>=1000 ? 8 : whole>=100 ? 9 : whole>=10 ? 10 : 11]='(';
+    /* One parenthesis immediately before the first digit. */
+    s[13]='.';
+    s[14]='0'+fraction/10;
+    s[15]='0'+fraction%10;
+    s[16]=')';
+    memcpy(s+19,kind(entry->type),3);
+    s[25]='"';
+    strcpy(s+26,entry->name);
+    strcat(s,"\"");
+}
+
+static const unsigned char* string_data(unsigned int ref, unsigned char slot, unsigned int* len)
+{
+    if (ref & 0x8000) {
+        format_entry(row_text[slot], &entries[ref&255]);
+        *len = strlen(row_text[slot]);
+        return (const unsigned char*)row_text[slot];
+    }
+    *len = ref ? code[ref] | ((unsigned int)code[ref+1]<<8) : 0;
+    return code+ref+2;
+}
+
 static void arithmetic(unsigned char op)
 {
-    int b = pop();
-    int a = pop();
+    Value b = pop();
+    Value a = pop();
+    int cmp;
+    if (op < BC_EQ) { push(calc(op,a,b)); return; }
+    if (IS_STRING(a) && IS_STRING(b)) {
+        unsigned int m,n;
+        const unsigned char* x = string_data((unsigned int)a,0,&m);
+        const unsigned char* y = string_data((unsigned int)b,1,&n);
+        cmp = memcmp(x,y,m<n?m:n);
+        if (!cmp) cmp = (int)m-(int)n;
+    } else cmp = compare(a,b);
     switch (op) {
-        case BC_ADD: push((unsigned int)a + b); break;
-        case BC_SUB: push((unsigned int)a - b); break;
-        case BC_MUL: push((unsigned int)a * b); break;
-        case BC_DIV: case BC_MOD:
-            if (!b) fault = 1;
-            else if (a == (-32767 - 1) && b == -1) push(op == BC_DIV ? a : 0);
-            else push(op == BC_DIV ? a / b : a % b);
-            break;
-        case BC_EQ: push(a == b); break;
-        case BC_NE: push(a != b); break;
-        case BC_LT: push(a < b); break;
-        case BC_LE: push(a <= b); break;
-        case BC_GT: push(a > b); break;
-        case BC_GE: push(a >= b); break;
+        case BC_EQ: push(cmp == 0); break;
+        case BC_NE: push(cmp != 0); break;
+        case BC_LT: push(cmp < 0); break;
+        case BC_LE: push(cmp <= 0); break;
+        case BC_GT: push(cmp > 0); break;
+        case BC_GE: push(cmp >= 0); break;
     }
+}
+
+static void erase(unsigned char v)
+{
+    unsigned char i;
+    unsigned int start = offsets[v], n = bytes[v];
+    if (!n) return;
+    available -= n;
+    memmove(pool+start,pool+start+n,available-start);
+    for (i=0; i<BASIC_VARS; ++i)
+        if (offsets[i] > start) offsets[i] -= n;
+    bytes[v] = 0;
+}
+
+static void directory(unsigned char v)
+{
+    unsigned int i, p, ref, count=0, slot=0;
+    unsigned char result, drive;
+    DirString temp;
+    DirString* e;
+    if (v!=255) {
+        if (v>=BASIC_VARS || !bytes[v] || types[v]!=BT_STRING || ranks[v]!=1) {
+            fault=1;
+            return;
+        }
+        erase(v);
+        for (i=0; i<255; ++i) entries[i].live=0;
+        for (i=0; i<BASIC_VARS; ++i) {
+            if (!bytes[i] || types[i]!=BT_STRING) continue;
+            for (p=offsets[i]+2*ranks[i]; p<offsets[i]+bytes[i]; p+=2) {
+                memcpy(&ref,pool+p,2);
+                if (ref&0x8000) entries[ref&255].live=1;
+            }
+        }
+        if (available+2>sizeof(pool)) { fault=1; return; }
+        offsets[v]=available;
+        available+=2;
+    }
+    call(KRNL_ARGS);
+    drive=KRNL_REQUEST.y;
+    call(KRNL_DIR_OPEN);
+    if (KRNL_REQUEST.result) { fault=1; return; }
+    for (;;) {
+        call(KRNL_DIR_NEXT);
+        result=KRNL_REQUEST.result;
+        if (result) break;
+        while (v!=255 && slot<255 && entries[slot].live) ++slot;
+        if (slot==255 || (v!=255 && available+2>sizeof(pool))) { fault=1; break; }
+        e=v==255 ? &temp : &entries[slot];
+        memcpy(e->name,KRNL_REQUEST.data,17);
+        e->name[16]=0;
+        e->size=KRNL_REQUEST.data[17] | ((unsigned int)KRNL_REQUEST.data[18]<<8);
+        e->type=KRNL_REQUEST.style;
+        e->device=drive;
+        if (v==255) {
+            format_entry(row_text[0],e);
+            basic_vm_message(row_text[0]);
+        } else {
+            e->live=1;
+            ref=0x8000 | slot++;
+            memcpy(pool+available,&ref,2);
+            available+=2;
+            ++count;
+        }
+    }
+    call(KRNL_DIR_CLOSE);
+    if (result!=KRNL_DIR_END) fault=1;
+    if (v!=255) {
+        memcpy(pool+offsets[v],&count,2);
+        bytes[v]=available-offsets[v];
+    }
+}
+
+static void reset_vars(void)
+{
+    available = 0;
+    memset(bytes,0,sizeof(bytes));
+}
+
+static const unsigned char widths[] = {4,2,1,2};
+static void dimension(unsigned char v)
+{
+    unsigned char type = fetch(), rank = fetch();
+    unsigned int i, elements = 1, room, n;
+    int bound;
+    if (type>BT_STRING || rank>sp || fault) { fault = 1; return; }
+    erase(v);
+    offsets[v] = available;
+    ranks[v] = rank;
+    types[v] = type;
+    room = sizeof(pool)-available;
+    if (room < rank*2u) { fault = 1; return; }
+    room = (room-rank*2u)/widths[type];
+    sp -= rank;
+    for (i=0; i<rank; ++i) {
+        bound = integer(stack[sp+i]);
+        n = (unsigned int)bound+1;
+        if (fault || bound<0 || elements > room/n) { fault = 1; return; }
+        memcpy(pool+available,&n,2);
+        available += 2;
+        elements *= n;
+    }
+    if (elements>room) { fault = 1; return; }
+    n = elements*widths[type];
+    memset(pool+available,0,n);
+    available += n;
+    bytes[v] = available-offsets[v];
+}
+
+static Value convert(unsigned char type, Value value)
+{
+    int n;
+    if (type == BT_STRING) {
+        if (!IS_STRING(value)) fault = 1;
+        return value;
+    }
+    if (type == BT_SINGLE) return real(value);
+    n = integer(value);
+    if (type == BT_BYTE && (n<0 || n>255)) fault = 1;
+    return INTVAL(n);
 }
 
 static void variable(unsigned char op)
 {
-    unsigned char v = fetch();
-    int index, value;
-    if (v >= 26) {
-        fault = 1;
-        return;
+    unsigned char v = fetch(), rank, type;
+    unsigned int i, n, index=0;
+    Value value = 0;
+    unsigned char* p;
+    int sub;
+    if (v >= BASIC_VARS || fault) { fault = 1; return; }
+    if (op == BC_DIM) { dimension(v); return; }
+    if (!bytes[v]) { fault = 2; return; }
+    if (op == BC_ERASE) { erase(v); return; }
+    rank = (op == BC_GET || op == BC_PUT) ? fetch() : 0;
+    type = types[v];
+    p = pool+offsets[v];
+    if (op == BC_STORE || op == BC_PUT) value = convert(type,pop());
+    if (fault || rank != ranks[v] || rank>sp) { fault = 1; return; }
+    sp -= rank;
+    for (i=0; i<rank; ++i) {
+        sub = integer(stack[sp+i]);
+        memcpy(&n,p,2);
+        p+=2;
+        if (sub<0 || sub>=n || fault) { fault=1; return; }
+        index = index*n+sub;
     }
-    if (op == BC_LOAD) push(variables[v]);
-    else if (op == BC_STORE) variables[v] = pop();
+    p += index*widths[type];
+    if (op == BC_STORE || op == BC_PUT) memcpy(p,&value,widths[type]);
     else {
-        value = op == BC_PUT ? pop() : 0;
-        index = pop();
-        if (index < 0 || index >= BASIC_ARRAY_SIZE) fault = 1;
-        else {
-#ifdef CMDOS_BASIC_EDITOR
-            if (!array_slot[v]) {
-                if (slots == ARRAY_SLOTS) {
-                    array_limit = 1;
-                    fault = 1;
-                    return;
-                }
-                array_slot[v] = ++slots;
-            }
-            v = array_slot[v] - 1;
-#endif
-            if (op == BC_PUT) arrays[v][index] = value;
-            else push(arrays[v][index]);
-        }
+        memcpy(&value,p,widths[type]);
+        if (type == BT_STRING) value |= STRING_REF;
+        else if (type == BT_SINGLE && !value) value=SIGN;
+        push(value);
     }
 }
 
-static void wait_frames(int frames)
+static void decimal(void)
 {
-    volatile unsigned char* raster_high = (volatile unsigned char*)0xd011;
-    while (frames-- > 0 && !cancelled) {
-        while (*raster_high & 0x80) {}
-        while (!(*raster_high & 0x80)) {}
-        poll();
+    Value a = real(word()), scale = real(1);
+    unsigned char digit;
+    while (!fault && (digit=fetch()) != 0) {
+        if (digit>10) { fault=1; return; }
+        scale = calc(BC_DIV,scale,10);
+        a = calc(BC_ADD,a,calc(BC_MUL,scale,digit-1));
     }
+    push(a);
+}
+
+static void print_value(Value v)
+{
+    char digits[24];
+    unsigned int pos, n;
+    int exponent = 0, i, d;
+    if (IS_STRING(v)) {
+        const unsigned char* text = string_data((unsigned int)v,0,&n);
+        console(text,n);
+        return;
+    }
+    if (SMALL(v) || v == SIGN) itoa((int)v,digits,10);
+    else {
+        pos = 0;
+        if (v & SIGN) { digits[pos++]='-'; v ^= SIGN; }
+        while (compare(v,10)>=0 && !fault) { v=calc(BC_DIV,v,10); ++exponent; }
+        while (compare(v,1)<0 && !fault) { v=calc(BC_MUL,v,10); --exponent; }
+        if (fault) return;
+        /* Seven significant digits, rounded before decimal placement. */
+        v=calc(BC_ADD,v,0x350637bdUL);
+        if (compare(v,10)>=0) { v=real(1); ++exponent; }
+        i = exponent < -4 || exponent > 6 ? 0 : exponent;
+        if (i<0) {
+            digits[pos++]='0'; digits[pos++]='.';
+            while (++i<0) digits[pos++]='0';
+            i=-1;
+        }
+        for (n=0; n<7; ++n) {
+            d=integer(v);
+            digits[pos++]='0'+d;
+            if (i==(int)n) digits[pos++]='.';
+            v=calc(BC_MUL,calc(BC_SUB,v,INTVAL(d)),10);
+        }
+        while (digits[pos-1]=='0') --pos;
+        if (digits[pos-1]=='.') --pos;
+        if (exponent < -4 || exponent > 6) {
+            digits[pos++]='E';
+            itoa(exponent,digits+pos,10);
+        } else digits[pos]=0;
+    }
+    console((const unsigned char*)digits,strlen(digits));
+}
+
+/* The C128 KERNAL clock advances at 60 jiffies per second. */
+static void sleep_ticks(unsigned char ticks)
+{
+    unsigned char start = (unsigned char)clock();
+    while (!cancelled && (unsigned char)((unsigned char)clock()-start) < ticks)
+        poll();
+}
+
+static Value limits[BASIC_BLOCKS], steps[BASIC_BLOCKS];
+
+static void for_loop(unsigned char op)
+{
+    unsigned char v = fetch(), slot = fetch(), active;
+    unsigned int target = word();
+    Value value = 0;
+    unsigned char* p;
+    if (fault || v >= BASIC_VARS || slot >= BASIC_BLOCKS ||
+        target < BASIC_HEADER_SIZE || target >= size || ranks[v] || types[v]==BT_STRING) {
+        fault = 1;
+        return;
+    }
+    if (!bytes[v]) { fault = 2; return; }
+    p = pool+offsets[v];
+    if (op == BC_FOR) {
+        steps[slot] = pop();
+        if (types[v]!=BT_SINGLE) steps[slot]=INTVAL(integer(steps[slot]));
+        limits[slot] = pop();
+        value = convert(types[v],pop());
+    } else {
+        memcpy(&value,p,widths[types[v]]);
+        if (types[v]==BT_SINGLE && !value) value=SIGN;
+        value = calc(BC_ADD,value,steps[slot]);
+    }
+    if (fault || !truth(steps[slot])) { fault=1; return; }
+    if (types[v]==BT_BYTE && (unsigned int)value>255) {
+        if (op==BC_FOR) fault=1;
+        return;
+    }
+    if (types[v]==BT_INTEGER && op==BC_NEXT) {
+        int prev;
+        memcpy(&prev,p,2);
+        if (((int)steps[slot]>0) != ((int)value>prev)) return;
+    }
+    memcpy(p,&value,widths[types[v]]);
+    active = compare(steps[slot],0)>0 ? compare(value,limits[slot])<=0 : compare(value,limits[slot])>=0;
+    if (active == (op==BC_NEXT)) pc=target;
+}
+
+/* KERNAL screen editor margins in common RAM. WINDOW uses absolute
+ * zero-based columns and rows. LOCATE remains one-based within them. */
+#define BOTTOM (*(volatile unsigned char*)0xe4)
+#define TOP    (*(volatile unsigned char*)0xe5)
+#define LEFT   (*(volatile unsigned char*)0xe6)
+#define RIGHT  (*(volatile unsigned char*)0xe7)
+
+static void full_screen(void)
+{
+    TOP=LEFT=0;
+    RIGHT=79;
+    BOTTOM=24;
+}
+
+static void set_window(void)
+{
+    unsigned char n=fetch(), row;
+    int l,t,r,b,border=0,clear=0;
+    if (!n) { full_screen(); gotoxy(0,0); return; }
+    if (n<4 || n>6) { fault=1; return; }
+    if (n==6) border=truth(pop());
+    if (n>=5) clear=truth(pop());
+    b=integer(pop());
+    r=integer(pop());
+    t=integer(pop());
+    l=integer(pop());
+    if (fault || t<0 || l<0 || b>24 || r>79 || b-t<2*border || r-l<2*border) {
+        fault=1;
+        return;
+    }
+    full_screen();
+    if (border) {
+        gotoxy(l,t);
+        cputc(CH_ULCORNER); chline(r-l-1); cputc(CH_URCORNER);
+        for (row=t+1; row<b; ++row) {
+            cputcxy(l,row,CH_VLINE);
+            cputcxy(r,row,CH_VLINE);
+        }
+        gotoxy(l,b);
+        cputc(CH_LLCORNER); chline(r-l-1); cputc(CH_LRCORNER);
+    }
+    LEFT=l+border;
+    RIGHT=r-border;
+    TOP=t+border;
+    BOTTOM=b-border;
+    gotoxy(0,0);
+    if (clear) cbm_k_bsout(147);
 }
 
 static unsigned char execute(void)
@@ -188,7 +508,7 @@ static unsigned char execute(void)
     unsigned char op, instructions = 0;
     unsigned int operand;
     int x, y;
-    char digits[8];
+    Value value;
 
     pc = BASIC_HEADER_SIZE;
     while (!fault && !cancelled) {
@@ -203,9 +523,26 @@ static unsigned char execute(void)
         switch (op) {
             case BC_END: return !sp && !fault;
             case BC_PUSH: push(word()); break;
+            case BC_DECIMAL: decimal(); break;
+            case BC_STRING:
+                operand = word();
+                if (operand > size-pc) fault=1;
+                else { push(STRING_REF | (pc-2)); pc+=operand; }
+                break;
+            case BC_DIRECTORY: directory(fetch()); break;
+            case BC_UBOUND:
+                x=fetch();
+                if (x>=BASIC_VARS || !bytes[x] || !ranks[x]) fault=1;
+                else {
+                    memcpy(&operand,pool+offsets[x],2);
+                    push(INTVAL(operand-1));
+                }
+                break;
+            case BC_RESET: reset_vars(); break;
+            case BC_DIM: case BC_ERASE:
             case BC_LOAD: case BC_STORE: case BC_GET: case BC_PUT: variable(op); break;
-            case BC_NEG: x = pop(); push(0u - (unsigned int)x); break;
-            case BC_JUMP: case BC_IF: case BC_CALL:
+            case BC_NEG: push(negate(pop())); break;
+            case BC_JUMP: case BC_IF: case BC_FALSE: case BC_CALL:
                 operand = word();
                 if (operand < BASIC_HEADER_SIZE || operand >= size) {
                     fault = 1;
@@ -218,33 +555,41 @@ static unsigned char execute(void)
                     }
                     returns[rp++] = pc;
                 }
-                if (op != BC_IF || pop()) pc = operand;
+                if (op == BC_IF || op == BC_FALSE) {
+                    if (truth(pop()) == (op==BC_IF)) pc = operand;
+                } else pc = operand;
                 break;
             case BC_RETURN:
                 if (rp) pc = returns[--rp];
                 else fault = 1;
                 break;
-            case BC_PRINT:
-                itoa(pop(), digits, 10);
-                console((const unsigned char*)digits, strlen(digits));
-                break;
-            case BC_TEXT:
-                operand = word();
-                if (operand > size - pc) fault = 1;
-                else {
-                    console(code + pc, operand);
-                    pc += operand;
+            case BC_PRINT: print_value(pop()); break;
+            case BC_RUN: case BC_RUN64: case BC_RUN128:
+                for (x=0; x<sizeof(basic_run_arg); ++x) {
+                    basic_run_arg[x] = fetch();
+                    if (fault) return 0;
+                    if (!basic_run_arg[x]) {
+                        if (!x) return 0;
+                        basic_run_op = op;
+                        return 1;
+                    }
                 }
-                break;
+                return 0;
             case BC_NEWLINE: newline(); break;
-            case BC_CLEAR: krnl_tui_clear(); break;
+            case BC_ATTRIBUTE:
+                op=fetch();
+                if ((op&127)==18 || (op&127)==2 || (op&127)==15) cbm_k_bsout(op);
+                else fault=1;
+                break;
+            case BC_WINDOW: set_window(); break;
+            case BC_CLEAR: cbm_k_bsout(147); break;
             case BC_LOCATE:
-                x = pop();
-                y = pop();
-                if (x < 1 || x > 80 || y < 1 || y > 25) fault = 1;
+                x = integer(pop());
+                y = integer(pop());
+                if (x < 1 || x > RIGHT-LEFT+1 || y < 1 || y > BOTTOM-TOP+1) fault = 1;
                 else {
-                    KRNL_REQUEST.x = x - 1;
-                    KRNL_REQUEST.y = y - 1;
+                    KRNL_REQUEST.x = x-1;
+                    KRNL_REQUEST.y = y-1;
                     KRNL_REQUEST.style = 1;
                     call(KRNL_CONSOLE_POSITION);
                 }
@@ -255,14 +600,24 @@ static unsigned char execute(void)
                 pending_key = 0;
                 break;
             case BC_RND:
-                x = pop();
+                x = integer(pop());
                 if (x <= 0) fault = 1;
                 else {
                     random_state = random_state * 25173u + 13849u;
                     push((random_state >> 1) % x);
                 }
                 break;
-            case BC_WAIT: x = pop(); if (x > 0) wait_frames(x); break;
+            case BC_FOR: case BC_NEXT: for_loop(op); break;
+            case BC_SLEEP:
+                value = pop();
+                x = integer(value);
+                if (compare(value,0)<0 || fault) { fault=1; break; }
+                while (x > 0 && !cancelled) { sleep_ticks(60); --x; }
+                if (!SMALL(value)) {
+                    value = calc(BC_SUB,value,INTVAL(integer(value)));
+                    sleep_ticks(integer(calc(BC_ADD,calc(BC_MUL,value,60),0x3f000000UL)));
+                }
+                break;
             default: fault = 1; break;
         }
     }
@@ -271,24 +626,24 @@ static unsigned char execute(void)
 
 void basic_vm_run(const unsigned char* program, unsigned int length)
 {
+    basic_run_op = 0;
     code = program;
     size = length;
     sp = rp = pending_key = cancelled = fault = 0;
     random_state = 0x9127;
-    memset(variables, 0, sizeof(variables));
-    memset(arrays, 0, sizeof(arrays));
-#ifdef CMDOS_BASIC_EDITOR
-    slots = 0;
-    array_limit = 0;
-    memset(array_slot, 0, sizeof(array_slot));
-#endif
-    if (size <= BASIC_HEADER_SIZE || memcmp(code, BASIC_HEADER, BASIC_HEADER_SIZE) || !execute()) {
-        newline();
-#ifdef CMDOS_BASIC_EDITOR
-        basic_vm_message(array_limit ? ARRAY_ERROR : CODE_ERROR);
-#else
-        basic_vm_message(CODE_ERROR);
-#endif
-    } else newline();
+    memset(steps, 0, sizeof(steps));
+    reset_vars();
+    full_screen();
+    if (size <= BASIC_HEADER_SIZE || memcmp(code, BASIC_HEADER, BASIC_HEADER_SIZE) || !execute())
+        fault = fault ? fault : 1;
+    cbm_k_bsout(146); cbm_k_bsout(130); cbm_k_bsout(143);
+    if (TOP || LEFT || RIGHT!=79 || BOTTOM!=24) {
+        /* Reserve a line below the frame for BASRUN's final prompt. */
+        full_screen();
+        gotoxy(0,23);
+    }
+    if (basic_run_op && !fault) return;
+    newline();
+    if (fault) basic_vm_message(fault==2 ? "Variable not active. Use DIM." : CODE_ERROR);
     if (!cancelled) basic_vm_wait();
 }

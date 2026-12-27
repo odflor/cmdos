@@ -3,6 +3,7 @@
 #include "dos-path.h"
 #include "../kernel/filename.h"
 #include "basic-code.h"
+#include "basic-flow.h"
 #include <cbm.h>
 #include <stdlib.h>
 #include <string.h>
@@ -52,10 +53,22 @@ int main(void)
     char name[KRNL_FILENAME_MAX + 1];
     char* argument;
     Path path;
+    BasicFlow flow;
     unsigned char device, exact;
     call(KRNL_ARGS);
     device = KRNL_REQUEST.y;
     argument = (char*)KRNL_REQUEST.data;
+    flow.tag = 0;
+    if (FLOW_IN->tag == FLOW_TAG) {
+        flow = *FLOW_IN;
+        flow.name[KRNL_FILENAME_MAX] = 0;
+        strcpy(name, flow.name);
+        argument = strrchr(name, '.');
+        if (!argument || stricmp(argument, ".bas")) return 1;
+        strcpy(argument, ".prg");
+        device = flow.drive - 1;
+        goto execute_file;
+    }
     if (KRNL_REQUEST.x != KRNL_ARGS_DEFAULT) {
         device = KRNL_REQUEST.x;
         strcpy(name, argument);
@@ -79,9 +92,30 @@ int main(void)
         return 0;
     }
 execute_file:
+    size = 0;
     if (!load(device, name)) {
         basic_vm_message(FILE_ERROR);
         basic_vm_wait();
-    } else basic_vm_run(code, size);
+    } else {
+        basic_vm_run(code, size);
+        if (basic_run_op == BC_RUN) {
+            if (dos_path(basic_run_arg,device,0,&path) && strrchr(path.name,'.') &&
+                !stricmp(strrchr(path.name,'.'),".prg")) {
+                device=path.device;
+                strcpy(name,path.name);
+                goto execute_file;
+            }
+            basic_vm_message(FILE_ERROR);
+            basic_vm_wait();
+        } else if (basic_run_op) {
+            strcpy((char*)KRNL_REQUEST.data + KRNL_SHELL_ARGUMENT_OFFSET,basic_run_arg);
+            basic_next(basic_run_op == BC_RUN64 ? "run64.cmd" : "run128.cmd");
+            return 0;
+        }
+    }
+    if (flow.tag) {
+        *FLOW_OUT = flow;
+        basic_next("edit.cmd");
+    }
     return 0;
 }

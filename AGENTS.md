@@ -33,7 +33,7 @@ Ship components as one matched release. ABI, CMDP headers, drivers and internal 
 
 Record decisions, verified state and next steps in both guides. Clone or run `git pull --ff-only origin main` on main. Open in Codex, review guides, history and Git status. Adjust paths, run `.\build.ps1` then `.\run-vice.ps1`. Regenerate ignored `build/cmd-os.d71` and `build/music.d71` locally.
 
-Check `DIR`, `HELP`, `MEM` and `BASIC circuit.bas`. Compile, exit BASIC and run `circuit` at the prompt or from a SEQ batch file. Test `PLAY B:canon-in-d D420` with the music disk in B:. Match names on disk. PRG execution accepts both PETSCII letter forms.
+Check `DIR`, `HELP`, `MEM` and `EDIT circuit.bas`. Compile, exit EDIT and run `circuit` at the prompt or from a SEQ batch file. Test `PLAY B:canon-in-d D420` with the music disk in B:. Match names on disk. PRG execution accepts both PETSCII letter forms.
 
 ## Platform, boot and sessions
 
@@ -174,7 +174,7 @@ Use `src/kernel/cmdosk-abi.h` colors, cyan on black and yellow for menus and dia
 
 Separate Exit with a horizontal line connected to both sides. Use yellow frames. Dialog titles span the first interior row in reverse video with at least one space at each edge. Show keys in normal video below a blank row. Session switch and discard pickers also leave a blank row between title and list.
 
-EDIT uses F1/F3 to open/save, F2/F4 for document start/end, F6/F8 for row start/end and Ctrl+U/D for pages. Tab inserts four spaces. F5 sets a mark. Update reverse highlighting to the cursor. Esc clears selection. Ctrl+C/X/V use a 512-byte clipboard. Show shortcuts in menus. Bound the mark/copy/cut/paste group with connected PETSCII separators. Save As belongs in File.
+EDIT keys: F1/F3 open/save, F2/F4 document bounds, F6/F8 row bounds, Ctrl+U/D pages, Tab four spaces. F5 marks to cursor in reverse. Esc clears. Ctrl+C/X/V share 512 bytes. Show shortcuts. Frame mark/copy/cut/paste with PETSCII separators. File has Save As. Search has Ctrl+F Find, Ctrl+R Replace, Ctrl+G Continue (one exact match from cursor), Ctrl+Z Undo last edit.
 
 ### Multichannel disk API
 
@@ -195,11 +195,11 @@ Block session switching with an open API channel or KERNAL IEC disk channel.
 
 ### Main menus and navigation
 
-In EDIT, BASIC, COMPOSE and NAVI, F7 opens the menu, Esc closes it and Ctrl+W exits. Keep Exit last in the first menu (Disk in NAVI, File in editors) and confirm unsaved changes. Main pull-downs have no title or footer. Dialogs and lists retain key hints.
+In EDIT, COMPOSE and NAVI, F7 opens the menu, Esc closes it and Ctrl+W exits. Keep Exit last in the first menu (Disk in NAVI, File in editors) and confirm unsaved changes. Main pull-downs have no title or footer. Dialogs and lists retain key hints.
 
 NAVI displays 19 rows and Disk, File, Help, F7 MENU. Help includes Help and About. File contains file and navigation actions, Disk contains drive and directory actions. Reserve the footer for counts and messages. Within one page, reuse the directory in memory and redraw only the old and new selection.
 
-EDIT/BASIC navigate locally, skip redraw for plain cursor moves and scroll in blocks. Preserve 80-column wrapping.
+EDIT navigates locally, skips redraw for plain cursor moves and scrolls in blocks. Preserve 80-column wrapping.
 
 ### Filename and dialog rules
 
@@ -207,7 +207,7 @@ Names are case-sensitive. Generate lowercase hyphenated names such as `mi-docume
 
 Enter on an empty name opens the active drive's filtered picker. Up/Down navigate and Enter selects or accepts an existing suggestion. Esc cancels from input, list or confirmation without losing the proposal. EDIT filters SEQ and confirms replacing a different existing destination.
 
-In EDIT, BASIC and COMPOSE, F1 cycles drives from either field or list using `KRNL_NEXT_DRIVE` ($4C). Tab switches focus. F2 creates folders in either view and in NAVI, except on M: or inside mounted images. F2 removes text in COMPOSE's subtitle dialog. Show folders with / even under filters. Enter descends and Left ascends on IEC. Open and Save use the shared multicolor progress bar.
+In EDIT and COMPOSE, F1 cycles drives from either field or list using `KRNL_NEXT_DRIVE` ($4C). Tab switches focus. F2 creates folders in either view and in NAVI, except on M: or inside mounted images. F2 removes text in COMPOSE's subtitle dialog. Show folders with / even under filters. Enter descends and Left ascends on IEC. Open and Save use the shared multicolor progress bar.
 
 EDIT reads SEQ with CR, LF or CRLF and writes PETSCII with CR. Enforce 27.5 KiB after normalization. Suggest the current drive and filename. Append .txt to extensionless typed names within 16 characters. Preserve explicit extensions, picker names and quoted literal arguments. For replacements, write and close `cmdos-edit.tmp`, retain the original as `cmdos-edit.bak` through rename and remove the backup after success. Allow room for the temporary file. Redraw changed characters only and avoid scanning the viewport when wrapping is unchanged.
 
@@ -231,9 +231,9 @@ F7 opens menus. Put Extend and Shorten last in Song below a separator after page
 
 `A:COMPOSE musica` selects the executable drive while arguments use the active drive. RUN recognizes the full p-code header and invokes system BASRUN. Prefer .cmd over .prg.
 
-BASIC shares EDIT code. Compile directly from an 8.75 KiB SEQ .bas source buffer, resolving jumps before publishing a PRG with load address, versioned header and p-code. BASRUN loads up to 8 KiB with separate operand and return stacks. Both run separately in Bank 1 using resident console, keyboard and disk services.
+EDIT is the sole editor. For .bas SEQ files show Basic. Ctrl+B saves edits and chains BASCOMP. Ctrl+E adds BASRUN after successful PRG publication. BASCOMP streams up to 27.5 KiB normalized. BASRUN runs v2 p-code (8 KiB). Recompile old PRGs. Require DIM. EXIT leaves the innermost loop. Test with tools/test-basic.c in sim65. See doc/basic-aprobado.md and doc/basic.md.
 
-Run compiles and saves before executing with the shared VM. Reuse jump-label memory for up to seven arrays. Preserve source and cursor. Include original `circuit.bas` and `sky-arc.bas` examples. See the [BASIC manual](doc/basic.md).
+Separate Bank 1 CMDPs use KRNL_RUN_NEXT to preserve NAVI. EDIT reloads the source at the cursor or error offset without expansion. Undo resets. Keep circuit.bas and sky-arc.bas. See [manual](doc/basic.md).
 
 ### Batch and native execution
 
@@ -245,7 +245,7 @@ RUN128 and RUN64 validate IEC PRGs on A:–D: and check suspended sessions like 
 
 ### NAVI and application return
 
-Keep navi.cmd, edit.cmd, basic.cmd, basrun.cmd, play.cmd, run64.cmd and run128.cmd at system root. Start on the active drive. F1 changes drive, F2 creates a folder, F3 views SEQ, F4 edits, F5 copies, F6 confirms deletion and F7 opens menus. Esc cancels. Show the last seven levels and children. Read up to 1,024 entries.
+Keep navi.cmd, edit.cmd, bascomp.cmd, basrun.cmd, play.cmd, run64.cmd and run128.cmd at system root. Start on the active drive. F1 changes drive, F2 creates a folder, F3 views SEQ, F4 edits, F5 copies, F6 confirms deletion and F7 opens menus. Esc cancels. Show the last seven levels and children. Read up to 1,024 entries.
 
 - Reserve `$B980–$B9FF` for drive, branch and indices and `$BA00–$BB31` for three batch frames after BOOT. MEM labels these NAVI/BATCH.
 - `KRNL_CHAIN_SAVE` ($68) saves the view. `KRNL_CHAIN` ($67) requests execution using RUN fields. NAVI exits to release Bank 1. After the child or BASRUN returns, reload navi.cmd with @resume. `KRNL_CHAIN_RESTORE` ($69) restores the view and returns the low exit byte in X. `KRNL_RUN_EXACT` ($10) suppresses extension and drive fallback. No expansion required. Native launches leave CMD-OS.
@@ -256,7 +256,7 @@ Keep navi.cmd, edit.cmd, basic.cmd, basrun.cmd, play.cmd, run64.cmd and run128.c
 
 Enter recognizes CMDP and BASIC p-code by header regardless of extension. Only unidentified PRGs offer Run as with CMDP, BASIC (BASRUN), C64 (RUN64) or C128 (RUN128). Preserve name and device. Esc cancels. Native launches require IEC.
 
-Prioritize .mus PRG or SEQ for PLAY. Open .bas SEQ in BASIC, compiled BASIC in BASRUN and other SEQ in EDIT. F3 views SEQ. Ctrl+U/D page back/forward. Esc closes. Cache two pages and reread earlier ones. PLAY shares COMPOSE's SID output list. F7 pauses for address selection or None. Esc cancels. Keys 1–6 toggle voices and M indicates mute. Menu and SID 2 state use 2 KiB formerly allocated to music.
+Prioritize .mus PRG or SEQ for PLAY. Open .bas SEQ in EDIT, compiled BASIC in BASRUN and other SEQ in EDIT. F3 views SEQ. Ctrl+U/D page back/forward. Esc closes. Cache two pages and reread earlier ones. PLAY shares COMPOSE's SID output list. F7 pauses for address selection or None. Esc cancels. Keys 1–6 toggle voices and M indicates mute. Menu and SID 2 state use 2 KiB formerly allocated to music.
 
 ### NAVI file marks and operations
 
@@ -276,7 +276,7 @@ MIT LICENSE. Git ignores build/ and .o. On main, bajar-cambios.ps1 pulls with re
 
 ## Integration on 2026-12-26
 
-1.5.0 retains ABI 1, CMDP/BASIC headers and M: format. SHELL's internal header grew. Resident file commands live in `src/apps/dos-files.h`. Exclude legacy copy.c and fileops.c. VICE tested DOS, CD, drive directories, NAVI, EDIT/HELLO returns, folder creation, wildcards and mismatched SHELL rejection. Image simulation used a D64-suffixed folder.
+1.5.0 keeps ABI 1, CMDP and M: formats. BASIC uses p-code v2. SHELL's internal header grew. Resident file commands live in `src/apps/dos-files.h`. Exclude legacy copy.c and fileops.c. VICE tested DOS, CD, drive directories, NAVI, EDIT/HELLO returns, folder creation, wildcards and mismatched SHELL rejection. Image simulation used a D64-suffixed folder.
 
 ## Proposed priorities
 
@@ -320,4 +320,4 @@ BASIC shared compile/save paths, replaced PRGs after successful writes and locat
 
 ### Release 1.0.0 and follow-up
 
-Both editions shipped CHKDSK, optional drivers and six launchers. VICE checked detection, formatting, round-trip hashes, repairs and Alt+Tab with unsaved text. Retain CLR/HOME for start, Ctrl+U/D for pages across editors and patterns, identical EDIT/BASIC Edit menus with a separator above paging and F5 first in the clipboard group. BASIC Ctrl+R compiles, saves and runs without success notice. Ctrl+B confirms success. PRINT returns to column zero unless terminated with a semicolon. Keep the [English illustrated manual](doc/CMD-OS_1.0.0_User_Manual.pdf) as historical reference.
+Both editions shipped CHKDSK, optional drivers and six launchers. VICE checked detection, formatting, round-trip hashes, repairs and Alt+Tab with unsaved text. Retain CLR/HOME for start, Ctrl+U/D for pages across editors and patterns, an Edit menu separator above paging and F5 first in the clipboard group. BASIC Ctrl+E compiles, saves and runs without success notice. Ctrl+B confirms success. PRINT returns to column zero unless terminated with a semicolon. Keep the [English illustrated manual](doc/CMD-OS_1.0.0_User_Manual.pdf) as historical reference.

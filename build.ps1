@@ -205,7 +205,7 @@ foreach ($app in 'hello', 'mem', 'ver', 'chkdsk', 'help', 'run128', 'run64') {
         -InputFile $appRaw -OutputFile $appCmd -Bank BANK1 -LoadAddress 0x1000 -RamSize (Get-AppRamSize $labels 0x1000) -LanguageId $languageId -KeepScreen
 }
 
-foreach ($app in 'edit', 'compose', 'basic', 'basrun', 'play', 'navi') {
+foreach ($app in 'edit', 'compose', 'bascomp', 'basrun', 'play', 'navi') {
     $appRaw = Join-Path $buildDir "$app.raw"
     $appCmd = Join-Path $buildDir "$app.cmd"
     $labels = Join-Path $buildDir "$app.lbl"
@@ -222,10 +222,9 @@ foreach ($app in 'edit', 'compose', 'basic', 'basrun', 'play', 'navi') {
         $linkFlags = @('-Wl', '-D,__STACKSIZE__=0x0200')
     } elseif ($app -eq 'edit') {
         $linkFlags = @('-Wl', '-D,__STACKSIZE__=0x01C0')
-    } elseif ($app -eq 'basic') {
-        $source = Join-Path $projectRoot 'src\apps\edit.c'
-        $appFlags = @('-D', 'CMDOS_BASIC_EDITOR')
-        $extraSources += @((Join-Path $projectRoot 'src\apps\basic-compile.c'), (Join-Path $projectRoot 'src\apps\basic-vm.c'))
+    } elseif ($app -eq 'bascomp') {
+        $appFlags = @('-D', 'CMDOS_BASCOMP', '-D', 'CMDOS_DISPLAY_BOX')
+        $extraSources += @($tuiDialogs, (Join-Path $projectRoot 'src\apps\basic-compile.c'))
     } elseif ($app -eq 'play') {
         $extraSources = @($musicSource, $sidplayerSource, $tuiDialogs, $tuiMenus[0])
         $appFlags = @('-Or', '-D', 'MUS_PLAYER', '-D', 'CMDOS_DISPLAY_BOX')
@@ -235,7 +234,11 @@ foreach ($app in 'edit', 'compose', 'basic', 'basrun', 'play', 'navi') {
         $extraSources = @((Join-Path $projectRoot 'src\apps\basic-vm.c'))
     }
     $extraSources += $tuiDisplay
-    if ($app -in 'edit', 'basic', 'compose') {
+    if ($app -in 'edit', 'bascomp', 'basrun') { $appFlags += "-DSYSTEM_DEVICE=$systemDevice" }
+    if ($app -eq 'edit') {
+        $extraSources += @((Join-Path $projectRoot 'src\apps\edit-row.s'))
+    }
+    if ($app -in 'edit', 'compose') {
         $extraSources += @($tuiDialogs) + $tuiMenus
         $appFlags += @('-D', 'CMDOS_DISPLAY_BOX')
     }
@@ -273,7 +276,7 @@ if ($LASTEXITCODE -ne 0) { throw 'VICE c1541 no pudo formatear la imagen D71.' }
     -write (Join-Path $buildDir 'run64.cmd') run64.cmd `
     -write (Join-Path $buildDir 'edit.cmd') edit.cmd `
     -write (Join-Path $buildDir 'compose.cmd') compose.cmd `
-    -write (Join-Path $buildDir 'basic.cmd') basic.cmd `
+    -write (Join-Path $buildDir 'bascomp.cmd') bascomp.cmd `
     -write (Join-Path $buildDir 'basrun.cmd') basrun.cmd `
     -write (Join-Path $projectRoot 'examples\basic\circuit.bas') circuit.bas `
     -write (Join-Path $projectRoot 'examples\basic\sky-arc.bas') sky-arc.bas `

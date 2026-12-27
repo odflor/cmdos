@@ -146,7 +146,7 @@ void file_progress_start(const char* name, unsigned char saving)
     const char* title = saving ? TXT_FILE_SAVING : TXT_FILE_OPENING;
     unsigned char width = CMDOS_PROGRESS_WIDTH;
 
-#ifdef CMDOS_BASIC_EDITOR
+#ifdef CMDOS_BASCOMP
     if (saving == 2) title = " Compiling BASIC";
     if (saving == 3) title = " Writing PRG file";
 #endif

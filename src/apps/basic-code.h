@@ -2,39 +2,32 @@
 #define CMDOS_BASIC_CODE_H
 
 #define BASIC_CODE_LIMIT 8192
-#define BASIC_HEADER "\x00\x10\x43\x42\x50\x01"
+#define BASIC_HEADER "\x00\x10\x43\x42\x50\x02"
 #define BASIC_HEADER_SIZE 6
-#define BASIC_ARRAY_SIZE 128
+#define BASIC_VARS 96
+enum { BT_SINGLE, BT_INTEGER, BT_BYTE, BT_STRING };
 #define BASIC_MAX_LABELS 256
 
-typedef struct {
-    unsigned int line, offset;
-} BasicLabel;
-
-#ifdef CMDOS_BASIC_EDITOR
-#define BASIC_EDITOR_ARRAYS 7
-union BasicWorkspace {
-    struct {
-        BasicLabel labels[BASIC_MAX_LABELS], jumps[BASIC_MAX_LABELS];
-    } compiler;
-    int arrays[BASIC_EDITOR_ARRAYS][BASIC_ARRAY_SIZE];
-};
-extern union BasicWorkspace basic_workspace;
-#endif
+#define BASIC_BLOCKS 32
 
 enum {
     BC_END, BC_PUSH, BC_LOAD, BC_STORE, BC_GET, BC_PUT,
     BC_ADD, BC_SUB, BC_MUL, BC_DIV, BC_MOD, BC_NEG,
     BC_EQ, BC_NE, BC_LT, BC_LE, BC_GT, BC_GE,
-    BC_JUMP, BC_IF, BC_CALL, BC_RETURN, BC_PRINT, BC_TEXT, BC_NEWLINE,
-    BC_CLEAR, BC_LOCATE, BC_KEY, BC_RND, BC_WAIT
+    BC_JUMP, BC_IF, BC_CALL, BC_RETURN, BC_PRINT, BC_NEWLINE,
+    BC_CLEAR, BC_LOCATE, BC_KEY, BC_RND,
+    BC_FALSE, BC_FOR, BC_NEXT, BC_SLEEP, BC_DIM, BC_RESET, BC_ERASE, BC_DECIMAL, BC_STRING,
+    BC_RUN, BC_RUN64, BC_RUN128, BC_DIRECTORY, BC_UBOUND, BC_WINDOW, BC_ATTRIBUTE
 };
 
-unsigned int basic_compile(unsigned char (*read_byte)(unsigned int),
-                           unsigned int size, unsigned char* output,
+unsigned int basic_compile(unsigned int (*read_byte)(unsigned int),
+                           unsigned char* output,
                            void (*progress)(void));
+extern const char* basic_error;
 extern unsigned int basic_error_line;
 extern unsigned int basic_error_offset;
+extern char basic_run_arg[80];
+extern unsigned char basic_run_op;
 void basic_vm_run(const unsigned char* program, unsigned int length);
 void basic_vm_message(const char* text);
 void basic_vm_wait(void);

@@ -14,9 +14,9 @@
     "\r\n" \
     "CLS clears the screen. VER shows the version.\r\n" \
     "MEM shows Bank 0. Enter shows Bank 1. Esc returns to the shell.\r\n" \
-    "F7 opens menus. Ctrl+W exits NAVI, EDIT, BASIC and COMPOSE. Esc closes menus.\r\n" \
+    "F7 opens menus. Ctrl+W exits NAVI, EDIT and COMPOSE. Esc closes menus.\r\n" \
     "Unknown PRG in NAVI: Enter, choose CMDP/BASIC/C64/C128 or Esc to cancel.\r\n" \
-    "NAVI Enter opens text in EDIT, .bas in BASIC and .mus in PLAY. F3 views SEQ.\r\n" \
+    "NAVI Enter opens text and .bas in EDIT and .mus in PLAY. F3 views SEQ.\r\n" \
     "CD .. or Left at an empty prompt goes up or leaves an image.\r\n" \
     "STATUS shows the last exit code.\r\n" \
     "HELP or the HELP key opens this guide.\r\n" \
@@ -72,7 +72,9 @@
     "File > Save as chooses a different name or drive.\r\n" \
     "F2/F4: document start/end. F6/F8: line start/end.\r\n" \
     "Ctrl+U/Ctrl+D: page up/down. Tab inserts four spaces.\r\n" \
-    "CLR/HOME goes to the start in EDIT, BASIC and COMPOSE.\r\n" \
+    "CLR/HOME goes to the start in EDIT and COMPOSE.\r\n" \
+    "Ctrl+F Find, Ctrl+R Replace, Ctrl+G Continue from the cursor.\r\n" \
+    "Ctrl+Z undoes the last edit. Empty replacement deletes one match.\r\n" \
     "F5 marks the selection start. Esc clears it.\r\n" \
     "Ctrl+C/Ctrl+X/Ctrl+V: copy, cut and paste. Clipboard: 512 bytes.\r\n" \
     "\r\n" \
@@ -83,22 +85,22 @@
     "Open and Save show a shared multicolor progress bar.\r\n"
 
 #define HELP_BASIC \
-    "Command-OS - BASIC AND BASRUN\r\n" \
+    "Command-OS - EDIT, BASCOMP AND BASRUN\r\n" \
     "\r\n" \
-    "BASIC [file.bas] edits SEQ source. Default extension: .bas.\r\n" \
-    "Give a new source a name with F3 before compiling.\r\n" \
+    "EDIT file.bas enables the Basic menu. BASCOMP file.bas compiles from disk.\r\n" \
+    "Save new files as .bas with F3. Compile and Run save changes first.\r\n" \
     "Ctrl+U/Ctrl+D move up/down one page in the source editor.\r\n" \
-    "F7 > Run > Compile (Ctrl+B) produces a p-code .prg.\r\n" \
-    "F7 > Run > Run (Ctrl+R) compiles, saves the .prg, then runs it.\r\n" \
+    "F7 > Basic > Compile (Ctrl+B) produces a p-code .prg.\r\n" \
+    "F7 > Basic > Run (Ctrl+E) compiles, saves the .prg, then runs it.\r\n" \
     "The existing .prg is replaced once the new one has been saved.\r\n" \
     "Errors show a dialog. Closing it moves to the problem line.\r\n" \
     "\r\n" \
     "BASRUN name.prg, RUN name.prg or just name runs the saved program.\r\n" \
-    "In BASIC, Esc stops execution. At the end, Enter or Esc returns.\r\n" \
-    "BASIC source: 8.75 KiB and 256 numbered lines. P-code: 8 KiB.\r\n" \
-    "Use one statement per line, with ascending line numbers.\r\n" \
-    "The editor runs programs with up to seven arrays. BASRUN allows more.\r\n" \
-    "Examples: BASIC circuit.bas and BASIC sky-arc.bas.\r\n"
+    "Esc stops execution. Enter or Esc returns to EDIT or the shell.\r\n" \
+    "Source: 27.5 KiB. P-code v2: 8 KiB. Recompile older PRGs.\r\n" \
+    "DIM before use. Default SINGLE (!), integer %, byte &, string $.\r\n" \
+    "Optional line numbers. Labels stand alone. EXIT leaves the innermost loop.\r\n" \
+    "Examples: EDIT circuit.bas and EDIT sky-arc.bas.\r\n"
 
 #define HELP_MUSIC \
     "Command-OS - COMPOSE AND PLAY\r\n" \

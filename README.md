@@ -10,11 +10,11 @@ In 1.5.0, use **DOS** for IEC channel 15, **CD** to navigate folders and **NAVI*
 
 Command-OS is a DOS-style working environment for the Commodore 128 in native mode. It boots from a D71 disk image on a 1571 at IEC device 8, uses the 80-column VDC display, and runs the CPU at 2 MHz. At startup, it reports installed video memory and the detected REU or GeoRAM-compatible expansion.
 
-Command-OS includes the NAVI file manager, a command shell with batch files, a SEQ text editor, a BASIC editor and p-code compiler, the COMPOSE SID tracker, and the PLAY music player. BASIC, BASRUN, COMPOSE and PLAY run in Bank 1. `RUN128` and `RUN64` launch native programs outside CMD-OS. With a supported REU or GeoRAM-compatible expansion of at least 128 KiB, `M:` provides Expanded Memory storage and lets you suspend and resume Bank 1 applications. The interface and help are in English.
+Command-OS includes the NAVI file manager, a command shell with batch files, one editor for SEQ text and BASIC sources, a p-code compiler and runtime, the COMPOSE SID tracker, and the PLAY music player. EDIT, BASCOMP, BASRUN, COMPOSE and PLAY run in Bank 1. `RUN128` and `RUN64` launch native programs outside CMD-OS. With a supported REU or GeoRAM-compatible expansion of at least 128 KiB, `M:` provides Expanded Memory storage and lets you suspend and resume Bank 1 applications. The interface and help are in English.
 
 ## 2. User guide
 
-In VICE, mount `build/cmd-os.d71` on the 1571 at device 8 and use the 80-column display. The project launcher sets both up for you. At the prompt, type `HELP` or press the physical **HELP** key. The guide has seven pages covering the console, files, programs and batches, EDIT, BASIC and BASRUN, COMPOSE and PLAY, and Expanded Memory. Enter advances and Esc returns to the shell. Keep the boot image mounted at device 8 so the kernel can load the shell and system commands.
+In VICE, mount `build/cmd-os.d71` on the 1571 at device 8 and use the 80-column display. The project launcher sets both up for you. At the prompt, type `HELP` or press the physical **HELP** key. The guide has seven pages covering the console, files, programs and batches, EDIT, BASCOMP and BASRUN, COMPOSE and PLAY, and Expanded Memory. Enter advances and Esc returns to the shell. Keep the boot image mounted at device 8 so the kernel can load the shell and system commands.
 
 | Command | What it does |
 | --- | --- |
@@ -35,7 +35,7 @@ In VICE, mount `build/cmd-os.d71` on the 1571 at device 8 and use the 80-column 
 
 ### NAVI file manager
 
-Type `navi` or `navi .` for the current folder, or `navi B:.` for the current folder on B:. Keep NAVI and its associated applications in the system root. The left pane shows the current branch and its child folders. The right pane shows files and their sizes in disk blocks (bytes on M:). Use Tab or Right to switch panes, Up/Down to select, Ctrl+U/D to page, Enter to open and Left to go up. R refreshes the directory. F7 opens Disk, File and Help. Disk → Exit closes NAVI. Use Left/Right to switch menus and Esc to close them. Ctrl+W exits NAVI, EDIT, BASIC and COMPOSE.
+Type `navi` or `navi .` for the current folder, or `navi B:.` for the current folder on B:. Keep NAVI and its associated applications in the system root. The left pane shows the current branch and its child folders. The right pane shows files and their sizes in disk blocks (bytes on M:). Use Tab or Right to switch panes, Up/Down to select, Ctrl+U/D to page, Enter to open and Left to go up. R refreshes the directory. F7 opens Disk, File and Help. Disk → Exit closes NAVI. Use Left/Right to switch menus and Esc to close them. Ctrl+W exits NAVI, EDIT and COMPOSE.
 
 | Key | Action |
 | --- | --- |
@@ -56,7 +56,7 @@ Type `navi` or `navi .` for the current folder, or `navi B:.` for the current fo
 
 Esc cancels before confirmation or stops between items. A conflict or error stops the operation. Existing files are preserved and existing folders are not merged. Completed copies and deletions remain in effect. Check the bottom line for the result.
 
-Enter opens .mus files (PRG or SEQ) in PLAY, .bas sources in BASIC and other SEQ text in EDIT. Compiled BASIC programs run through BASRUN. NAVI recognizes CMDP and CMD-OS BASIC by their headers, even without an extension. For other PRG files, choose **CMDP**, **BASIC** (BASRUN), **C64** (RUN64) or **C128** (RUN128) with Up/Down and Enter. Esc cancels. Choosing a format does not convert the file. CMD-OS programs return to NAVI without requiring expanded memory. Native programs require an IEC drive and leave CMD-OS.
+Enter opens .mus files (PRG or SEQ) in PLAY, .bas sources and other SEQ text in EDIT. Compiled BASIC programs run through BASRUN. NAVI recognizes CMDP and CMD-OS BASIC by their headers, even without an extension. For other PRG files, choose **CMDP**, **BASIC** (BASRUN), **C64** (RUN64) or **C128** (RUN128) with Up/Down and Enter. Esc cancels. Choosing a format does not convert the file. CMD-OS programs return to NAVI without requiring expanded memory. Native programs require an IEC drive and leave CMD-OS.
 
 Folder and image navigation is shared across CMD-OS. Press **Left** at an empty shell prompt or type `CD ..` to go up one level or leave an image. On IEC drives, Enter on an IMG entry in NAVI or an `@` entry in an Open or Save list requests a mount with CD. File filters keep folders and mountable images visible. After a successful CD to a recognized image (including D64, D71 and D81), the kernel exposes a flat directory to DIR, NAVI and the file dialogs. Left requests a return to the parent. B:. refers to the mounted disk while it is selected. Detection uses the last successful CD through CMD-OS and cannot track external image changes.
 
@@ -99,12 +99,14 @@ Names may contain up to 16 printable PETSCII characters, including spaces, under
 
 ### Running batches, BASIC and native programs
 
+BASIC supports typed variables, multidimensional arrays, standalone labels and structured loops. Use `EXIT` to leave the innermost loop. The [English reference](doc/basic.md) and [Spanish reference](doc/basic-es.md) cover p-code v2 and migration.
+
 Store a batch file as SEQ with a `.bat` extension and run it by name or with `RUN task.bat argument`. It supports built-in commands, CMDPs, and BASIC p-code programs by name, plus `ECHO`, `@`, `REM`, `GOTO`, `IF`, `CALL`, `SHIFT`, `PAUSE`, and arguments `%0` through `%9`. Lines may contain up to 79 characters, and up to three batch files can be active.
 
 - `RUN128 A:program.prg` exits CMD-OS and starts a native PRG in C128 mode with BASIC 7.
 - `RUN64 B:program.prg` exits CMD-OS, switches to C64 mode, and starts the PRG with BASIC V2 available. Use the 40-column video output for this mode.
 - `COMPOSE [song]` opens the Bank 1 tracker with a 512-row grid and three voices by default. Select a second SID address under **F7 → Song → SID output** before opening a stereo song with F1. `PLAY [drive:]song[.mus] [sid]` plays historical SIDPlayer files from Bank 1 with synchronized subtitles and one meter per voice. Press 1–6 to toggle voices and F7 to select the second SID during playback. See the [COMPOSE and PLAY manual](doc/compose-play.md) for stereo SID setup and editing controls.
-- `BASIC [source.bas]` opens the Bank 1 editor and compiler. **Run → Compile** (**Ctrl+B**) writes a p-code `.prg`. **Run → Run** (**Ctrl+R**) writes it first and then executes it. From the shell, use `BASRUN program.prg`, `RUN program.prg` or the bare name. See the [BASIC manual and sample games](doc/basic.md).
+- `EDIT circuit.bas` enables **Basic → Compile** (Ctrl+B) and **Basic → Run** (Ctrl+E). Both save pending changes and invoke BASCOMP. Run launches BASRUN only after a successful build. EDIT then reopens the source. From the shell, use `BASCOMP circuit.bas` and `BASRUN circuit.prg`. Recompile older PRGs for p-code v2. Declare variables with DIM and replace WAIT with SLEEP in seconds. See the [BASIC manual](doc/basic.md).
 - `RUN` recognizes CMD-OS BASIC p-code and launches it through BASRUN while staying in CMD-OS. From `B:`, `A:COMPOSE song` launches COMPOSE from `A:` and leaves `B:` as the active drive. Prefixes also work with explicit commands such as `RUN B:program.prg`.
 - `RUN128` and `RUN64` accept `BASIC` to force BASIC or a decimal machine-code entry address. Put native filenames with spaces in quotes, as in `RUN64 B:"my game.prg"`. If sessions are suspended, press Esc to cancel the exit.
 
@@ -115,6 +117,9 @@ Store a batch file as SEQ with a `.bat` extension and run it by name or with `RU
 - **F1** opens the file dialog. In Open and Save, **F1** cycles through available drives. **Tab** switches between the filename and the list. **F2** creates a folder on supported drives. Enter on an empty name opens the list. Select a `/folder` with the arrows and press **Enter** to open it. **Left** goes up one level or exits a mounted image. Press **Tab** to type a new name in the selected folder. **Esc** cancels.
 - **F3** saves. **F7** opens the File, Edit, and Help menus. **HELP** or **Help → Help** opens a yellow help window. **Help → About** shows the program name and the credit “Made by Crazy Retro Boy”.
 - **F2/F4** move to the start/end of the document. **F6/F8** move to the start/end of the current screen line. **Ctrl+U/Ctrl+D** move up/down a page and are also available in **F7 → Edit**. **Tab** inserts four spaces.
+- **Ctrl+F** finds and selects the next exact match from the cursor. **Ctrl+R** replaces one match. Enter up to 40 characters in each field. Leave the replacement empty to delete the match. **Esc** cancels a prompt.
+- **Ctrl+G** continues the last Find or Replace from the cursor, one match at a time. Searches are case-sensitive and stop at the end. Press **F2** and then **Ctrl+G** to restart at the beginning.
+- **Ctrl+Z** undoes the most recent edit, including a replacement, cut, paste, deletion, Tab or single typed character. Moving the cursor and copying text preserve undo. New and Open reset it. All four commands are in **F7 → Search** in EDIT.
 - **F5** marks the beginning of a selection. Move the cursor, then use **Ctrl+C**, **Ctrl+X**, or **Ctrl+V** to copy, cut, or paste. The clipboard holds 512 bytes. **Esc** cancels the selection.
 
 ### Using M: and switching sessions
@@ -131,7 +136,7 @@ The kernel starts at `$1400` in **Bank 0**. The separate `shell` binary shares s
 
 - **Application loading.** Bank 0 keeps the shell resident in a 17.25 KiB window after the kernel BSS. Bank 1 provides 44 KiB at `$1000–$BFFF`. Each CMDP divides its window among code, data, and stack and declares its total RAM requirement and on-disk payload size in its v1 header.
 - **ABI 1.** CMDPs call services through a gateway at `$0E00` and a mailbox at `$0F70` with a 128-byte buffer. The gateway saves the Bank 1 context, switches the MMU map to service the call, and restores the application's map. See the [C interface](src/kernel/cmdosk-abi.h).
-- **Menus.** EDIT and BASIC share the same Edit menu, with separate groups for line and document navigation, paging, selection and clipboard operations, and deletion. Applications can send definitions of up to 1024 bytes in chunks of up to 128 bytes.
+- **Menus.** EDIT has a single Edit menu, with separate groups for line and document navigation, paging, selection and clipboard operations, and deletion. Applications can send definitions of up to 1024 bytes in chunks of up to 128 bytes.
 - **Disk I/O.** The kernel provides two concurrent channels shared by IEC and expanded memory. An open operation returns a handle for reads, writes, and close. `EDIT` uses the mailbox, and `COPY` uses the same file services inside the kernel. `CHKDSK` runs in Bank 1 and writes filesystem repairs. On IEC drives, DOS validation can discard improperly closed files. On `M:`, a damaged chain may require shortening the file to the blocks that can be recovered.
 - **Sessions.** The kernel saves the Bank 1 range declared by the CMDP and its execution context in a `.swp` file. It verifies the snapshot before restoring it and frees its blocks after resuming.
 

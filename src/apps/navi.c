@@ -642,7 +642,7 @@ close:
     call(KRNL_DISK_CLOSE);
 }
 
-enum { AS_CANCEL, AS_CMDP, AS_BASIC, AS_C64, AS_C128, AS_EDIT, AS_SOURCE, AS_PLAY };
+enum { AS_CANCEL, AS_CMDP, AS_BASIC, AS_C64, AS_C128, AS_EDIT, AS_PLAY };
 
 static unsigned char run_as(Entry* e)
 {
@@ -686,14 +686,14 @@ static unsigned char run_as(Entry* e)
 /* The kernel reloads NAVI after the child releases Bank 1. */
 static unsigned char launch(Entry* e,unsigned char mode)
 {
-    static const char* const tools[]={"basrun.cmd","run64.cmd","run128.cmd","edit.cmd","basic.cmd","play.cmd"};
+    static const char* const tools[]={"basrun.cmd","run64.cmd","run128.cmd","edit.cmd","play.cmd"};
     char* arg=DATA+KRNL_SHELL_ARGUMENT_OFFSET;
     const char* ext=strrchr(e->name,'.');
     if (!mode) {
         if (ext && !stricmp(ext,".mus") && (e->type==CBM_T_SEQ || e->type==CBM_T_PRG))
             mode=AS_PLAY;
         else if (e->type==CBM_T_SEQ)
-            mode=ext && !stricmp(ext,".bas") ? AS_SOURCE : AS_EDIT;
+            mode=AS_EDIT;
         else mode=run_as(e);
     }
     if (!mode) return 0;
