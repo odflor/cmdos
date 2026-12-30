@@ -8,6 +8,7 @@ unsigned char krnl_swap_save(const char* name, unsigned int ram_size);
 unsigned char krnl_swap_restore(const char* name, unsigned int* ram_size);
 
 unsigned char krnl_swap_available(unsigned char slot);
+void krnl_show_transfer(const char* title, unsigned int size);
 void __fastcall__ krnl_swap_progress(unsigned int remaining);
 
 #endif

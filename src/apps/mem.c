@@ -118,5 +118,12 @@ int main(void)
     } else {
         cputs(TXT_MEM_REU_ABSENT);
     }
+    KRNL_REQUEST.operation = KRNL_ARGS;
+    ((void (*)(void))0x0E00)();
+    if (KRNL_REQUEST.style) {
+        cputs(TXT_RETURN_KEY);
+        KRNL_REQUEST.operation = KRNL_KEY_READ;
+        ((void (*)(void))0x0E00)();
+    }
     return 0;
 }

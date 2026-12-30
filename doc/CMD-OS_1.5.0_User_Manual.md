@@ -22,7 +22,7 @@ On Windows, run build.cmd in the project folder, then choose one launcher. All t
 
 - **run-vice-georam.cmd** — Adds 4 MiB of GeoRAM.
 
-> When A:> appears, type VER and press Enter. The version should read 1.5.0. Keep BOOT, KERNEL and SHELL from the same release together.
+> When A:> appears, type VER and press Enter. The version should read 1.5.0. Keep BOOT, KERNEL, SHELL and NAVI from the same release together.
 
 ## Your first commands
 
@@ -52,7 +52,7 @@ CLS clears the screen. DIR lists the contents of the disk. With /P the list paus
 
 *MEM   /   Bank 0*
 
-Bank 0 keeps the kernel and shell available. Bank 1 runs your application. The start and end addresses delimit each region. BSS holds variables that start at zero. Free memory in one bank does not increase the other bank's capacity.
+Bank 0 keeps the kernel and active manager available. Bank 1 runs your application. The start and end addresses delimit each region. BSS holds variables that start at zero. Free memory in one bank does not increase the other bank's capacity.
 
 > Inside NAVI, EDIT or COMPOSE, F7 opens the menu. Move with the arrows and choose with Enter. Esc closes a menu. Ctrl+W exits the application.
 
@@ -159,6 +159,14 @@ COPY handles PRG, SEQ and USR files. Check available space and use DIR with the 
 
 Type NAVI and press Enter. Use the tree on the left for folders and the list on the right for files. The highlighted row is the current item.
 
+NAVI replaces SHELL in Bank 0. Ctrl+W brings SHELL back. When a program ends, including a resumed session, it returns to the active manager. NAVI shows a multicolor bar while loading a CMDP, then rereads the directory on return, keeps the selection index and clears marks.
+
+On a mounted M: with enough space, DIR M: lists shell.cch and navi.cch as each manager is cached. DEL can remove either file. The next load from the system drive recreates it. These files speed up switching managers. Discard appears only when there are saved sessions.
+
+Type in the file list to find a name by prefix. Up and Down cycle through matches. DEL erases a character, Tab accepts, Enter opens and Esc restores the selection. Ctrl+R refreshes the directory.
+
+Press Ctrl+F or choose F7 → File → Filter. Use `*` for any number of characters and ? for one, as in `*.bas` or `???.cmd`. Folders remain visible. Changing the filter clears marks. Ctrl+A marks only visible files. Clear the field or enter `*` or `*.*` to show all files. Esc cancels.
+
 ![navi](manual-1.5.0/navi.png)
 
 *F7 opens the menu bar. File groups actions on selected items.*
@@ -185,13 +193,13 @@ To copy several files, place the cursor on the first one. Press Space, move to t
 
 - **Space** — Mark or unmark the current file.
 
-- **Ctrl+A / Ctrl+L** — Mark all files or clear all marks.
+- **Ctrl+A / Ctrl+L** — Mark visible files or clear all marks.
 
 - **F5** — Copy the marked files. Choose the destination and check its directory afterward.
 
 - **F6** — Delete. Confirm with Y only after checking the selection.
 
-- **R** — Refresh the directory and clear the marks.
+- **Ctrl+R** — Refresh the directory and clear the marks.
 
 ### Copy a folder tree
 
@@ -439,7 +447,7 @@ A session preserves the state of an application on M:. Only one application runs
 
 - **01** — With M: ready, open EDIT notes.txt. Save the document to disk and wait for disk activity to finish.
 
-- **02** — Press Ctrl+Y or Alt+Tab. Choose Shell and wait for the progress bar to finish.
+- **02** — Press Ctrl+Y or Alt+Tab. Choose the active manager (Shell or NAVI) and wait for the progress bar to finish.
 
 - **03** — At the prompt, try DIR. Open the session menu again. Find the entry starting with edit.
 
@@ -519,7 +527,9 @@ The first argument replaces %1. The two runs display different directories using
 
 - **CALL / SHIFT** — Call another batch file or advance through the arguments.
 
-> Keep each line within 79 characters. Limit nested scripts to three levels. When a BASIC program finishes, press Enter to continue the batch.
+> Keep each line within 79 characters.
+
+In NAVI press Enter on a SEQ .bat file to run it in SHELL. F3 views it and F4 edits it. After the last nested script, press a key to return to NAVI. Batches accept internal commands and five external commands, VER, CHKDSK, PLAY, RUN64 and RUN128. SHELL reports and skips NAVI and interactive applications, including EDIT, COMPOSE and BASIC programs, then continues. Successful native launches leave CMD-OS.
 
 ## Troubleshooting and shutdown
 

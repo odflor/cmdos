@@ -111,6 +111,7 @@ void krnl_service_dispatch(void)
             strcpy((char*)KRNL_REQUEST.data, cmdp_arguments);
             KRNL_REQUEST.y = current_drive;
             KRNL_REQUEST.x = cmdp_basic_drive;
+            KRNL_REQUEST.style = navi_active;
             KRNL_REQUEST.count = vdc_vram_kib;
             break;
         case KRNL_NATIVE_EXIT:
@@ -127,7 +128,8 @@ void krnl_service_dispatch(void)
             KRNL_REQUEST.count = 0;
             if (KRNL_REQUEST.operation == KRNL_KEY_POLL) {
                 KRNL_REQUEST.result = cbm_k_getin();
-            } else if (!shell_active) {
+            } else if (!shell_active || navi_active) {
+                /* NAVI hides the cursor between prompts, just like a CMDP. */
                 i = cursor(KRNL_REQUEST.operation == KRNL_KEY_CURSOR);
                 KRNL_REQUEST.result = cgetc();
                 cursor(i);

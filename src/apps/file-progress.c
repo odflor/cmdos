@@ -124,20 +124,22 @@ refresh:
 
 void file_progress_tick(void)
 {
-    unsigned char i, width, style, x = phase;
+    unsigned char i, j, x = phase;
 
     draw_bar(BAR_X + (x ? x - 1 : CMDOS_PROGRESS_WIDTH - 1), 1, COLOR_GRAY2, "\xC0");
+    gotoxy(BAR_X+x,BAR_Y);
+    revers(1);
     for (i = 0; i < sizeof(cmdos_colors); ++i) {
-        style = cmdos_colors[i] | 0x80;
-        width = CMDOS_PROGRESS_WIDTH - x;
-        if (width > CMDOS_PROGRESS_STRIPE) width = CMDOS_PROGRESS_STRIPE;
-        draw_bar(BAR_X + x, width, style, "   ");
-        x += CMDOS_PROGRESS_STRIPE;
-        if (x >= CMDOS_PROGRESS_WIDTH) {
-            x -= CMDOS_PROGRESS_WIDTH;
-            if (x) draw_bar(BAR_X, x, style, "   ");
+        textcolor(cmdos_colors[i]);
+        for (j=0;j<CMDOS_PROGRESS_STRIPE;++j) {
+            cputc(' ');
+            if (++x==CMDOS_PROGRESS_WIDTH) {
+                x=0;
+                gotoxy(BAR_X,BAR_Y);
+            }
         }
     }
+    revers(0);
     if (++phase == CMDOS_PROGRESS_WIDTH) phase = 0;
 }
 

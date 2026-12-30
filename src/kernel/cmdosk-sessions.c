@@ -14,7 +14,7 @@
 #define MENU_X ((KRNL_TUI_WIDTH - MENU_WIDTH) / 2)
 #define SESSION_DISCARD 256
 #define SESSION_CANCEL 257
-#define SESSION_SHELL 258
+#define SESSION_MANAGER 258
 
 static const char digits[] = "0123456789abcdef";
 static unsigned int pending_target;
@@ -68,10 +68,10 @@ static void remove_session(unsigned char slot)
 static void draw_session(unsigned int target, unsigned char y, unsigned char selected)
 {
     char name[17];
-    const char* label = TXT_SESSION_SHELL;
+    const char* label = navi_active ? "NAVI" : TXT_SESSION_SHELL;
 
     if (target == SESSION_DISCARD) label = TXT_SESSION_DISCARD;
-    else if (target != SESSION_SHELL) {
+    else if (target != SESSION_MANAGER) {
         krnl_reu_dir_read(target);
         strcpy(name, reu_dir_name);
         name[strcspn(name, ".")] = 0;
@@ -84,19 +84,21 @@ static void draw_session(unsigned int target, unsigned char y, unsigned char sel
 static unsigned int choose_session(unsigned char from_app, unsigned char discard)
 {
     unsigned int targets[18];
-    unsigned char slot, count = 0;
+    unsigned char slot, count = 0, has_sessions = 0;
     unsigned char selected = 0, previous, key, y;
 
     if (from_app) {
-        targets[count++] = SESSION_SHELL;
+        targets[count++] = SESSION_MANAGER;
     }
     for (slot = 0; slot < reu_slots; ++slot) {
-        if (!session_entry(slot) ||
-            (!discard && !krnl_swap_available(slot))) continue;
+        if (!session_entry(slot)) continue;
+        /* Even an incompatible snapshot can be discarded. */
+        has_sessions = 1;
+        if (!discard && !krnl_swap_available(slot)) continue;
         if (count == 17) break;
         targets[count++] = slot;
     }
-    if (!discard) {
+    if (!discard && has_sessions) {
         targets[count++] = SESSION_DISCARD;
     }
     if (!count) {

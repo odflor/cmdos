@@ -21,9 +21,9 @@ static const unsigned char signature[] = {0x4B, 0x53, 0x57, 0x50, KRNL_ABI_VERSI
     (unsigned char)KRNL_CONTEXT_SIZE, KRNL_CONTEXT_SIZE >> 8};
 const unsigned long build_tag = CMDOS_BUILD_TAG;
 
-static void show_transfer(const char* title, unsigned int size)
+void krnl_show_transfer(const char* title, unsigned int size)
 {
-    /* Both callers validate a nonzero payload of at most 176 pages. */
+    /* Callers validate a nonzero payload of at most 176 pages. */
     progress_pages = (size + 255) >> 8;
     progress_width = 0;
     krnl_tui_box(PROGRESS_X, 10, PROGRESS_WIDTH + 2, 6, title, "");
@@ -65,7 +65,7 @@ unsigned char krnl_swap_save(const char* name, unsigned int ram_size)
 
     if (!mounted || !ram_size || ram_size > CMDP_BANK1_SIZE ||
         krnl_reu_find(name) || !(slot = krnl_reu_find(""))) return 1;
-    show_transfer(TXT_SESSION_SAVING, ram_size);
+    krnl_show_transfer(TXT_SESSION_SAVING, ram_size);
     memcpy(header, signature, sizeof(signature));
     header[7] = header[8] = 0;
     header[9] = ram_size;
@@ -118,7 +118,7 @@ unsigned char krnl_swap_restore(const char* name, unsigned int* ram_size)
     size = read_swap_size(slot);
     if (!size ||
         !krnl_reu_file_transfer(slot, HEADER_SIZE, cmdosk_context, KRNL_CONTEXT_SIZE, 0x91)) return 1;
-    show_transfer(TXT_SESSION_LOADING, size);
+    krnl_show_transfer(TXT_SESSION_LOADING, size);
     if (!krnl_reu_swap_payload(slot, size, 0x91)) return 1;
     *ram_size = size;
     return 0;

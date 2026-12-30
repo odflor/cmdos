@@ -123,6 +123,7 @@ static void trim_right(char* text)
 static const char* file_type(unsigned char type)
 {
     switch (type) {
+        case KRNL_CACHE_TYPE: return "CCH";
         case KRNL_SWAP_TYPE: return "SWP";
         case CBM_T_PRG: return "PRG";
         case CBM_T_SEQ: return "SEQ";
@@ -707,6 +708,12 @@ void main(void)
 
     batch_active = batch_next();
     if (!batch_active) {
+        if (NAVI_BATCH_RETURN) {
+            cputs(TXT_BATCH_PAUSE);
+            cgetc();
+            request_run(SYSTEM_DEVICE, "navi", "", KRNL_RUN_SYSTEM);
+            return;
+        }
         prompt();
         if (read_command() && command_line[strspn(command_line, " \t")]) {
             strcpy(cmdos_shell_history, command_line);

@@ -86,13 +86,17 @@ function Get-LinkAddress([string] $Labels, [string] $Symbol) {
 $shellStart = Get-LinkAddress $kernelLabels '_cmdos_shell_start'
 $historyStart = Get-LinkAddress $kernelLabels '_cmdos_shell_history'
 $stackTop = Get-LinkAddress $kernelLabels '_cmdos_kernel_stack_top'
-if ($historyStart + 0x50 -gt 0xB980) { throw "History overlaps NAVI" }
+Write-Host ('UI start ${0:X4}, history ${1:X4}' -f $shellStart,$historyStart)
+if ($historyStart + 0x50 -gt 0xBA00) { throw "History overlaps batch frames by $($historyStart + 0x50 - 0xBA00) bytes" }
 $stackStart = $stackTop - 0x03AE
 $shellBase = '-D,__SHELL_START__=0x{0:X4}' -f $shellStart
 # Share stateless cc65 routines in Bank 0. Keep startup, constructors,
 # BSS initialization and application-specific data private.
 $sharedNames = @'
-_ltoa _ultoa _memcpy _memmove _strcat _strchr _strcmp _strcpy _strlen _strlen_ptr4 _strncasecmp _strnicmp _strpbrk _strrchr _strspn
+aslax1 aslax2 aslax4 shlax1 shlax2 shlax4 decsp8 incsp8 _cclear _cclearxy tosudivax tosudiva0 tosumodax tosumoda0 udiv16 udiv16by8a popsargsudiv16
+_krnl_tui_box _krnl_tui_reset _krnl_tui_text_span _krnl_bank1_fetch _krnl_bank1_store _krnl_aux_store _krnl_aux_fetch
+_chlinexy _chline _cputsxy _cputs _gotoxy gotoxy _cursor _revers _textcolor _clrscr _bgcolor _cgetc _stricmp _strcasecmp _memset _memcmp _utoa
+_ltoa _ultoa _memcpy _memmove _strcat _strchr _strcmp _strcpy _strncpy _strlen _strlen_ptr4 _strncasecmp _strnicmp _strpbrk _strrchr _strspn
 addeq0sp addeqysp addysp addysp1 axlong axulong bnega bnegax booleq boolge boolgt boolle boollt boolne booluge boolugt boolule boolult
 callax ctypemask ctypemaskdirect decax1 decaxy decsp1 decsp2 decsp3 decsp4 decsp6 incax1 incax2 incax3 incax4 incax5 incaxy incsp1 incsp2 incsp3 incsp4 incsp5 incsp6 incsp7
 ldax0sp ldaxi ldaxidx ldaxysp ldeax0sp ldeaxysp ldptr10sp ldptr1ysp leaa0sp leaaxsp memcpy_getparams memcpy_upwards mul8x16 mul8x16a negeax popax popptr1
@@ -116,12 +120,40 @@ $probe = Join-Path $buildDir 'ramprobe.prg'
     (Join-Path $projectRoot 'src\runtime\geo-probe.s')
 if ($LASTEXITCODE) { throw 'CC65 no pudo compilar el detector de memoria expandida.' }
 $probeSize = (Get-Item -LiteralPath $probe).Length - 2
-& $cl65 -t c128 -O -D "SYSTEM_DEVICE=$systemDevice" -Wl $shellBase -Wl '-D,__STACKSIZE__=0x0380' -C $shellCfg -o $shell `
+& $cl65 -t c128 -Or -D "SYSTEM_DEVICE=$systemDevice" -Wl $shellBase -Wl '-D,__STACKSIZE__=0x0380' -C $shellCfg -o $shell `
     (Join-Path $projectRoot 'src\apps\shell.c') $appCrt0 $sharedRuntime
 if ($LASTEXITCODE -ne 0) { throw 'CC65 no pudo compilar el interprete.' }
 $shellSize = (Get-Item -LiteralPath $shell).Length
 if ($shellStart + $shellSize -gt 0xB380) { throw "Shell overlaps BOOT by $($shellStart + $shellSize - 0xB380) bytes" }
 [IO.File]::WriteAllBytes($shellImage, [byte[]](@($languageId) + [BitConverter]::GetBytes([Convert]::ToUInt32($tag,16)) + [IO.File]::ReadAllBytes($shell)))
+
+$navi = Join-Path $buildDir 'navi.raw'
+$naviImage = Join-Path $buildDir 'navi.bin'
+& $cl65 -t c128 -Or -D "SYSTEM_DEVICE=$systemDevice" -D CMDOS_DISPLAY_BOX -Wl $shellBase -Wl '-D,__STACKSIZE__=0x0380' -C $shellCfg -o $navi -m (Join-Path $buildDir 'navi.map') `
+    (Join-Path $projectRoot 'src\apps\navi.c') $appCrt0 $sharedRuntime `
+    (Join-Path $projectRoot 'src\lib\tui-service.c') (Join-Path $projectRoot 'src\lib\cmdosk-menu.c')
+if ($LASTEXITCODE) { throw 'NAVI does not fit the resident interface window.' }
+[IO.File]::WriteAllBytes($naviImage, [byte[]](@($languageId) + [BitConverter]::GetBytes([Convert]::ToUInt32($tag,16)) + [IO.File]::ReadAllBytes($navi)))
+
+# Resolve circular dependency: overlays link against kernel addresses, and
+# the kernel needs their final extents and checksums before loading either.
+$binary = [IO.File]::ReadAllBytes($program)
+$sizes = (Get-LinkAddress $kernelLabels '_ui_sizes') - 0x13FE
+$checks = (Get-LinkAddress $kernelLabels '_ui_checks') - 0x13FE
+foreach ($module in $shell,$navi) {
+    $bytes = [IO.File]::ReadAllBytes($module)
+    $a = $b = 0
+    foreach ($byte in $bytes) {
+        $a = ($a + $byte) -band 255
+        $b = ($b + $a) -band 255
+    }
+    [BitConverter]::GetBytes([uint16]$bytes.Length).CopyTo($binary,$sizes)
+    $binary[$checks] = $a
+    $binary[$checks+1] = $b
+    $sizes += 2
+    $checks += 2
+}
+[IO.File]::WriteAllBytes($program,$binary)
 
 $kernelSize = (Get-Item -LiteralPath $program).Length - 2
 & $cl65 -t c128 -O -D "SYSTEM_DEVICE=$systemDevice" -D "CMDOS_BUILD_TAG=0x${tag}UL" -D "KERNEL_IMAGE_SIZE=$kernelSize" -D "SHELL_IMAGE_SIZE=$shellSize" `
@@ -142,7 +174,7 @@ if ('STARTUP' -notin @($segments | ForEach-Object { $_.Groups[1].Value })) {
 }
 $memoryRows = foreach ($segment in $segments) {
     $name, $start, $end, $size = $segment.Groups[1..4].Value
-    if ($name -ne 'LOADADDR' -and $size -ne '000000') {
+    if ($name -notin 'LOADADDR','VICSTATE' -and $size -ne '000000') {
         $endAddress = [Convert]::ToInt32($end, 16)
         if ($endAddress -ge $shellStart) {
             throw "El segmento $name del kernel invade la zona del interprete."
@@ -151,18 +183,19 @@ $memoryRows = foreach ($segment in $segments) {
     }
 }
 $memoryRows += @(
-    '    { TXT_MEM_VIC_BACKUP, 0x0400, 0x05F6, 0 },'
+    # One row keeps Bank 0 on a single 80x25 display.
+    '    { TXT_MEM_VIC_BACKUP, 0x0400, 0x07F4, 0 },'
     '    { "M: DRV", 0x1300, 0x13FF, 0 },'
     ('    {{ TXT_MEM_SHELL_WINDOW, 0x{0:X4}, 0x{1:X4}, 0 }},' -f $shellStart, ($historyStart - 1))
     ('    {{ "HISTORY", 0x{0:X4}, 0x{1:X4}, 0 }},' -f $historyStart, ($historyStart + 0x4F))
     '    { "CLIPBOARD", 0xC000, 0xC1FF, 0 },'
     '    { "Auxiliary RAM under ROM (free)", 0xC200, 0xCFFF, 1 },'
-    '    { "Shell matches under ROM", 0xE000, 0xF0EE, 0 },'
+    '    { "CLI matches / NAVI viewer", 0xE000, 0xF0EE, 0 },'
     '    { "Auxiliary RAM under ROM (free)", 0xF0EF, 0xFEFF, 1 },'
     ('    {{ TXT_MEM_KERNEL_STACK, 0x{0:X4}, 0x{1:X4}, 0 }},' -f $stackStart, ($stackTop - 1))
     # The boot loader runs in this range before releasing it to CMD-OS.
-    ('    {{ TXT_MEM_FREE, 0x{0:X4}, 0x{1:X4}, 1 }},' -f ($historyStart + 0x50), 0xB97F)
-    '    { "NAVI/BATCH", 0xB980, 0xBB31, 0 },'
+    ('    {{ TXT_MEM_FREE, 0x{0:X4}, 0x{1:X4}, 1 }},' -f ($historyStart + 0x50), 0xB9FF)
+    '    { "BATCH", 0xBA00, 0xBB31, 0 },'
     '    { "IEC PATHS", 0xBB32, 0xBC31, 0 },'
     ('    {{ TXT_MEM_FREE, 0x{0:X4}, 0x{1:X4}, 1 }},' -f 0xBC32, ($stackStart - 1))
 )
@@ -202,10 +235,11 @@ foreach ($app in 'hello', 'mem', 'ver', 'chkdsk', 'help', 'run128', 'run64') {
     if ($LASTEXITCODE -ne 0) { throw "CC65 no pudo compilar la aplicacion $app." }
 
     & (Join-Path $projectRoot 'tools\make-cmd-program.ps1') `
-        -InputFile $appRaw -OutputFile $appCmd -Bank BANK1 -LoadAddress 0x1000 -RamSize (Get-AppRamSize $labels 0x1000) -LanguageId $languageId -KeepScreen
+        -InputFile $appRaw -OutputFile $appCmd -Bank BANK1 -LoadAddress 0x1000 -RamSize (Get-AppRamSize $labels 0x1000) -LanguageId $languageId -KeepScreen `
+        -BatchCommand:($app -in 'ver','chkdsk','run64','run128') -PauseInNavi:($app -in 'ver','chkdsk','run64','run128')
 }
 
-foreach ($app in 'edit', 'compose', 'bascomp', 'basrun', 'play', 'navi') {
+foreach ($app in 'edit', 'compose', 'bascomp', 'basrun', 'play') {
     $appRaw = Join-Path $buildDir "$app.raw"
     $appCmd = Join-Path $buildDir "$app.cmd"
     $labels = Join-Path $buildDir "$app.lbl"
@@ -214,10 +248,9 @@ foreach ($app in 'edit', 'compose', 'bascomp', 'basrun', 'play', 'navi') {
     $appFlags = @()
     $packageFlags = @{}
     $source = Join-Path $projectRoot "src\apps\$app.c"
-    if ($app -eq 'navi') {
-        $extraSources = @($tuiDialogs, $tuiMenus[0])
-        $appFlags = @('-D', 'CMDOS_DISPLAY_BOX', "-DSYSTEM_DEVICE=$systemDevice")
-    } elseif ($app -eq 'compose') {
+    if ($app -eq 'compose') {
+        # Keep the complete song buffer and the 512-byte stack within 44 KiB.
+        $appFlags += '-Or'
         $extraSources += @($musicSource, $sidplayerSource)
         $linkFlags = @('-Wl', '-D,__STACKSIZE__=0x0200')
     } elseif ($app -eq 'edit') {
@@ -230,6 +263,7 @@ foreach ($app in 'edit', 'compose', 'bascomp', 'basrun', 'play', 'navi') {
         $appFlags = @('-Or', '-D', 'MUS_PLAYER', '-D', 'CMDOS_DISPLAY_BOX')
         $linkFlags = @('-Wl', '-D,__STACKSIZE__=0x0200')
         $packageFlags.KeepScreen = $true
+        $packageFlags.BatchCommand = $true
     } else {
         $extraSources = @((Join-Path $projectRoot 'src\apps\basic-vm.c'))
     }
@@ -280,7 +314,7 @@ if ($LASTEXITCODE -ne 0) { throw 'VICE c1541 no pudo formatear la imagen D71.' }
     -write (Join-Path $buildDir 'basrun.cmd') basrun.cmd `
     -write (Join-Path $projectRoot 'examples\basic\circuit.bas') circuit.bas `
     -write (Join-Path $projectRoot 'examples\basic\sky-arc.bas') sky-arc.bas `
-    -write (Join-Path $buildDir 'navi.cmd') navi.cmd `
+    -write $naviImage navi `
     -write (Join-Path $buildDir 'play.cmd') play.cmd
 if ($LASTEXITCODE -ne 0) { throw "VICE c1541 no pudo crear la imagen D71." }
 

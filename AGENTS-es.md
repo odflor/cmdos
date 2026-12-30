@@ -14,7 +14,7 @@ Redactar primero los cambios en español en `AGENTS-es.md` y traducirlos al ingl
 ## Criterios arquitectónicos vigentes
 
 - CMD-OS utiliza el 8502 de la Commodore 128 en modo nativo y se compila con cc65. Durante el funcionamiento normal se utiliza permanentemente el KERNAL original y se aprovecha la RAM bajo las ROM.
-- El kernel y el SHELL residen en el banco 0. Las aplicaciones CMDP se ejecutan exclusivamente en el banco 1 y enlazan estáticamente la TUI de alto nivel. No se relocalizan ejecutables ni se presta a las aplicaciones la memoria convencional libre del banco 0.
+- El kernel y el gestor activo residen en el banco 0. Las aplicaciones CMDP se ejecutan exclusivamente en el banco 1 y enlazan estáticamente la TUI de alto nivel. No se relocalizan ejecutables ni se presta a las aplicaciones la memoria convencional libre del banco 0.
 - Solo se ejecuta una aplicación a la vez. Las sesiones se suspenden y recuperan. Quedan fuera del alcance la multitarea, la reproducción musical en segundo plano y los temporizadores.
 - El portapapeles global admite exclusivamente texto. Para otros datos se usan archivos temporales en IEC o M:.
 - No se mantienen capas de retrocompatibilidad entre versiones del sistema.
@@ -63,7 +63,7 @@ La imagen D71 y los demás resultados compilados se regeneran con `build.ps1`, p
 .\run-vice.ps1
 ```
 
-Adaptar las rutas a la instalación de cada equipo. Para comprobar la compilación, usar `DIR`, `HELP`, `MEM` y `EDIT circuit.bas`. Compilar el ejemplo, salir de EDIT y ejecutar `circuit` desde el prompt o desde un lote SEQ. Probar `PLAY B:canon-in-d D420` con el disco musical montado en B:. Escribir los nombres como figuran en el disco. La ejecución de PRG admite ambas grafías PETSCII de las letras.
+Adaptar las rutas a la instalación de cada equipo. Para comprobar la compilación, usar `DIR`, `HELP`, `MEM` y `EDIT circuit.bas`. Compilar el ejemplo, salir de EDIT y ejecutar `circuit` desde el prompt. Probar `PLAY B:canon-in-d D420` con el disco musical montado en B:. Escribir los nombres como figuran en el disco. La ejecución de PRG admite ambas grafías PETSCII de las letras.
 
 ## Plataforma, arranque y sesiones
 
@@ -91,7 +91,7 @@ Al cancelar el menú de sesiones con Esc, el intérprete conserva el texto en ed
 ## Plataforma y arranque del prototipo actual
 
 - Desarrollar para Commodore 128 en modo nativo, con CC65 (`-t c128`), C para el intérprete y ca65 para el arranque de aplicaciones. La consola usa el VDC de 80 columnas y las rutinas de pantalla, teclado y disco de CC65/KERNAL.
-- El artefacto principal es `build/cmd-os.d71` para la 1571 del dispositivo 8. `build.ps1` empaqueta `boot`, `kernel`, `shell`, `ramprobe`, `reu.drv`, `geo.drv`, `hello.cmd`, `mem.cmd`, `ver.cmd`, `chkdsk.cmd`, `help.cmd`, `run128.cmd`, `run64.cmd`, `edit.cmd`, `bascomp.cmd`, `basrun.cmd`, `navi.cmd`, `compose.cmd` y `play.cmd` con `c1541`. `tools/make-boot-sector.ps1` instala y reserva la pista 1, sector 0. El sector carga `BOOT` mediante el KERNAL y salta a `$B380`. `BOOT` muestra en el VDC un logo cian centrado con caracteres PETSCII de medio bloque y una barra centrada de 46 caracteres en la línea 22, con ocho colores en tramos de tres caracteres, en orden blanco, gris claro, gris oscuro, azul claro, azul oscuro, rojo claro, rojo oscuro y amarillo. Carga `KERNEL` en `$1400`. El kernel invoca al cargador para leer el primer `SHELL` sin interrumpir la animación. El arranque prescinde de BASIC 7.0.
+- El artefacto principal es `build/cmd-os.d71` para la 1571 del dispositivo 8. `build.ps1` empaqueta `boot`, `kernel`, `shell`, `navi`, `ramprobe`, `reu.drv`, `geo.drv`, `hello.cmd`, `mem.cmd`, `ver.cmd`, `chkdsk.cmd`, `help.cmd`, `run128.cmd`, `run64.cmd`, `edit.cmd`, `bascomp.cmd`, `basrun.cmd`, `navi`, `compose.cmd` y `play.cmd` con `c1541`. `tools/make-boot-sector.ps1` instala y reserva la pista 1, sector 0. El sector carga `BOOT` mediante el KERNAL y salta a `$B380`. `BOOT` muestra en el VDC un logo cian centrado con caracteres PETSCII de medio bloque y una barra centrada de 46 caracteres en la línea 22, con ocho colores en tramos de tres caracteres, en orden blanco, gris claro, gris oscuro, azul claro, azul oscuro, rojo claro, rojo oscuro y amarillo. Carga `KERNEL` en `$1400`. El kernel invoca al cargador para leer el primer `SHELL` sin interrumpir la animación. El arranque prescinde de BASIC 7.0.
 - La MMU deja visible la RAM en `$4000–$BFFF` y conserva el KERNAL, el editor de pantalla y la E/S. CMD-OS selecciona el VDC de 80 columnas, desactiva la salida de 40 columnas y activa el modo de 2 MHz.
 - Los tres lanzadores usan dos unidades 1571 y el segundo SID en `$D420`. `run-vice` arranca sin expansión, `run-vice-reu` con REU de 16 MiB y `run-vice-georam` con GeoRAM de 4 MiB.
 
@@ -160,7 +160,7 @@ El kernel y el intérprete deben permanecer residentes. Se puede reorganizar tod
 
 COPY, DEL, ERASE, REN y RENAME son residentes. El intérprete guarda hasta 255 nombres de 17 bytes bajo la ROM del KERNAL mientras enumera el directorio. Cierra el canal antes de operar. El área es temporal y no debe conservar datos de aplicaciones entre ejecuciones. VER se carga desde ver.cmd y obtiene la VRAM mediante el campo count de KRNL_ARGS.
 
-La compilación enlaza el intérprete con rutinas de cc65 sin estado del kernel a partir de kernel.lbl. El arranque compara el identificador de compilación del kernel y la cabecera de SHELL con BOOT. Distribuir los tres archivos juntos. La cabecera interna de SHELL lleva un byte de idioma y cuatro de identificación de compilación en orden little-endian. Las cabeceras CMDP y BASIC se conservan.
+La compilación enlaza el intérprete con rutinas de cc65 sin estado del kernel a partir de kernel.lbl. El arranque compara el identificador de compilación del kernel y la cabecera de SHELL con BOOT. Distribuir estos archivos junto con NAVI de la misma compilación. La cabecera interna de SHELL lleva un byte de idioma y cuatro de identificación de compilación en orden little-endian. Las cabeceras CMDP y BASIC se conservan.
 
 ### Mapa efectivo y límites de Bank 0
 
@@ -172,20 +172,20 @@ BOOT ejecuta `ramprobe` en la dirección del intérprete. El detector comprueba 
 | `$0400–$05F6` | Respaldo del área común en memoria del VIC-II. |
 | `$1300–$13FF` | Ventana para el controlador opcional de M:. |
 | Desde `$1400` hasta el fin de la BSS | Kernel residente. |
-| Después de la BSS | Intérprete de 17,25 KiB e historial de 80 bytes. |
-| Después del historial hasta `$B97F` | RAM sin asignar tras el arranque. |
-| `$B980–$BB31` | Retorno de NAVI y marcos de lotes. |
+| $7521–$B9A0 | SHELL / NAVI (17.125 KiB, incluye 896 bytes de pila) |
+| $B9A1–$B9F0 / $B9F1–$B9FF | Historial / sin asignar |
+| $BA00–$BB31 | Tres marcos de lotes |
 | `$BB32–$BC31` | Rutas IEC. |
 | `$BC32–$BC51` | RAM sin asignar. |
 | `$BC52–$BFFF` | Pila de C del kernel. BOOT usa temporalmente parte de la zona y la pila crece desde $C000. La imagen cargable de SHELL debe terminar antes de $B380. |
 | `$C000–$C1FF` | Portapapeles bajo ROM. |
 | `$C200–$CFFF` | RAM auxiliar disponible mediante la MMU. |
-| `$E000–$F0EE` | Coincidencias del intérprete bajo ROM. |
+| `$E000–$F0EE` | Coincidencias del intérprete y visor de NAVI bajo ROM. |
 | `$F0EF–$FEFF` | RAM auxiliar disponible mediante la MMU. |
 
 La compilación lee las etiquetas del kernel para ubicar el detector y el intérprete y generar el mapa de MEM. Para cada CMDP, `__APP_STACK_TOP__` determina la reserva de RAM dentro de `$1000–$BFFF` del banco 1.
 
-MEM limpia la pantalla y muestra el banco 0 con sus totales y la RAM de color. Esc vuelve al intérprete. Enter limpia la pantalla y muestra el banco 1, la RAM común y la memoria expandida. El intérprete vuelve a mostrar el prompt debajo del segundo mapa.
+MEM limpia la pantalla y muestra el banco 0 con sus totales y la RAM de color. Esc vuelve al gestor activo. Enter limpia la pantalla y muestra el banco 1, la RAM común y la memoria expandida. El intérprete vuelve a mostrar el prompt debajo del segundo mapa.
 
 ### Estado confirmado de M: y memoria
 
@@ -285,7 +285,7 @@ Un prefijo como `A:` en `A:COMPOSE musica` selecciona la unidad del ejecutable y
 
 EDIT es el único editor. Con un archivo SEQ .bas habilita el menú Basic. Ctrl+B guarda los cambios y encadena BASCOMP. Ctrl+E también encadena BASRUN si se publicó el PRG. BASCOMP lee por bloques hasta 27,5 KiB normalizados. BASRUN es la única máquina virtual, con p-code v2 de hasta 8 KiB. Recompilar los PRG anteriores. DIM obligatorio para escalares y arreglos. Sin sufijo equivale a ! (SINGLE). DIM inicializa en cero o cadena vacía. CLEAR invalida hasta otro DIM. Las etiquetas van solas. EXIT sale del ciclo más interno. Probar con tools/test-basic.c en sim65. Ver doc/basic-aprobado.md y las aclaraciones de Oscar en doc/basic-es.md.
 
-Los tres CMDP se ejecutan por separado en el banco 1. KRNL_RUN_NEXT conserva el retorno de NAVI. EDIT vuelve a abrir el fuente y restaura el cursor o lo lleva al error. No requiere expansión. El historial de deshacer se reinicia. Conservar circuit.bas y sky-arc.bas. Ver [manual](doc/basic-es.md).
+Los tres CMDP se ejecutan por separado en el banco 1. El kernel conserva el gestor activo. EDIT vuelve a abrir el fuente y restaura el cursor o lo lleva al error. No requiere expansión. El historial de deshacer se reinicia. Conservar circuit.bas y sky-arc.bas. Ver [manual](doc/basic-es.md).
 
 ### Lotes y ejecución nativa
 
@@ -303,9 +303,27 @@ El runtime del intérprete (`src/runtime/cmdos-app-crt0.s`) selecciona el mapa C
 
 ### NAVI y retorno desde un programa
 
-- NAVI es un CMDP de banco 1. Mantener navi.cmd, edit.cmd, bascomp.cmd, basrun.cmd, play.cmd, run64.cmd y run128.cmd en la raíz configurada del sistema. La navegación parte de la unidad activa. F1 cambia de unidad, F2 crea carpeta, F3 visualiza SEQ, F4 abre EDIT, F5 copia, F6 elimina con confirmación y F7 abre el menú. Esc cancela. El árbol muestra los últimos siete niveles recorridos y las carpetas hijas. Se leen hasta 1024 entradas por directorio.
-- Enter ejecuta CMDP y PRG de CMD-OS BASIC. El kernel conserva 128 bytes en $B980–$B9FF para la unidad, la rama y los índices. Las tres estructuras de lotes ocupan $BA00–$BB31 después de BOOT. MEM muestra ambos espacios bajo NAVI/BATCH.
-- KRNL_CHAIN_SAVE ($68) guarda la vista. KRNL_CHAIN ($67) solicita el programa con los campos de RUN. NAVI termina y libera el banco 1. Al volver del programa o de BASRUN, el kernel recarga navi.cmd con @resume. KRNL_CHAIN_RESTORE ($69) recupera la vista y devuelve en X el byte bajo del resultado del programa. KRNL_RUN_EXACT ($10) abre el nombre seleccionado sin completar la extensión ni buscar en otra unidad. Este mecanismo no requiere REU ni GeoRAM y no abarca el cambio al modo nativo.
+- Mantener navi, edit.cmd, bascomp.cmd, basrun.cmd, play.cmd, run64.cmd y run128.cmd en la raíz configurada del sistema. La navegación parte de la unidad activa. F1 cambia de unidad, F2 crea carpeta, F3 visualiza SEQ, F4 abre EDIT, F5 copia, F6 elimina con confirmación y F7 abre el menú. Esc cancela. El árbol muestra los últimos siete niveles recorridos y las carpetas hijas. Se leen hasta 1024 entradas por directorio.
+NAVI reemplaza a SHELL en el banco 0. Ctrl+W recupera SHELL. Al terminar un programa, incluso si se reanudó desde otra sesión, vuelve al gestor activo. NAVI muestra una barra multicolor al cargar un CMDP. Al regresar relee el directorio, conserva el índice de selección y quita las marcas.
+
+Si M: está montado y tiene espacio, DIR M: muestra shell.cch y navi.cch a medida que se guardan en caché. DEL permite borrarlos. La siguiente carga desde la unidad del sistema los regenera. Estos archivos aceleran el cambio de gestor. Discard aparece solo cuando hay sesiones guardadas.
+
+Escribe en la lista para buscar por el inicio del nombre. Arriba y abajo recorren las coincidencias. DEL borra un carácter, Tab acepta, Enter abre y Esc restaura la selección. Ctrl+R actualiza el directorio.
+
+Pulsa Ctrl+F o elige F7 → File → Filter. Usa `*` para cualquier cantidad de caracteres y ? para uno, como en `*.bas` o `???.cmd`. Las carpetas siguen visibles. Cambiar el filtro quita las marcas. Ctrl+A marca solo archivos visibles. Vacía el campo o escribe `*` o `*.*` para ver todos los archivos. Esc cancela.
+
+En NAVI pulsa Enter sobre un SEQ .bat para ejecutarlo en SHELL. F3 lo muestra y F4 lo edita. Tras el último lote anidado, pulsa una tecla para volver a NAVI. Se admiten los comandos internos y cinco externos, VER, CHKDSK, PLAY, RUN64 y RUN128. SHELL avisa y continúa si encuentra NAVI o aplicaciones interactivas como EDIT, COMPOSE o programas BASIC. Una ejecución nativa exitosa abandona CMD-OS.
+
+Comprobar el byte 5 del CMDP incluso tras renombrarlo. $02 selecciona banco 1, $08 habilita lotes y $10 pausa la salida en NAVI independientemente de $04. Usar KRNL_BATCH_PUSH para BAT, KRNL_RUN_EXACT para nombres literales y KRNL_CHAIN para EDIT → BASCOMP → BASRUN → EDIT. KRNL_ARGS.style distinto de cero indica NAVI.
+
+Enlazar ambos gestores con kernel.lbl. Recompilar BOOT, KERNEL, SHELL, NAVI y CMDP juntos. Validar tamaño y suma de control de CCH ($81). Ante fallos cargar desde la unidad del sistema. Proteger los demás tipos de archivo.
+
+Reservar $05F7–$0713 para intercambio, $0714–$0793 para estado de NAVI y $0794–$07F4 para parámetros. NAVI usa $1000–$63FF del banco 1 para 1024 × 21 bytes solo mientras no corre un CMDP. Dos páginas del visor SEQ comparten $E000–$ED1F del banco 0 con los resultados de comodines de SHELL.
+
+Alinear NAME/CMD-OS F7 Menu a la derecha con un espacio final. Usar BASIC para .bas en EDIT. Filter y New folder usan la unidad actual sin selector. Redibujar solo celdas o filas modificadas dentro de una página.
+
+Ejecutar pruebas automáticas de VICE solo en escritorio aislado con `powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/test-vice.ps1 -Monitor build/test.mon`. Proporcionar un script de monitor que termine con quit. Reservar los lanzadores visibles para solicitudes explícitas.
+
 - KRNL_PATH indica en x si el nombre estaba entre comillas. EDIT abre esos nombres literalmente aunque no tengan extensión. El visor SEQ lee por bloques y evita interpretar códigos de control como órdenes de pantalla.
 - Tras un CD exitoso a una imagen D64, D71, D81, D80, D82, G64, G71 o NIB, NAVI presenta un directorio plano, sin árbol ni creación de carpetas. Enter sobre IMG solicita el montaje. Izquierda solicita salir de la imagen. Mientras esté montada en B:, b:. representa el disco de la imagen. KRNL_CD_SUFFIX ($4D) devuelve el sufijo de la ruta actual por unidad IEC. Los cambios externos al sistema no se detectan.
 

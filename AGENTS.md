@@ -9,7 +9,7 @@ Edit `AGENTS-es.md` in Spanish first. Translate into `AGENTS.md` in the same rev
 ## Current architecture
 
 - Target the Commodore 128 in native mode with the 8502 and cc65. Keep the original KERNAL in use throughout normal operation. Use RAM under ROM.
-- The CMD-OS kernel and SHELL stay resident in Bank 0. All CMDP applications run exclusively in Bank 1 and statically link the high-level TUI. Do not relocate executables or lend unused conventional Bank 0 RAM to applications.
+- The CMD-OS kernel and active manager stay resident in Bank 0. All CMDP applications run exclusively in Bank 1 and statically link the high-level TUI. Do not relocate executables or lend unused conventional Bank 0 RAM to applications.
 - Run one application at a time. Suspend and restore sessions. Multitasking, background music and timers are out of scope.
 - Clipboard is text-only. Exchange other data via temporary IEC or M: files.
 - No cross-version compatibility layers.
@@ -33,7 +33,7 @@ Ship components as one matched release. ABI, CMDP headers, drivers and internal 
 
 Record decisions, verified state and next steps in both guides. Clone or run `git pull --ff-only origin main` on main. Open in Codex, review guides, history and Git status. Adjust paths, run `.\build.ps1` then `.\run-vice.ps1`. Regenerate ignored `build/cmd-os.d71` and `build/music.d71` locally.
 
-Check `DIR`, `HELP`, `MEM` and `EDIT circuit.bas`. Compile, exit EDIT and run `circuit` at the prompt or from a SEQ batch file. Test `PLAY B:canon-in-d D420` with the music disk in B:. Match names on disk. PRG execution accepts both PETSCII letter forms.
+Check `DIR`, `HELP`, `MEM` and `EDIT circuit.bas`. Compile, exit EDIT and run `circuit` at the prompt. Test `PLAY B:canon-in-d D420` with the music disk in B:. Match names on disk. PRG execution accepts both PETSCII letter forms.
 
 ## Platform, boot and sessions
 
@@ -43,7 +43,7 @@ CMD-OS worked on a C128 with a 1541 Ultimate II+ emulating a 1571. Adjust keyboa
 
 ### Private M: volume and Bank 1 sessions
 
-Alt+Tab (Ctrl+Y in VICE) opens the centered kernel picker. Select a session or the interpreter from EDIT or COMPOSE to switch. Esc preserves context including shell input and cursor. Discard has its own picker and confirmation.
+Alt+Tab (Ctrl+Y in VICE) opens the centered kernel picker. Select a session or the active manager from EDIT or COMPOSE to switch. Esc preserves context including shell input and cursor. Discard has its own picker and confirmation.
 
 - Require mounted M:. Explain failures. REU and GeoRAM show BOOT colors over page % when known. Name swaps by executable and index, e.g. `compose0.swp`. Free 512-byte blocks on resume. Recover from save errors.
 
@@ -54,7 +54,7 @@ Alt+Tab (Ctrl+Y in VICE) opens the centered kernel picker. Select a session or t
 ## Current platform and startup
 
 - Use `-t c128`, C for the shell and ca65 for application startup. Use the 80-column VDC and cc65/KERNAL screen, keyboard and disk routines.
-- Target a 1571 on device 8. `build.ps1` uses `c1541` to package `boot`, `kernel`, `shell`, `ramprobe`, `reu.drv`, `geo.drv` and the CMDPs hello, mem, ver, chkdsk, help, run128, run64, edit, basic, basrun, navi, compose and play.
+- Target a 1571 on device 8. `build.ps1` uses `c1541` to package `boot`, `kernel`, `shell`, `navi`, `ramprobe`, `reu.drv`, `geo.drv` and the CMDPs hello, mem, ver, chkdsk, help, run128, run64, edit, basic, basrun, navi, compose and play.
 - `tools/make-boot-sector.ps1` installs and reserves track 1, sector 0. The sector loads BOOT through the KERNAL and jumps to `$B380`. BOOT displays the centered cyan PETSCII half-block logo and a centered 46-character progress bar on row 22. Repeat three-character runs of white, light gray, dark gray, light blue, dark blue, light red, dark red and yellow. Load KERNEL at `$1400`. The kernel invokes the loader for the first SHELL while the animation continues. Boot bypasses BASIC 7.0.
 - Map RAM at `$4000–$BFFF` while retaining KERNAL, screen editor and I/O. Select 80 columns, disable 40-column output and run at 2 MHz.
 - Launchers use two 1571 drives, music in B: and SID 2 at `$D420`. `run-vice` disables expansions, `run-vice-reu` selects 16 MiB REU and `run-vice-georam` selects 4 MiB GeoRAM.
@@ -114,7 +114,7 @@ Keep frequent operations resident and share routines. Reorganize Bank 0, includi
 
 COPY, DEL, ERASE, REN and RENAME are resident. Enumerate up to 255 names of 17 bytes under KERNAL ROM, then close the directory channel. Never persist application data there. `ver.cmd` gets VRAM through the count field of `KRNL_ARGS`.
 
-Link SHELL against stateless cc65 kernel routines using `kernel.lbl`. BOOT checks kernel and SHELL build IDs against its own. Distribute all three together. The internal SHELL header has a language byte and four little-endian build ID bytes. CMDP and BASIC headers remain unchanged.
+Link SHELL against stateless cc65 kernel routines using `kernel.lbl`. BOOT checks kernel and SHELL build IDs against its own. Distribute these files with the matching NAVI. The internal SHELL header has a language byte and four little-endian build ID bytes. CMDP and BASIC headers remain unchanged.
 
 ### Bank 0 map and limits
 
@@ -126,15 +126,15 @@ BOOT runs `ramprobe` at the shell address. Probe REU and GeoRAM, restoring test 
 | `$0400–$05F6` | Common area backup in VIC-II memory |
 | `$1300–$13FF` | Optional M: driver |
 | `$1400` through BSS end | Resident kernel |
-| After BSS | 17.25 KiB SHELL and 80-byte history |
-| After history through `$B97F` | Unassigned after startup |
-| `$B980–$BB31` | NAVI return state and batch frames |
+| $7521–$B9A0 | SHELL / NAVI (17.125 KiB, 896-byte stack included) |
+| $B9A1–$B9F0 / $B9F1–$B9FF | History / unassigned |
+| $BA00–$BB31 | Three batch frames |
 | `$BB32–$BC31` | IEC paths |
 | `$BC32–$BC51` | Unassigned |
 | `$BC52–$BFFF` | Kernel C stack grows down from `$C000`. BOOT temporarily uses part. SHELL's load image must end before `$B380`. |
 | `$C000–$C1FF` | Clipboard under ROM |
 | `$C200–$CFFF` | Auxiliary RAM via MMU |
-| `$E000–$F0EE` | Shell matches under ROM |
+| `$E000–$F0EE` | Shell matches and NAVI viewer under ROM |
 | `$F0EF–$FEFF` | Auxiliary RAM via MMU |
 
 Use kernel labels to place the probe and shell and generate MEM. `__APP_STACK_TOP__` determines each CMDP reservation within Bank 1. MEM clears the display and shows Bank 0 totals and color RAM. Esc returns. Enter clears and shows Bank 1, common RAM and expanded memory. Place the prompt below the second map.
@@ -233,7 +233,7 @@ F7 opens menus. Put Extend and Shorten last in Song below a separator after page
 
 EDIT is the sole editor. For .bas SEQ files show Basic. Ctrl+B saves edits and chains BASCOMP. Ctrl+E adds BASRUN after successful PRG publication. BASCOMP streams up to 27.5 KiB normalized. BASRUN runs v2 p-code (8 KiB). Recompile old PRGs. Require DIM. EXIT leaves the innermost loop. Test with tools/test-basic.c in sim65. See doc/basic-aprobado.md and doc/basic.md.
 
-Separate Bank 1 CMDPs use KRNL_RUN_NEXT to preserve NAVI. EDIT reloads the source at the cursor or error offset without expansion. Undo resets. Keep circuit.bas and sky-arc.bas. See [manual](doc/basic.md).
+Separate Bank 1 CMDPs return to the active manager. EDIT reloads the source at the cursor or error offset without expansion. Undo resets. Keep circuit.bas and sky-arc.bas. See [manual](doc/basic.md).
 
 ### Batch and native execution
 
@@ -245,10 +245,28 @@ RUN128 and RUN64 validate IEC PRGs on A:–D: and check suspended sessions like 
 
 ### NAVI and application return
 
-Keep navi.cmd, edit.cmd, bascomp.cmd, basrun.cmd, play.cmd, run64.cmd and run128.cmd at system root. Start on the active drive. F1 changes drive, F2 creates a folder, F3 views SEQ, F4 edits, F5 copies, F6 confirms deletion and F7 opens menus. Esc cancels. Show the last seven levels and children. Read up to 1,024 entries.
+Keep navi, edit.cmd, bascomp.cmd, basrun.cmd, play.cmd, run64.cmd and run128.cmd at system root. Start on the active drive. F1 changes drive, F2 creates a folder, F3 views SEQ, F4 edits, F5 copies, F6 confirms deletion and F7 opens menus. Esc cancels. Show the last seven levels and children. Read up to 1,024 entries.
 
-- Reserve `$B980–$B9FF` for drive, branch and indices and `$BA00–$BB31` for three batch frames after BOOT. MEM labels these NAVI/BATCH.
-- `KRNL_CHAIN_SAVE` ($68) saves the view. `KRNL_CHAIN` ($67) requests execution using RUN fields. NAVI exits to release Bank 1. After the child or BASRUN returns, reload navi.cmd with @resume. `KRNL_CHAIN_RESTORE` ($69) restores the view and returns the low exit byte in X. `KRNL_RUN_EXACT` ($10) suppresses extension and drive fallback. No expansion required. Native launches leave CMD-OS.
+NAVI replaces SHELL in Bank 0. Ctrl+W brings SHELL back. When a program ends, including a resumed session, it returns to the active manager. NAVI shows a multicolor bar while loading a CMDP, then rereads the directory on return, keeps the selection index and clears marks.
+
+On a mounted M: with enough space, DIR M: lists shell.cch and navi.cch as each manager is cached. DEL can remove either file. The next load from the system drive recreates it. These files speed up switching managers. Discard appears only when there are saved sessions.
+
+Type in the file list to find a name by prefix. Up and Down cycle through matches. DEL erases a character, Tab accepts, Enter opens and Esc restores the selection. Ctrl+R refreshes the directory.
+
+Press Ctrl+F or choose F7 → File → Filter. Use `*` for any number of characters and ? for one, as in `*.bas` or `???.cmd`. Folders remain visible. Changing the filter clears marks. Ctrl+A marks only visible files. Clear the field or enter `*` or `*.*` to show all files. Esc cancels.
+
+In NAVI press Enter on a SEQ .bat file to run it in SHELL. F3 views it and F4 edits it. After the last nested script, press a key to return to NAVI. Batches accept internal commands and five external commands, VER, CHKDSK, PLAY, RUN64 and RUN128. SHELL reports and skips NAVI and interactive applications, including EDIT, COMPOSE and BASIC programs, then continues. Successful native launches leave CMD-OS.
+
+Check CMDP byte 5, even for renamed files. $02 selects Bank 1, $08 allows batch execution and $10 pauses output in NAVI independently of $04. Use KRNL_BATCH_PUSH for BAT, KRNL_RUN_EXACT for literal names and KRNL_CHAIN for EDIT → BASCOMP → BASRUN → EDIT. KRNL_ARGS.style identifies NAVI when nonzero.
+
+Link both managers against kernel.lbl. Rebuild BOOT, KERNEL, SHELL, NAVI and CMDPs together. Validate CCH ($81) size and checksum before use. On failure load from the system drive. Protect other file types.
+
+Reserve $05F7–$0713 for swap, $0714–$0793 for NAVI state and $0794–$07F4 for launch parameters. NAVI borrows Bank 1 $1000–$63FF for 1024 × 21 bytes only while no CMDP runs. Two SEQ viewer pages share Bank 0 $E000–$ED1F with SHELL wildcard results.
+
+Right-align NAME/CMD-OS F7 Menu with one trailing space. Use BASIC for .bas in EDIT. Keep Filter and New folder on the current drive without a drive selector. Redraw only changed cells or rows within a page.
+
+Run automated VICE checks only on an isolated desktop with `powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/test-vice.ps1 -Monitor build/test.mon`. Supply a monitor script ending in quit. Reserve visible launchers for explicit user requests.
+
 - KRNL_PATH reports quoting in x. EDIT honors literal names. Read SEQ in blocks without executing screen controls.
 - After successful CD into D64, D71, D81, D80, D82, G64, G71 or NIB, show a flat disk. Enter mounts IMG, Left leaves it. B:. refers to the mounted disk. KRNL_CD_SUFFIX ($4D) returns the tracked IEC path suffix. External changes are invisible.
 

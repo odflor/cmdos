@@ -339,7 +339,7 @@ static void render(unsigned char quick)
     const char* cue;
 
     if (last_page == 255) {
-        mus_draw(0, 0, 79, KRNL_TUI_ACCENT | REVERSE, TXT_MUS_TITLE);
+        mus_draw(0, 0, 80, KRNL_TUI_ACCENT | REVERSE, TXT_MUS_TITLE);
         mus_draw(3, 3, compose_tracks * 11 + 3, KRNL_TUI_TEXT, "      SID1-1     SID1-2     SID1-3     SID2-1     SID2-2     SID2-3");
     }
     if (page != last_page || order != last_order) {

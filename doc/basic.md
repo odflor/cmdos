@@ -23,7 +23,7 @@ basrun circuit.prg
 
 BASCOMP also accepts `bascomp circuit`. To use another drive, type `bascomp b:circuit.bas` and `basrun b:circuit.prg`. Quote special names, for example `bascomp b:"my game.bas"`.
 
-CMD-OS recognizes the p-code header in `circuit.prg` and `RUN B:circuit.prg`. You can also use `circuit` at the prompt or in a `.bat` file. CMD-OS checks `circuit.bat`, `circuit.cmd` and `circuit.prg` in that order. After you dismiss the BASRUN message the batch continues.
+CMD-OS recognizes the p-code header in `circuit.prg` and `RUN B:circuit.prg`. You can also use `circuit` at the prompt. CMD-OS checks `circuit.bat`, `circuit.cmd` and `circuit.prg` in that order. BASRUN is interactive. A batch reports the skipped program and continues with the next command.
 
 `circuit.bas` is a snake game about collecting relays with W/A/S/D. `sky-arc.bas` is a two-player contest to service a weather beacon. A/D adjusts horizontal speed, W/S adjusts lift, and Space launches. The first team to service three beacons wins.
 

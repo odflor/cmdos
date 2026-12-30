@@ -22,7 +22,7 @@ En Windows, ejecuta build.cmd en la carpeta del proyecto y elige uno de los tres
 
 - **run-vice-georam.cmd** — Agrega 4 MiB de GeoRAM.
 
-> Cuando aparezca A:>, escribe VER y pulsa Enter. Comprueba que diga 1.5.0. Usa siempre BOOT, KERNEL y SHELL de la misma versión.
+> Cuando aparezca A:>, escribe VER y pulsa Enter. Comprueba que diga 1.5.0. Usa siempre BOOT, KERNEL, SHELL y NAVI de la misma versión.
 
 ## Tus primeros comandos
 
@@ -52,7 +52,7 @@ CLS limpia la pantalla. DIR muestra el contenido del disco. Con /P la lista se d
 
 *MEM   /   Banco 0*
 
-El banco 0 mantiene disponibles el núcleo y el intérprete de comandos. El banco 1 ejecuta tu aplicación. Las direcciones inicial y final delimitan cada zona. BSS contiene variables que comienzan en cero. La memoria libre de un banco no aumenta la capacidad del otro.
+El banco 0 mantiene disponibles el núcleo y el gestor activo. El banco 1 ejecuta tu aplicación. Las direcciones inicial y final delimitan cada zona. BSS contiene variables que comienzan en cero. La memoria libre de un banco no aumenta la capacidad del otro.
 
 > En NAVI, EDIT o COMPOSE, F7 abre el menú. Muévete con las flechas y elige con Enter. Esc cierra el menú. Ctrl+W sale de la aplicación.
 
@@ -159,6 +159,14 @@ COPY admite archivos PRG, SEQ y USR. Verifica el espacio libre y utiliza DIR con
 
 Escribe NAVI y pulsa Enter. Usa el árbol de la izquierda para las carpetas y la lista de la derecha para los archivos. La fila resaltada indica el elemento actual.
 
+NAVI reemplaza a SHELL en el banco 0. Ctrl+W recupera SHELL. Al terminar un programa, incluso si se reanudó desde otra sesión, vuelve al gestor activo. NAVI muestra una barra multicolor al cargar un CMDP. Al regresar relee el directorio, conserva el índice de selección y quita las marcas.
+
+Si M: está montado y tiene espacio, DIR M: muestra shell.cch y navi.cch a medida que se guardan en caché. DEL permite borrarlos. La siguiente carga desde la unidad del sistema los regenera. Estos archivos aceleran el cambio de gestor. Discard aparece solo cuando hay sesiones guardadas.
+
+Escribe en la lista para buscar por el inicio del nombre. Arriba y abajo recorren las coincidencias. DEL borra un carácter, Tab acepta, Enter abre y Esc restaura la selección. Ctrl+R actualiza el directorio.
+
+Pulsa Ctrl+F o elige F7 → File → Filter. Usa `*` para cualquier cantidad de caracteres y ? para uno, como en `*.bas` o `???.cmd`. Las carpetas siguen visibles. Cambiar el filtro quita las marcas. Ctrl+A marca solo archivos visibles. Vacía el campo o escribe `*` o `*.*` para ver todos los archivos. Esc cancela.
+
 ![navi](manual-1.5.0/navi.png)
 
 *F7 abre la barra de menús. File reúne las acciones sobre la selección.*
@@ -185,13 +193,13 @@ Para copiar varios archivos, sitúa el cursor sobre el primero. Pulsa Espacio, p
 
 - **Space** — Marca o desmarca el archivo actual.
 
-- **Ctrl+A / Ctrl+L** — Marca todos los archivos o quita todas las marcas.
+- **Ctrl+A / Ctrl+L** — Marca los archivos visibles o quita todas las marcas.
 
 - **F5** — Copia los archivos marcados. Elige el destino y luego comprueba su directorio.
 
 - **F6** — Borra. Confirma con Y solo después de revisar la selección.
 
-- **R** — Actualiza el directorio y quita las marcas.
+- **Ctrl+R** — Actualiza el directorio y quita las marcas.
 
 ### Copiar una carpeta completa
 
@@ -439,7 +447,7 @@ Una sesión guarda el estado de una aplicación en M:. Solo se ejecuta una aplic
 
 - **01** — Con M: lista, abre EDIT notes.txt. Guarda el documento en disco y espera a que termine la actividad de la unidad.
 
-- **02** — Pulsa Ctrl+Y o Alt+Tab. Elige Shell y espera a que se complete la barra de progreso.
+- **02** — Pulsa Ctrl+Y o Alt+Tab. Elige el gestor activo (Shell o NAVI) y espera a que se complete la barra de progreso.
 
 - **03** — En el intérprete, prueba DIR. Abre otra vez el menú de sesiones. Busca la entrada que comienza con edit.
 
@@ -519,7 +527,9 @@ El primer argumento sustituye a %1. Las dos ejecuciones muestran directorios dis
 
 - **CALL / SHIFT** — Llama a otro archivo por lotes o avanza por los argumentos.
 
-> Limita cada línea a 79 caracteres y el anidamiento a tres niveles. Cuando termine un programa BASIC, pulsa Enter para continuar el lote.
+> Limita cada línea a 79 caracteres y el anidamiento a tres niveles.
+
+En NAVI pulsa Enter sobre un SEQ .bat para ejecutarlo en SHELL. F3 lo muestra y F4 lo edita. Tras el último lote anidado, pulsa una tecla para volver a NAVI. Se admiten los comandos internos y cinco externos, VER, CHKDSK, PLAY, RUN64 y RUN128. SHELL avisa y continúa si encuentra NAVI o aplicaciones interactivas como EDIT, COMPOSE o programas BASIC. Una ejecución nativa exitosa abandona CMD-OS.
 
 ## Problemas y apagado
 

@@ -357,8 +357,8 @@ static void render(void)
         render_line(edit_row, edit_end, edit_y);
     } else if (!fast_edit) {
         if (!screen[0][CACHE_VALID]) {
-            draw(0, 0, 79, KRNL_TUI_ACCENT | REVERSE, EDIT_BAR);
-            if (basic) draw(31,0,14,KRNL_TUI_ACCENT | REVERSE,"Basic     Help");
+            draw(0, 0, COLUMNS, KRNL_TUI_ACCENT | REVERSE, EDIT_BAR);
+            if (basic) draw(31,0,sizeof(TXT_BASIC_BAR_PATCH)-1,KRNL_TUI_ACCENT | REVERSE,TXT_BASIC_BAR_PATCH);
         }
         render_document();
     }

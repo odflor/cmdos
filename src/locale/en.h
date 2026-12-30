@@ -4,7 +4,7 @@
 #define CMDOS_LANGUAGE_ID 1
 #define CMDOS_YES_LOWER 'y'
 #define CMDOS_YES_UPPER 'Y'
-#define TXT_BAD_LANGUAGE "CMDP language does not match this build.\r\n"
+#define TXT_BAD_LANGUAGE "CMDP language mismatch.\r\n"
 #define TXT_BOOT_LOAD_ERROR "Cannot load KERNEL from A:. Press a key to retry."
 #define TXT_DIR_IEC "\r\nDirectory "
 #define TXT_DIR_HEADINGS "Blocks        KiB  Type  Name\r\n"
@@ -13,7 +13,7 @@
 #define TXT_ERROR_ACTION " while running "
 #define TXT_ERROR_DRIVE " on "
 #define TXT_BAD_NAME "Invalid name\r\n"
-#define TXT_BAD_ABI "CMDP ABI mismatch. Rebuild the program.\r\n"
+#define TXT_BAD_ABI "Rebuild CMDP: ABI mismatch.\r\n"
 #define TXT_LOAD_FAILED "Incomplete load.\r\n"
 #define TXT_BAD_CMDP "Invalid CMDP.\r\n"
 #define TXT_BAD_COMMAND "Invalid command\r\n"
@@ -116,7 +116,7 @@
 #define TXT_COPY_USAGE "Usage: COPY [drive:]source [[drive:]destination]\r\n"
 #define TXT_HELLO_TITLE "\r\nHELLO: external CMD-OS application\r\n"
 #define TXT_HELLO_LOADED "This program was loaded without a BASIC stub.\r\n"
-#define TXT_HELLO_RETURN "Control returns to the shell when this program exits.\r\n"
+#define TXT_HELLO_RETURN "Control returns to the active file manager.\r\n"
 #define TXT_HELLO_ARGUMENTS "Arguments: "
 #define TXT_HELLO_WAIT "Press any key to exit...\r\n"
 #define TXT_MEM_COMMON "Bank 0 common RAM during CMDP execution: $0000-$0FFF.\r\n"
@@ -130,8 +130,8 @@
 #define TXT_MEM_BANK1 "CMD-OS: Bank 1 memory map\r\n"
 #define TXT_MEM_MORE "Enter: next    Esc: return"
 #define TXT_MEM_REU_ABSENT "Expanded memory: missing or too small\r\n"
-#define TXT_MEM_VIC_BACKUP "VIC-II: common RAM backup"
-#define TXT_MEM_SHELL_WINDOW "Shell (code, data, and stack)"
+#define TXT_MEM_VIC_BACKUP "VIC-II: backup, swap, NAVI and RUN"
+#define TXT_MEM_SHELL_WINDOW "SHELL / NAVI (resident)"
 #define TXT_MEM_KERNEL_STACK "CMD-OS C stack (reserved)"
 #define TXT_EDIT_NEW "New document"
 #define TXT_EDIT_MARK "F5 marks the selection start"
@@ -141,7 +141,11 @@
 #define TXT_EDIT_CLIP_EMPTY "Clipboard is empty"
 #define TXT_EDIT_PASTE_FULL "Not enough space to paste"
 #define TXT_EDIT_PASTED "Text pasted"
-#define TXT_EDIT_BAR " File      Edit      Search    Help               EDIT F7 Menu"
+/* Columns 65-79 are fixed. The 80th cell is padded by the renderer. */
+#define TXT_MENU_SUFFIX "/CMD-OS F7 Menu"
+#define TXT_EDIT_BAR " File      Edit      Search    Help                         EDIT" TXT_MENU_SUFFIX
+#define TXT_BASIC_BAR_PATCH "Basic     Help              BASIC"
+#define TXT_NAVI_BAR " Disk      File      Help                                   NAVI" TXT_MENU_SUFFIX
 #define TXT_EDIT_FILENAME " File: "
 #define TXT_EDIT_UNNAMED "(untitled)"
 #define TXT_EDIT_DIRTY "* Modified   "
@@ -176,7 +180,7 @@
 #define TXT_EDIT_FULL "Document is full"
 
 
-#define TXT_MUS_TITLE " File      Song         Help      COMPOSE     F7 MENU"
+#define TXT_MUS_TITLE " File      Song         Help                             COMPOSE" TXT_MENU_SUFFIX
 #define TXT_MUS_NO_SECOND_SID "None"
 #define TXT_FILE_OPENING " Opening file"
 #define TXT_FILE_SAVING " Saving file"

@@ -54,21 +54,19 @@ struct cmdosk_batch_frame {
     char name[17], arguments[80];
 };
 
-/* CHAIN uses the RUN layout. SAVE/RESTORE transfer 128 bytes across a child. */
+/* CHAIN uses the RUN layout and hands Bank 1 to the next CMDP. */
 #define KRNL_SHELL_RESULT 0x6A /* y: status of a resident command */
 #define KRNL_CHAIN 0x67
-#define KRNL_CHAIN_SAVE 0x68
-#define KRNL_CHAIN_RESTORE 0x69
 #define KRNL_RUN_IMPLICIT 1
 #define KRNL_RUN_QUIET_STATUS 2
 #define KRNL_RUN_EXPLICIT 4
 #define KRNL_RUN_SYSTEM 8
 #define KRNL_RUN_EXACT 16
-#define KRNL_RUN_NEXT 32 /* Replace the child while preserving the NAVI caller. */
 #define KRNL_SHELL_ARGUMENT_OFFSET 17
 #define KRNL_SHELL_ARGUMENT_SIZE 80
 #define KRNL_DIR_END 2
 #define KRNL_SWAP_TYPE 0x80
+#define KRNL_CACHE_TYPE 0x81
 
 
 /* Byte-oriented ABI. No pointers into an application's bank cross the gate. */
@@ -151,6 +149,7 @@ enum cmdosk_copy_result {
     KRNL_COPY_UNSUPPORTED = 0x3F
 };
 
-/* KRNL_ARGS returns the PETSCII argument tail in data and VDC KiB in count. */
+/* KRNL_ARGS returns the PETSCII argument tail in data and VDC KiB in count.
+ * style is nonzero when NAVI is the active file manager. */
 
 #endif

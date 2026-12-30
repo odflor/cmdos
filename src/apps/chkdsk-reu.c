@@ -125,7 +125,7 @@ static unsigned char scan(unsigned int index, unsigned int slots,
         changed = 1;
     }
     if (entry.type != CBM_T_PRG && entry.type != CBM_T_SEQ &&
-        entry.type != CBM_T_USR && entry.type != KRNL_SWAP_TYPE) {
+        entry.type != CBM_T_USR && entry.type != KRNL_SWAP_TYPE && entry.type != KRNL_CACHE_TYPE) {
         entry.type = CBM_T_USR;
         changed = 1;
     }

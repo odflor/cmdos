@@ -2,7 +2,7 @@
 #include <conio.h>
 #include <string.h>
 #include <stdlib.h>
-#include "../lib/tui.h"
+#include "../kernel/cmdosk-internal.h"
 #include "../locale/locale.h"
 #include "../kernel/filename.h"
 #include "basic-code.h"
@@ -18,19 +18,41 @@
 
 typedef struct {
     char name[17];
-    unsigned char type, image;
     unsigned size;
+    unsigned char type, image;
 } Entry;
 
 /* Files grow from the bottom of the array, directories from the top. */
-static Entry entries[MAX_ITEMS];
+/* Only the current record needs a stable pointer in Bank 0. The scratch
+ * table in Bank 1 is rebuilt after each application or session switch. */
+static Entry record;
+static Entry* entry(unsigned index)
+{
+    R.count=sizeof(Entry);
+    krnl_bank1_fetch(CMDP_BANK1_START+index*sizeof(Entry));
+    memcpy(&record,DATA,sizeof(Entry));
+    return &record;
+}
+
+static void store_entry(unsigned index)
+{
+    R.data[19]=R.style;
+    R.data[20]=R.x=='@';
+    R.count=sizeof(Entry);
+    krnl_bank1_store(CMDP_BANK1_START+index*sizeof(Entry));
+}
 static unsigned files, folders;
-static struct {
+typedef struct {
     unsigned file, folder;
     unsigned char drive, tree, depth;
     char path[7][17];
-} pos;
+} Position;
+typedef char PositionFits[(sizeof(Position)<128) ? 1 : -1];
+#define pos (*(Position*)0x0714)
 static char line[81], number[8], input[17];
+/* DATA survives CMDP calls. Only the visible files get a mark index. */
+static char mask[17]="*";
+static unsigned char matches(const char* name, unsigned char prefix);
 static const char* status;
 static unsigned char failed, disk_image;
 
@@ -65,18 +87,20 @@ static unsigned char next(unsigned char dev)
 
 static Entry* folder(unsigned index)
 {
-    return &entries[MAX_ITEMS-1-index];
+    return entry(MAX_ITEMS-1-index);
 }
 
 static Entry* selected(void)
 {
     if (pos.tree) return folders ? folder(pos.folder) : 0;
-    return files ? &entries[pos.file] : 0;
+    return files ? entry(pos.file) : 0;
 }
 
 static const char* kind(unsigned char t)
 {
     switch (t) {
+        case KRNL_CACHE_TYPE: return "CCH";
+        case KRNL_SWAP_TYPE: return "SWP";
         case CBM_T_PRG: return "PRG";
         case CBM_T_SEQ: return "SEQ";
         case CBM_T_USR: return "USR";
@@ -86,7 +110,18 @@ static const char* kind(unsigned char t)
     return "---";
 }
 
-static unsigned char marks[MAX_ITEMS/8];
+#define LEVELS 32
+typedef struct {
+    unsigned offset;
+    unsigned char count, cursor;
+} Level;
+/* Folder traversal always ends with scan(), which resets the marks. */
+static union {
+    unsigned char bits[MAX_ITEMS/8];
+    Level stack[LEVELS];
+} scratch;
+#define marks scratch.bits
+#define levels scratch.stack
 static unsigned marked;
 
 static unsigned char is_marked(unsigned i)
@@ -110,7 +145,7 @@ static void clear_marks(void)
 static void scan(void)
 {
     unsigned char rc;
-    Entry* e;
+    strcpy(input,mask);
     paint(0,24,79,GOLD," Reading directory...");
     clear_marks();
     files = folders = 0;
@@ -126,15 +161,12 @@ static void scan(void)
         while (!(rc = call(KRNL_DIR_NEXT))) {
             if (R.style == CBM_T_HEADER || !DATA[0]) continue;
             if ((!pos.drive || disk_image) && R.style == CBM_T_DIR) continue;
+            if (R.style!=CBM_T_DIR && strcmp(mask,"*") && !matches(DATA,0)) continue;
             if (files+folders == MAX_ITEMS) {
                 status = " First 1024 entries shown";
                 break;
             }
-            e = R.style == CBM_T_DIR ? folder(folders++) : &entries[files++];
-            strcpy(e->name,DATA);
-            e->type = R.style;
-            e->image = R.x == '@';
-            e->size = R.data[17] | ((unsigned)R.data[18]<<8);
+            store_entry(R.style == CBM_T_DIR ? MAX_ITEMS-1-folders++ : files++);
         }
         call(KRNL_DIR_CLOSE);
         failed = rc && rc != KRNL_DIR_END;
@@ -164,7 +196,7 @@ static void border(unsigned char x,unsigned char width,const char* title)
 static void frame(void)
 {
     unsigned char y;
-    paint(0,0,80,BAR," Disk      File      Help     CMD-OS / NAVI                  F7 MENU");
+    paint(0,0,80,BAR,TXT_NAVI_BAR);
     border(0,30,!pos.drive ? " Expanded Memory" : disk_image ? " Mounted image" :
            pos.tree ? " Folders  *" : " Folders");
     border(30,50,pos.tree ? " Files" : " Files  *");
@@ -205,11 +237,11 @@ static void pane(unsigned char tree, unsigned old, unsigned char page)
         memset(line,' ',46);
         line[46]=0;
         if (i<files) {
-            e=&entries[i];
+            e=entry(i);
             if (is_marked(i)) line[0]='*';
             memcpy(line+2,e->name,strlen(e->name));
             memcpy(line+24,e->image ? "IMG" : kind(e->type),3);
-            utoa(e->size,number,10);
+            ultoa(e->size,number,10);
             memcpy(line+41-strlen(number),number,strlen(number));
         }
         paint(32,4+y,46,style,line);
@@ -219,14 +251,18 @@ static void pane(unsigned char tree, unsigned old, unsigned char page)
 static void footer(void)
 {
     strcpy(line," ");
-    strcat(line,utoa(folders,number,10));
+    strcat(line,ultoa(folders,number,10));
     strcat(line," folders   ");
-    strcat(line,utoa(files,number,10));
+    strcat(line,ultoa(files,number,10));
     strcat(line," files");
     if (marked) {
         strcat(line,"   ");
-        strcat(line,utoa(marked,number,10));
+        strcat(line,ultoa(marked,number,10));
         strcat(line," marked");
+    }
+    if (strcmp(mask,"*")) {
+        strcat(line,"   Filter: ");
+        strcat(line,mask);
     }
     paint(0,24,79,status ? GOLD : BAR,status ? status : line);
 }
@@ -261,30 +297,50 @@ static unsigned char valid(const char* name)
         strcmp(name,".") && strcmp(name,"..");
 }
 
-static unsigned char prompt(unsigned char* dest)
+/* Both fields edit only at the end. Write exactly the changed VDC cell. */
+static unsigned char ninput,field_x;
+static unsigned char edit_tail(unsigned char k, unsigned char dialog)
 {
-    unsigned char n,k;
+    unsigned char col=ninput;
+    if (k==CH_DEL) {
+        if (!col) return 0;
+        col=--ninput;
+    } else {
+        if (col==16 || k<32 || (k>=128 && k<160)) return 0;
+        input[ninput++]=k;
+    }
+    input[ninput]=0;
+    if (dialog) paint(field_x+col,11,1,GOLD|128,input+col);
+    else paint(7+col,24,1,GOLD,input+col);
+    return 1;
+}
+
+static unsigned char prompt(unsigned char* dest, unsigned char filter)
+{
+    unsigned char k;
+    krnl_tui_box(14,8,52,8,filter ? "Filter (* ?)" : dest ? "Copy to" : "New folder",
+        filter ? " Enter Apply   Empty Clear   Esc Cancel" :
+        dest ? " F1 Drive    Enter Copy    Esc Cancel" : " Enter Create    Esc Cancel");
+    field_x=dest ? 21 : 17;
+    paint(field_x,11,17,GOLD|128,input);
+    ninput=strlen(input);
+drive:
+    if (dest) {
+        strcpy(line,"A:");
+        line[0]=letter(*dest);
+        paint(17,11,2,GOLD|128,line);
+    }
     for (;;) {
-        krnl_tui_box(14,8,52,8,dest ? "Copy to" : "New folder",
-            dest ? " F1 Drive    Enter Copy    Esc Cancel" : " Enter Create    Esc Cancel");
-        strcpy(line," A: ");
-        line[1]=letter(dest ? *dest : pos.drive);
-        strcat(line,input);
-        paint(16,11,47,INK,line);
-        n=strlen(input);
-        gotoxy(20+n,11);
+        gotoxy(field_x+ninput,11);
         k=call(KRNL_KEY_CURSOR);
         if (!k || k==CH_ESC) return 0;
-        if (k==CH_F1 && dest) *dest=next(*dest);
+        if (k==CH_F1 && dest) { *dest=next(*dest); goto drive; }
         else if (k==CH_ENTER) {
-            if (valid(input)) return 1;
+            if (filter || valid(input)) return 1;
             paint(16,12,47,GOLD,"Invalid name");
             key();
-        } else if (k==CH_DEL && n) input[n-1]=0;
-        else if (n<16 && ((k>=32 && k<128) || k>=160)) {
-            input[n]=k;
-            input[n+1]=0;
-        }
+            paint(16,12,47,GOLD,"");
+        } else edit_tail(k,1);
     }
 }
 
@@ -296,7 +352,7 @@ static unsigned char drive_command(unsigned char drive,const char* prefix,const 
     R.device=drive;
     rc=call(*prefix=='m' ? KRNL_MKDIR : KRNL_DISK_COMMAND);
     if (!rc || (rc==1 && *prefix=='s')) return 1;
-    status=" Drive rejected command. Check disk, directory and write protection.";
+    status=" Drive error. Check disk/write protection.";
     return 0;
 }
 
@@ -330,10 +386,10 @@ static unsigned char transfer(const char* name,unsigned char dest,const char* ta
     strcpy(DATA+KRNL_COPY_DESTINATION,target);
     switch (call(KRNL_COPY)) {
         case KRNL_COPY_OK: return 1;
-        case KRNL_COPY_DEST: status=" Cannot create destination. Check name and free space."; break;
+        case KRNL_COPY_DEST: status=" Check destination name/free space."; break;
         case KRNL_COPY_PARTIAL: status=" Copy incomplete. Check destination."; break;
         case KRNL_COPY_TYPE: status=" Unsupported file type."; break;
-        default: status=" Copy failed. Check file type and drives.";
+        default: status=" Copy failed. Check drives.";
     }
     return 0;
 }
@@ -342,7 +398,7 @@ static void copy_file(Entry* e)
 {
     unsigned char dest=pos.drive;
     strcpy(input,e->name);
-    if (!prompt(&dest)) return;
+    if (!prompt(&dest,0)) return;
     if (dest==pos.drive && !strcmp(input,e->name)) {
         status=" Choose a different name or drive.";
         return;
@@ -396,12 +452,14 @@ static unsigned char progress(const char* name)
 static void finish(unsigned char deleting)
 {
     strcpy(report," ");
-    strcat(report,utoa(completed,number,10));
+    strcat(report,ultoa(completed,number,10));
     strcat(report,deleting ? " deleted." : " copied.");
     if (status) {
         strcat(report," ");
         strcat(report,current_name);
-        strncat(report,status,sizeof(report)-strlen(report)-1);
+        /* Count, verb and name use at most 32 bytes. */
+        strncpy(report+strlen(report),status,47);
+        report[79]=0;
     }
     status=report;
 }
@@ -410,7 +468,7 @@ static void batch(unsigned char deleting)
 {
     unsigned i;
     unsigned char dest=0;
-    strcpy(report,utoa(marked,number,10));
+    strcpy(report,ultoa(marked,number,10));
     strcat(report," marked files");
     if (deleting) {
         krnl_tui_box(14,8,52,7,"Delete marked files?"," Y Confirm    Any other key cancels");
@@ -421,10 +479,10 @@ static void batch(unsigned char deleting)
     completed=0;
     for (i=0;i<files;++i) {
         if (!is_marked(i)) continue;
-        if (!progress(entries[i].name)) break;
+        if (!progress(entry(i)->name)) break;
         if (deleting) {
-            if (!command("s0:",entries[i].name)) break;
-        } else if (!transfer(entries[i].name,dest,entries[i].name)) break;
+            if (!command("s0:",record.name)) break;
+        } else if (!transfer(record.name,dest,record.name)) break;
         ++completed;
         toggle(i);
     }
@@ -434,19 +492,13 @@ static void batch(unsigned char deleting)
 
 /* Reuse the directory cache as a stack of blocks. The IEC directory
    must be closed before KRNL_COPY can use its logical file number. */
-#define LEVELS 32
 #define BLOCK_ITEMS (MAX_ITEMS/LEVELS)
-typedef struct {
-    unsigned offset;
-    unsigned char count, cursor;
-} Level;
-static Level levels[LEVELS];
 
 static unsigned char read_block(unsigned char depth)
 {
     Level* level=&levels[depth];
     unsigned skip=level->offset;
-    Entry* item=entries+depth*BLOCK_ITEMS;
+    unsigned index=depth*BLOCK_ITEMS;
     unsigned char rc;
     level->cursor=level->count=0;
     R.y=pos.drive;
@@ -455,9 +507,7 @@ static unsigned char read_block(unsigned char depth)
         while (level->count<BLOCK_ITEMS && !(rc=call(KRNL_DIR_NEXT))) {
             if (R.style==CBM_T_HEADER || !DATA[0]) continue;
             if (skip) { --skip; continue; }
-            strcpy(item->name,DATA);
-            item->type=R.style;
-            ++item;
+            store_entry(index++);
             ++level->count;
         }
         call(KRNL_DIR_CLOSE);
@@ -489,7 +539,7 @@ static void copy_folder(Entry* root)
     if (!dest) { status=" M: has no folders."; return; }
     R.y=dest;
     call(KRNL_CD_SUFFIX);
-    if (R.x) { status=" Cannot create folders inside an image."; return; }
+    if (R.x) { status=" No folders in images."; return; }
     krnl_tui_box(14,8,52,7,"Copying folder"," Esc Stop after current file");
     completed=0;
     for (;;) {
@@ -516,7 +566,7 @@ static void copy_folder(Entry* root)
         item=0;
         level=&levels[depth-1];
         if (level->cursor<level->count) {
-            item=&entries[(depth-1)*BLOCK_ITEMS+level->cursor++];
+            item=entry((depth-1)*BLOCK_ITEMS+level->cursor++);
         } else if (level->count==BLOCK_ITEMS) {
             if (level->offset>65535u-BLOCK_ITEMS) { status=" Too many files."; break; }
             level->offset+=BLOCK_ITEMS;
@@ -537,7 +587,7 @@ static void copy_folder(Entry* root)
         if (!parent(dest)) { restore_error=1; break; }
         --dst_depth;
     }
-    if (restore_error) status=" Check drives. Could not restore current folder.";
+    if (restore_error) status=" Could not restore folder.";
     else if (!status) status=" Folder copied.";
     else finish(0);
     scan();
@@ -560,14 +610,25 @@ static void remove_item(Entry* e)
 #define VIEW_WIDTH 80
 #define VIEW_ROWS 21
 #define VIEW_BYTES (VIEW_WIDTH * VIEW_ROWS)
-static char pages[2][VIEW_BYTES];
+/* Two viewer pages at $E000..$ED1F under ROM. SHELL only uses this
+ * window for wildcard matches while it is the resident interface. */
+static void viewer_row(unsigned address, unsigned char write)
+{
+    R.style=0;
+    R.count=VIEW_WIDTH;
+    if (write) {
+        memcpy(DATA,line,VIEW_WIDTH);
+        krnl_aux_store(address);
+        memset(line,' ',VIEW_WIDTH);
+    } else krnl_aux_fetch(address);
+}
 
 static void view(Entry* e)
 {
     unsigned char buf[128],h,n,i,ch,k,y,cr,eof;
     unsigned used;
     unsigned long page,latest,target=0;
-    char* content;
+    unsigned content;
     krnl_tui_clear();
     paint(0,0,80,BAR,e->name);
 reopen:
@@ -585,8 +646,8 @@ reopen:
     i=n;
     eof=0;
     for (;;) {
-        content=pages[latest&1];
-        memset(content,' ',VIEW_BYTES);
+        content=0xe000u+((unsigned char)latest&1)*VIEW_BYTES;
+        memset(line,' ',VIEW_WIDTH);
         used=0;
         for (;;) {
             if (i==n) {
@@ -605,14 +666,17 @@ reopen:
             ++i;
             cr=ch==13;
             if (cr || ch==10) used+=VIEW_WIDTH-used%VIEW_WIDTH;
-            else content[used++]=(ch<32 || (ch>=128 && ch<160)) ? ' ' : ch;
+            else { line[used%VIEW_WIDTH]=(ch<32 || (ch>=128 && ch<160)) ? ' ' : ch; ++used; }
+            if (!(used%VIEW_WIDTH)) viewer_row(content+used-VIEW_WIDTH,1);
         }
+        for (y=used/VIEW_WIDTH;y<VIEW_ROWS;++y) viewer_row(content+y*VIEW_WIDTH,1);
         if (latest>=target || eof) {
             page=latest;
             for (;;) {
-                content=pages[page&1];
+                content=0xe000u+((unsigned char)page&1)*VIEW_BYTES;
                 for (y=0;y<VIEW_ROWS;++y) {
-                    paint(0,y+2,VIEW_WIDTH,INK,content);
+                    viewer_row(content,0);
+                    paint(0,y+2,VIEW_WIDTH,INK,DATA);
                     content+=VIEW_WIDTH;
                 }
                 paint(0,24,79,BAR,eof && page==latest ?
@@ -683,31 +747,34 @@ static unsigned char run_as(Entry* e)
     }
 }
 
-/* The kernel reloads NAVI after the child releases Bank 1. */
+/* Return to the kernel before lending the directory workspace to a CMDP. */
 static unsigned char launch(Entry* e,unsigned char mode)
 {
     static const char* const tools[]={"basrun.cmd","run64.cmd","run128.cmd","edit.cmd","play.cmd"};
     char* arg=DATA+KRNL_SHELL_ARGUMENT_OFFSET;
     const char* ext=strrchr(e->name,'.');
     if (!mode) {
-        if (ext && !stricmp(ext,".mus") && (e->type==CBM_T_SEQ || e->type==CBM_T_PRG))
+        if (e->type==CBM_T_SEQ && ext && !strnicmp(ext,".bat",5)) {
+            /* Push the exact leaf and unit. No command-line quoting or lookup. */
+            struct cmdosk_batch_frame* frame=(struct cmdosk_batch_frame*)DATA;
+            memset(frame,0,sizeof(*frame));
+            frame->device=pos.drive;
+            frame->echo=1;
+            strcpy(frame->name,e->name);
+            R.x=KRNL_BATCH_PUSH;
+            return call(KRNL_SHELL_BATCH);
+        }
+        if (ext && !strnicmp(ext,".mus",5) && (e->type==CBM_T_SEQ || e->type==CBM_T_PRG))
             mode=AS_PLAY;
         else if (e->type==CBM_T_SEQ)
             mode=AS_EDIT;
         else mode=run_as(e);
     }
     if (!mode) return 0;
-    if (mode==AS_CMDP && !stricmp(e->name,"navi.cmd")) {
-        status=" NAVI is already running.";
-        return 0;
-    }
     if (!pos.drive && (mode==AS_C64 || mode==AS_C128)) {
         status=" Native programs require an IEC drive.";
         return 0;
     }
-    memset(DATA,0,128);
-    memcpy(DATA,&pos,sizeof(pos));
-    call(KRNL_CHAIN_SAVE);
     *arg=0;
     if (mode==AS_CMDP) {
         R.y=pos.drive;
@@ -723,16 +790,18 @@ static unsigned char launch(Entry* e,unsigned char mode)
         strcat(arg,e->name);
         strcat(arg,"\"");
     }
-    call(KRNL_CHAIN);
+    krnl_tui_reset();
+    R.x=KRNL_SHELL_RUN;
+    call(KRNL_SHELL_ACTION);
     return 1;
 }
 
 #define NAV_HELP 0x84
 #define NAV_ABOUT 0xf0
 #define DISK_MENU "\x03\x00"
-#define DRIVE_ITEMS "Change drive          F1\0Refresh                R\0"
+#define DRIVE_ITEMS "Change drive          F1\0Refresh           Ctrl+R\0"
 #define OTHER_MENUS "\0Exit              Ctrl+W\0" \
-    "\x0a\x0f" \
+    "\x0a\x10" "Filter (* ?)      Ctrl+F\0" \
     "Open / Run         Enter\0View SEQ              F3\0Edit SEQ              F4\0" \
     "Mark / Unmark      Space\0Mark all          Ctrl+A\0Clear marks       Ctrl+L\0\0" \
     "Copy                  F5\0Delete                F6\0\0" \
@@ -742,37 +811,48 @@ static unsigned char launch(Entry* e,unsigned char mode)
 
 static unsigned char menu(void)
 {
-    static const unsigned char normal[]=DISK_MENU "\x06" DRIVE_ITEMS
-        "Parent              Left\0New folder            F2\0" OTHER_MENUS;
-    static const unsigned char image[]=DISK_MENU "\x05" DRIVE_ITEMS
-        "Leave image         Left\0" OTHER_MENUS;
-    static const unsigned char memory[]=DISK_MENU "\x04" DRIVE_ITEMS OTHER_MENUS;
-    static const unsigned char actions[]={0,CH_F1,'r',CH_CURS_LEFT,CH_F2,0,TUI_KEY_EXIT,
-        CH_ENTER,CH_F3,CH_F4,' ',1,12,0,CH_F5,CH_F6,0,
+    /* Only the Disk prefix varies. Share the longer File and Help menus. */
+    static const unsigned char common[]=DISK_MENU "\x06" DRIVE_ITEMS;
+    static const unsigned char normal[]="Parent              Left\0New folder            F2\0";
+    static const unsigned char image[]="Leave image         Left\0";
+    static struct {
+        unsigned char prefix[sizeof(common)+sizeof(normal)-2];
+        unsigned char items[sizeof(OTHER_MENUS)];
+    } definition={{0},OTHER_MENUS};
+    static const unsigned char actions[]={0,CH_F1,18,CH_CURS_LEFT,CH_F2,0,TUI_KEY_EXIT,
+        6,CH_ENTER,CH_F3,CH_F4,' ',1,12,0,CH_F5,CH_F6,0,
         9,21,4,CH_CURS_UP,CH_CURS_DOWN,NAV_HELP,NAV_ABOUT};
     unsigned char offset=!pos.drive ? 2 : disk_image ? 1 : 0;
+    unsigned char size=!pos.drive ? 0 : disk_image ? sizeof(image)-1 : sizeof(normal)-1;
+    unsigned char* start=(unsigned char*)&definition+sizeof(normal)-1-size;
+    memcpy(start,common,sizeof(common)-1);
+    start[2]-=offset;
+    if (size) memcpy(start+sizeof(common)-1,disk_image ? image : normal,size);
     R.y=1;
     R.style=26;
-    if (!pos.drive) tui_menu(memory,sizeof(memory),0);
-    else if (disk_image) tui_menu(image,sizeof(image),0);
-    else tui_menu(normal,sizeof(normal),0);
+    tui_menu(start,sizeof(common)-1+size+sizeof(OTHER_MENUS),0);
     if (R.result>2) R.result+=offset;
     return R.result<sizeof(actions) ? actions[R.result] : 0;
 }
 
 static void help(unsigned char about)
 {
+    static const char* const tips[]={
+        " F1 Drive  F2 Mkdir  Ctrl+R Refresh  F7 Menu",
+        " Tab Pane  Left Parent/leave image",
+        " Up/Down Move  Ctrl+U/D Page  Enter Open/run",
+        " F3 View SEQ (Ctrl+U/D)  F4 Edit",
+        " Space Mark  Ctrl+A All  Ctrl+L Clear",
+        " F5 Copy file/tree  F1 Destination",
+        " F6 Delete files/empty folder",
+        " Type to find  Ctrl+F Filter (* any text, ? one char)",
+        " Esc Cancel  Ctrl+W Exit"
+    };
+    unsigned char i;
     if (about) tui_dialog(" NAVI - Command-OS",TXT_ABOUT_CREDIT,TXT_RETURN_KEY,0);
     else {
         krnl_tui_box(10,5,60,14," NAVI Help",TXT_RETURN_KEY);
-        paint(11,7,58,GOLD," F1 Drive   F2 New folder   R Refresh   F7 Menu");
-        paint(11,8,58,GOLD," Tab Switch pane   Left Parent or leave disk image");
-        paint(11,9,58,GOLD," Up/Down Select   Ctrl+U/D Page   Enter Open or run");
-        paint(11,10,58,GOLD," F3 View SEQ (Ctrl+U/D pages)   F4 Edit SEQ");
-        paint(11,11,58,GOLD," Space Mark/unmark   Ctrl+A All   Ctrl+L Clear");
-        paint(11,12,58,GOLD," F5 Copy files or folder tree   F1 Destination drive");
-        paint(11,13,58,GOLD," F6 Delete files or empty folder after confirmation");
-        paint(11,15,58,GOLD," Esc Cancel   Ctrl+W Exit");
+        for (i=0;i<sizeof(tips)/sizeof(tips[0]);++i) paint(11,7+i,58,GOLD,tips[i]);
     }
     key();
 }
@@ -802,20 +882,98 @@ static void move_selection(unsigned char k, unsigned char full)
     if (!full) pane(pos.tree,old,old >= total || old/rows != target/rows);
 }
 
+/* Scan the in-memory file pane only. Literal input is a prefix. Once a
+ * wildcard is present the pattern describes the complete file name. */
+static unsigned char matches(const char* name, unsigned char prefix)
+{
+    static unsigned char i,j,star,retry;
+    i=j=star=retry=0;
+    while (name[j]) {
+        if (input[i]=='*') {
+            star=++i;
+            retry=j;
+        } else if (input[i]=='?' || !strnicmp(input+i,name+j,1)) {
+            ++i;
+            ++j;
+        } else if (star) {
+            i=star;
+            j=++retry;
+        } else return prefix && !input[i] && !strchr(input,'?');
+    }
+    while (input[i]=='*') ++i;
+    return !input[i];
+}
+
+static void select_match(unsigned index)
+{
+    unsigned old=pos.file;
+    if (old==index) return;
+    pos.file=index;
+    pane(0,old,old/ROWS!=index/ROWS);
+}
+
+static unsigned char find_file(unsigned char k)
+{
+    static unsigned original,i,left;
+    static unsigned char found;
+    original=pos.file;
+    ninput=0;
+    input[0]=0;
+    found=1;
+    paint(0,24,79,BAR," Find:                     Up/Down Match   Tab Select   Enter Open   Esc Cancel");
+    paint(7,24,17,GOLD,"");
+    for (;;) {
+        i=0;
+        if (k==CH_CURS_DOWN || k==CH_CURS_UP) i=pos.file;
+        else if (!edit_tail(k,0)) goto wait_key;
+        for (left=files;left;--left) {
+            if (k==CH_CURS_DOWN && ++i==files) i=0;
+            if (k==CH_CURS_UP) { if (!i) i=files; --i; }
+            if (!strcmp(input,"*.*") || matches(entry(i)->name,1)) {
+                select_match(i);
+                break;
+            }
+            if (k!=CH_CURS_DOWN && k!=CH_CURS_UP) ++i;
+        }
+        if (found!=!!left) {
+            found=!found;
+            paint(27,24,13,found ? BAR : GOLD,found ? "Up/Down Match" : "No match");
+        }
+wait_key:
+        gotoxy(7+ninput,24);
+        cursor(1);
+        k=call(KRNL_SHELL_KEY);
+        cursor(0);
+        if (R.count) return 0;
+        if (k==CH_ESC) {
+            select_match(original);
+            /* Repainting reads Bank 1 through the same mailbox as SHELL_KEY. */
+            R.count=0;
+            return 0;
+        }
+        if (k==CH_DEL || k==CH_CURS_DOWN || k==CH_CURS_UP ||
+            (k>=32 && k<128) || (k>=0xc1 && k<=0xda)) continue;
+        if (found || k==TUI_KEY_EXIT || k==CH_F7 || k==6) return k==9 ? 0 : k;
+    }
+}
+
 int main(void)
 {
+    /* DATA survives re-entry. BSS and Bank 1 are scratch on every pass. */
+    static unsigned char first_entry=1;
     unsigned char k,full=1;
     Entry* e;
     krnl_tui_clear();
     call(KRNL_ARGS);
-    pos.drive=R.y;
-    if (!strcmp(DATA,"@resume")) {
-        if (!call(KRNL_CHAIN_RESTORE)) return 1;
-        if (R.x) status=" Program returned an error.";
-        memcpy(&pos,DATA,sizeof(pos));
-        for (k=0;k<7;++k) pos.path[k][16]=0;
-        if (pos.depth>7 || (pos.drive && (pos.drive<8 || pos.drive>11))) return 1;
-    } else if (*DATA) {
+    if (NAVI_BATCH_RETURN) {
+        NAVI_BATCH_RETURN=0;
+        first_entry=0;
+    }
+    if (first_entry) {
+        memset(&pos,0,sizeof(pos));
+        pos.drive=R.y;
+    }
+    if (first_entry && *DATA) {
         R.style=KRNL_PATH_EMPTY;
         if (!call(KRNL_PATH) || *DATA) {
             cputs("Usage: NAVI [drive:.] or NAVI [drive:]folder/\r\n");
@@ -823,15 +981,43 @@ int main(void)
         }
         pos.drive=R.y;
     }
+    first_entry=0;
     scan();
     for (;;) {
         if (full) { frame(); draw(); }
         full=0;
-        k=key();
+        k=call(KRNL_SHELL_KEY);
+dispatch:
+        if (R.count) {
+            if (R.count==2) {
+                R.x=KRNL_SHELL_SESSIONS;
+                call(KRNL_SHELL_ACTION);
+                return 0;
+            }
+            full=1;
+            continue;
+        }
         if (status) { status=0; footer(); }
         if (k==CH_F7) {
             k=menu();
             full=1;
+            if (!k) continue;
+        }
+        if (k==6) {
+            input[0]=0;
+            if (prompt(0,1)) {
+                strcpy(mask,*input && strcmp(input,"*.*") ? input : "*");
+                pos.file=pos.tree=0;
+                scan();
+            }
+            full=1;
+            continue;
+        }
+        if (files && !failed && !pos.tree &&
+            ((k>32 && k<128) || (k>=0xc1 && k<=0xda))) {
+            k=find_file(k);
+            if (R.count || k==CH_F7 || k==6) goto dispatch;
+            footer();
             if (!k) continue;
         }
         if (k==NAV_HELP || k==NAV_ABOUT) {
@@ -865,12 +1051,12 @@ int main(void)
         } else if (k==9 || k==CH_CURS_RIGHT) {
             if (folders && files) pos.tree=!pos.tree;
         } else if (k==CH_CURS_LEFT) navigate(0);
-        else if (k=='r' || !k) scan();
+        else if (k==18 || !k) scan();
         else if (k==CH_F2) {
             input[0]=0;
-            if (disk_image) status=" Disk images have no folders. Left leaves the image.";
+            if (disk_image) status=" No folders. Left exits image.";
             else if (!pos.drive) status=" M: has no folders.";
-            else if (prompt(0) && command("md:",input)) scan();
+            else if (prompt(0,0) && command("md:",input)) scan();
         } else if (!e || failed) status=" Select an item first.";
         else if (!pos.tree && marked && (k==CH_F5 || k==CH_F6)) batch(k==CH_F6);
         else if (!valid(e->name)) status=" Unsupported name.";

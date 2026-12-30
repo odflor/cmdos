@@ -13,6 +13,8 @@ param(
     [int] $RamSize = 0,
     [ValidateSet(0, 1)]
     [int] $LanguageId = 0,
+    [switch] $BatchCommand,
+    [switch] $PauseInNavi,
     [switch] $KeepScreen
 )
 
@@ -38,6 +40,9 @@ if ($ApiVersion -ne 1) {
 }
 
 $flags = 0x02
+# Batch execution is opt-in. Renaming an interactive CMDP cannot bypass it.
+if ($BatchCommand) { $flags = $flags -bor 0x08 }
+if ($PauseInNavi) { $flags = $flags -bor 0x10 }
 if ($KeepScreen) { $flags = $flags -bor 0x04 }
 
 # CMDP v1:

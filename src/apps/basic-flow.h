@@ -23,7 +23,7 @@ typedef struct {
 static void basic_next(const char* tool)
 {
     strcpy((char*)KRNL_REQUEST.data, tool);
-    KRNL_REQUEST.style = KRNL_RUN_SYSTEM | KRNL_RUN_NEXT;
+    KRNL_REQUEST.style = KRNL_RUN_SYSTEM;
     KRNL_REQUEST.y = SYSTEM_DEVICE;
     KRNL_REQUEST.operation = KRNL_CHAIN;
     ((void (*)(void))0x0e00)();

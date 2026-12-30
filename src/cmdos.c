@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "kernel/cmdosk-context.h"
+#include "kernel/cmdosk-swap.h"
 #include "kernel/cmdosk-internal.h"
 #include "kernel/reu.h"
 #include "kernel/filename.h"
@@ -24,10 +25,17 @@ extern unsigned char system_cd;
 unsigned char basic_root;
 static unsigned char system_root;
 static unsigned char program_drive;
-unsigned char shell_active;
+unsigned char shell_active, navi_active;
+static unsigned char batch_depth;
+#define CMDP_FLAG_BATCH 0x08
+#define CMDP_FLAG_PAUSE_NAVI 0x10
+#define BATCH_ERROR "BAT: interactive app skipped.\r\n"
 static unsigned char shell_action, shell_run_flags;
 static int last_exit_code;
-static char shell_name[17], shell_arguments[KRNL_SHELL_ARGUMENT_SIZE];
+/* Unused 40-column video RAM, beyond the common backup and session
+ * context. NAVI position ends before $0794, arguments end at $07F4. */
+#define shell_name ((char*)0x0794)
+#define shell_arguments ((char*)0x07a5)
 const char* cmdp_arguments = "";
 unsigned char cmdp_basic_drive = KRNL_ARGS_DEFAULT;
 
@@ -45,27 +53,12 @@ static unsigned int little_endian_word(const unsigned char* bytes)
            ((unsigned int)bytes[1] << 8);
 }
 
-static void print_unsigned(unsigned long value, unsigned char width, char pad)
+static void directory_error(unsigned char error)
 {
-    char digits[11];
-    unsigned char length;
-
-    ultoa(value, digits, 10);
-    length = strlen(digits);
-    while (length < width) {
-        cputc(pad);
-        ++length;
-    }
-    cputs(digits);
-}
-
-static void directory_error(unsigned char error, const char* action)
-{
+    char digits[4];
     cputs(TXT_ERROR_PREFIX);
-    print_unsigned(error, 0, ' ');
-    cputs(TXT_ERROR_ACTION);
-    cputs(action);
-    cputs(TXT_ERROR_DRIVE);
+    cputs(ultoa(error,digits,10));
+    cputs(" on ");
     cputc(program_drive ? 'A' + program_drive - 8 : 'M');
     cputs(":.\r\n");
 }
@@ -136,7 +129,7 @@ static int run_program(const char* requested)
 
     result = open_program(name);
     if (result != 0) {
-        directory_error((unsigned char)result, "RUN");
+        directory_error((unsigned char)result);
         return 1;
     }
 
@@ -173,11 +166,17 @@ static int run_program(const char* requested)
     payload_size = little_endian_word(&header[10]);
     ram_size = little_endian_word(&header[13]);
 
-    if ((flags != CMDP_FLAG_BANK1 && flags != (CMDP_FLAG_BANK1 | CMDP_FLAG_KEEP_SCREEN)) ||
+    if ((flags & ~(CMDP_FLAG_KEEP_SCREEN | CMDP_FLAG_BATCH | CMDP_FLAG_PAUSE_NAVI)) != CMDP_FLAG_BANK1 ||
         entry_offset >= payload_size || ram_size < payload_size ||
         load_address != CMDP_BANK1_START || ram_size > CMDP_BANK1_SIZE)
         goto invalid_cmdp;
 
+    if (batch_depth && !(flags & CMDP_FLAG_BATCH)) {
+        close_program();
+        cputs(BATCH_ERROR);
+        return 1;
+    }
+    if (navi_active) krnl_show_transfer(name,payload_size);
     krnl_bank1_prepare(program_drive);
     copied = 0;
     while (copied < payload_size) {
@@ -188,19 +187,26 @@ static int run_program(const char* requested)
         if (read_program(KRNL_REQUEST.data, chunk) != (int)chunk) {
             close_program();
             krnl_bank1_finish();
+            if (navi_active) krnl_tui_reset();
             cputs(TXT_LOAD_FAILED);
             return 1;
         }
         KRNL_REQUEST.count = (unsigned char)chunk;
         krnl_bank1_store(load_address + copied);
         copied += chunk;
+        if (navi_active) krnl_swap_progress(payload_size-copied);
     }
     close_program();
+    if (navi_active) krnl_tui_reset();
     krnl_keyboard_editor_keys(1);
     krnl_session_set_program(name, ram_size);
     exit_code = krnl_bank1_run(load_address + entry_offset);
     krnl_keyboard_editor_keys(0);
     krnl_bank1_finish();
+    if (navi_active && !bank1_suspend_pending && (flags & CMDP_FLAG_PAUSE_NAVI)) {
+        cputs(TXT_RETURN_KEY);
+        cgetc();
+    }
     if (!(flags & CMDP_FLAG_KEEP_SCREEN)) krnl_tui_reset();
     return exit_code;
 
@@ -286,10 +292,61 @@ static unsigned char program_exists(char* name, unsigned char fold_prg)
 
 /* BOOT has returned before these work areas are used. */
 #define batch_frames ((struct cmdosk_batch_frame*)0xBA00)
-#define chain_state ((unsigned char*)0xB980)
-enum { CHAIN_IDLE, CHAIN_QUEUED, CHAIN_RUNNING, CHAIN_RETURN, CHAIN_NEXT = 4 };
 static unsigned char chain_pending;
-static unsigned char batch_depth;
+
+/* Patched by the linker script after both overlays have been linked. */
+extern const unsigned int ui_sizes[2];
+extern unsigned char __fastcall__ ui_valid(unsigned char index);
+static const char* const cache_names[] = {"shell.cch","navi.cch"};
+
+static void cache_ui(unsigned char index)
+{
+    unsigned char slot;
+    if (!mounted || krnl_reu_find(cache_names[index]) || !(slot=krnl_reu_find(""))) return;
+    if (!krnl_reu_file_transfer(slot,0,cmdos_shell_start,ui_sizes[index],0x90) ||
+        !krnl_reu_publish(slot,cache_names[index],ui_sizes[index],KRNL_CACHE_TYPE))
+        krnl_reu_delete(slot);
+}
+
+static void switch_ui(unsigned char index)
+{
+    unsigned char slot;
+    unsigned size;
+retry:
+    size=ui_sizes[index];
+    if (mounted && (slot=krnl_reu_find(cache_names[index])) &&
+        reu_dir_type==KRNL_CACHE_TYPE) {
+        if (reu_dir_size==size &&
+            krnl_reu_file_transfer(slot,0,cmdos_shell_start,size,0x91) && ui_valid(index))
+            goto installed;
+        /* Only reclaim our own stale cache. Never replace a user's file. */
+        krnl_reu_delete(slot);
+    }
+
+    program_drive=SYSTEM_DEVICE;
+    system_root=system_cd;
+    for (;;) {
+        if (!open_program(index ? "navi" : "shell")) {
+            if (read_program(shell_name,5)==5 && shell_name[0]==CMDOS_LANGUAGE_ID &&
+                !memcmp(shell_name+1,&build_tag,4) &&
+                read_program(cmdos_shell_start,size)==size && ui_valid(index)) {
+                close_program();
+                cache_ui(index);
+                break;
+            }
+            close_program();
+        }
+        cputs(TXT_INSERT_DISK);
+        if (cgetc()==CH_ESC) {
+            index=navi_active;
+            goto retry;
+        }
+    }
+installed:
+    navi_active=index;
+    if (!index) NAVI_BATCH_RETURN=batch_depth;
+    krnl_tui_reset();
+}
 
 static unsigned char run_requested(void)
 {
@@ -380,21 +437,8 @@ unsigned char krnl_shell_dispatch(void)
     unsigned char device = KRNL_REQUEST.y;
     unsigned int address;
     if (!shell_active) {
-        if (KRNL_REQUEST.operation == KRNL_CHAIN_SAVE) {
-            memcpy(chain_state, KRNL_REQUEST.data, KRNL_BUFFER_SIZE);
-            return 1;
-        }
-        if (KRNL_REQUEST.operation == KRNL_CHAIN_RESTORE) {
-            if (chain_pending == CHAIN_RETURN) {
-                memcpy(KRNL_REQUEST.data, chain_state, KRNL_BUFFER_SIZE);
-                KRNL_REQUEST.x = (unsigned char)last_exit_code;
-                KRNL_REQUEST.result = 1;
-            }
-            return 1;
-        }
         if (KRNL_REQUEST.operation != KRNL_CHAIN) return 0;
-        if (KRNL_REQUEST.style & KRNL_RUN_NEXT) chain_pending |= CHAIN_NEXT;
-        else chain_pending = CHAIN_QUEUED;
+        chain_pending = 1;
         KRNL_REQUEST.operation = KRNL_SHELL_ACTION;
         KRNL_REQUEST.x = KRNL_SHELL_RUN;
     }
@@ -490,16 +534,37 @@ void main(void)
     krnl_session_boot_notice();
     memset((void*)0xBB32, 0, 256);
     cmdos_shell_history[0] = 0;
+    NAVI_BATCH_RETURN = 0;
     cputs(TXT_BOOT_HELP);
+    cache_ui(0);
 
     for (;;) {
         shell_action = 0;
         krnl_bank1_prepare(current_drive);
         shell_active = 1;
+        if (navi_active) krnl_keyboard_editor_keys(1);
         shell();
+        if (navi_active) krnl_keyboard_editor_keys(0);
         shell_active = 0;
+        cmdp_arguments = "";
         krnl_bank1_finish();
 
+        if (navi_active && !shell_action) {
+            switch_ui(0);
+            if (navi_active) batch_depth = 0;
+            continue;
+        }
+        if (!navi_active && shell_action==KRNL_SHELL_RUN &&
+            same_prg_name(shell_name,"navi")) {
+            if (batch_depth) {
+                cputs(BATCH_ERROR);
+                last_exit_code=1;
+            } else {
+                switch_ui(1);
+                cmdp_arguments=shell_arguments;
+            }
+            continue;
+        }
 execute:
         if (shell_action == KRNL_SHELL_RUN && run_requested()) {
             result = run_program(shell_name);
@@ -518,21 +583,8 @@ execute:
             cputs(TXT_POWER_OFF);
             for (;;) cgetc();
         }
-        if (chain_pending & CHAIN_NEXT) {
-            chain_pending &= ~CHAIN_NEXT;
-            goto execute;
-        }
-        if (chain_pending == CHAIN_RUNNING) {
-            chain_pending = CHAIN_RETURN;
-            program_drive = SYSTEM_DEVICE;
-            system_root = system_cd;
-            cmdp_arguments = "@resume";
-            run_program("navi.cmd");
-            cmdp_arguments = "";
-            if (chain_pending == CHAIN_RETURN) chain_pending = CHAIN_IDLE;
-        }
-        if (chain_pending == CHAIN_QUEUED) {
-            chain_pending = CHAIN_RUNNING;
+        if (chain_pending) {
+            chain_pending=0;
             goto execute;
         }
         while (bank1_suspend_pending) {

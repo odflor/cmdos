@@ -19,13 +19,14 @@ bank1 = MMU_CFG_CC65 | $40  ; Same ROM/I/O map, with Bank 1 RAM.
 
 .assert zpspace = 26, error, "Update KRNL_CONTEXT_SIZE for this cc65 zero-page layout"
 
-.bss
+.segment "VICSTATE"
 _cmdosk_context:
 context_sp:     .res 1
 context_map:    .res 1
 context_zp:     .res zpspace
 context_stack:  .res 256
                 .res 1 ; Active device, filled in by the session manager.
+.bss
 _bank1_suspend_pending: .res 1
 shell_stack:    .res 256
 shell_sp:       .res 1
@@ -292,3 +293,56 @@ entry:
 _bank1_gate_size = * - _krnl_bank1_gate
 .assert gate + _bank1_gate_size <= target, error, "Bank 1 gate overlaps its state"
 .assert shell_zp + zpspace <= app_zp && app_zp + zpspace <= app_sp && app_map < request, error, "Bank 1 gate state overlaps"
+
+; Fletcher-style two-byte check over the linked overlay, including constants.
+; The build patches the sizes and checks after the final link.
+.import _cmdos_shell_start
+.export _ui_valid, _ui_checks, _ui_sizes
+.rodata
+_ui_sizes:  .word 0,0
+_ui_checks: .word 0,0
+.code
+_ui_valid:
+        asl a
+        tax
+        lda _ui_sizes,x
+        sta ptr2
+        lda _ui_sizes+1,x
+        sta ptr2+1
+        lda ptr2
+        bne :+
+        dec ptr2+1
+:       lda #<_cmdos_shell_start
+        sta ptr1
+        lda #>_cmdos_shell_start
+        sta ptr1+1
+        lda #0
+        sta tmp1
+        tay
+@byte:  clc
+        adc (ptr1),y
+        sta tmp2
+        clc
+        adc tmp1
+        sta tmp1
+        lda tmp2
+        iny
+        bne :+
+        inc ptr1+1
+:       dec ptr2
+        bne @byte
+        lda ptr2+1
+        beq @done
+        dec ptr2+1
+        lda tmp2
+        jmp @byte
+@done:  lda tmp2
+        cmp _ui_checks,x
+        bne @bad
+        lda tmp1
+        cmp _ui_checks+1,x
+        bne @bad
+        lda #1
+        rts
+@bad:   lda #0
+        rts

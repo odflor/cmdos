@@ -13,10 +13,11 @@
     "F3 recalls the last shell command so you can edit it.\r\n" \
     "\r\n" \
     "CLS clears the screen. VER shows the version.\r\n" \
-    "MEM shows Bank 0. Enter shows Bank 1. Esc returns to the shell.\r\n" \
+    "MEM shows Bank 0. Enter shows Bank 1. Esc returns to the active manager.\r\n" \
     "F7 opens menus. Ctrl+W exits NAVI, EDIT and COMPOSE. Esc closes menus.\r\n" \
     "Unknown PRG in NAVI: Enter, choose CMDP/BASIC/C64/C128 or Esc to cancel.\r\n" \
     "NAVI Enter opens text and .bas in EDIT and .mus in PLAY. F3 views SEQ.\r\n" \
+    "NAVI .bat: Enter runs the batch and returns to NAVI. F3 views, F4 edits.\r\n" \
     "CD .. or Left at an empty prompt goes up or leaves an image.\r\n" \
     "STATUS shows the last exit code.\r\n" \
     "HELP or the HELP key opens this guide.\r\n" \
@@ -41,6 +42,7 @@
     "Names: 16 PETSCII characters. Quote spaces, underscores and symbols.\r\n" \
     "Example: COPY B:\"my_file.txt\" M:\"my file.txt\"\r\n" \
     "NAVI: Space marks/unmarks a file. Ctrl+A marks all. Ctrl+L clears marks.\r\n" \
+    "Type to find. Ctrl+F filters files (* and ?). Empty clears. Ctrl+R refreshes.\r\n" \
     "F5 copies marked files. F6 deletes them after confirmation.\r\n" \
     "In Folders, F5 copies a tree to another IEC drive with folder support.\r\n" \
     "* matches several characters. ? matches one character.\r\n"
@@ -56,7 +58,9 @@
     "Store batch files as SEQ with a .bat extension.\r\n" \
     "Batch commands include ECHO, REM, PAUSE, GOTO, CALL, IF and SHIFT.\r\n" \
     "Use %0 to %9 for arguments and @ to hide a line from the echo.\r\n" \
-    "A batch can run a BASIC PRG by name. Enter resumes after BASRUN.\r\n" \
+    "BAT allows VER, CHKDSK, PLAY, RUN64 and RUN128. COMPOSE is skipped.\r\n" \
+    "NAVI replaces SHELL. Ctrl+W restores SHELL. Alt+Tab uses the active manager.\r\n" \
+    "M: caches shell.cch and navi.cch. DEL removes them until needed again.\r\n" \
     "\r\n" \
     "RUN128 and RUN64 leave CMD-OS to launch a native PRG.\r\n" \
     "RUN128 [drive:]file [BASIC|decimal address] runs in C128 mode.\r\n" \
@@ -96,7 +100,7 @@
     "Errors show a dialog. Closing it moves to the problem line.\r\n" \
     "\r\n" \
     "BASRUN name.prg, RUN name.prg or just name runs the saved program.\r\n" \
-    "Esc stops execution. Enter or Esc returns to EDIT or the shell.\r\n" \
+    "Esc stops execution. Enter or Esc returns to EDIT or the active manager.\r\n" \
     "Source: 27.5 KiB. P-code v2: 8 KiB. Recompile older PRGs.\r\n" \
     "DIM before use. Default SINGLE (!), integer %, byte &, string $.\r\n" \
     "Optional line numbers. Labels stand alone. EXIT leaves the innermost loop.\r\n" \
@@ -129,7 +133,7 @@
     "M: selects Expanded Memory. It stores files and .swp sessions.\r\n" \
     "M: has one directory, no folders. Files use 512-byte blocks.\r\n" \
     "Alt+Tab or Ctrl+Y opens the session menu when M: is mounted.\r\n" \
-    "Choose Shell to suspend an app and return to the prompt.\r\n" \
+    "Choose Shell or NAVI to suspend an app and return to the active manager.\r\n" \
     "Select a session with the arrow keys and press Enter to resume it.\r\n" \
     "Session names start with the executable name, for example compose0.\r\n" \
     "Discard removes a suspended session after confirmation.\r\n" \

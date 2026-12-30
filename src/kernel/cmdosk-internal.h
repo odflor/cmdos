@@ -12,7 +12,7 @@ extern unsigned char cmdp_basic_drive;
 extern unsigned char current_drive, vdc_vram_kib;
 void __fastcall__ krnl_aux_fetch(unsigned int address);
 void __fastcall__ krnl_aux_store(unsigned int address);
-extern unsigned char shell_active;
+extern unsigned char shell_active, navi_active;
 
 #define KRNL_BANK1_COMMON_SAVE_SIZE 0x1F7
 void krnl_bank1_prepare(unsigned char device);

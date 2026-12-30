@@ -12,7 +12,7 @@ Archive · [Illustrated user manual for release 1.0.0 (PDF)](doc/CMD-OS_1.0.0_Us
 
 ## 1. Overview
 
-In 1.5.0, use **DOS** for IEC channel 15, **CD** to navigate folders and **NAVI** to browse files. COPY, DEL and REN run from memory. Install BOOT, KERNEL and SHELL together from the same disk image. Physical SD2IEC and Pi1541 testing is still pending.
+In 1.5.0, use **DOS** for IEC channel 15, **CD** to navigate folders and **NAVI** to browse files. COPY, DEL and REN run from memory. Install BOOT, KERNEL, SHELL and NAVI together from the same disk image. Physical SD2IEC and Pi1541 testing is still pending.
 
 Command-OS is a DOS-style working environment for the Commodore 128 in native mode. It boots from a D71 disk image on a 1571 at IEC device 8, uses the 80-column VDC display, and runs the CPU at 2 MHz. At startup, it reports installed video memory and the detected REU or GeoRAM-compatible expansion.
 
@@ -41,7 +41,15 @@ In VICE, mount `build/cmd-os.d71` on the 1571 at device 8 and use the 80-column 
 
 ### NAVI file manager
 
-Type `navi` or `navi .` for the current folder, or `navi B:.` for the current folder on B:. Keep NAVI and its associated applications in the system root. The left pane shows the current branch and its child folders. The right pane shows files and their sizes in disk blocks (bytes on M:). Use Tab or Right to switch panes, Up/Down to select, Ctrl+U/D to page, Enter to open and Left to go up. R refreshes the directory. F7 opens Disk, File and Help. Disk → Exit closes NAVI. Use Left/Right to switch menus and Esc to close them. Ctrl+W exits NAVI, EDIT and COMPOSE.
+Type `navi` or `navi .` for the current folder, or `navi B:.` for the current folder on B:. Keep NAVI and its associated applications in the system root. The left pane shows the current branch and its child folders. The right pane shows files and their sizes in disk blocks (bytes on M:). Use Tab or Right to switch panes, Up/Down to select, Ctrl+U/D to page, Enter to open and Left to go up. F7 opens Disk, File and Help. Disk → Exit closes NAVI. Use Left/Right to switch menus and Esc to close them. Ctrl+W exits NAVI, EDIT and COMPOSE.
+
+NAVI replaces SHELL in Bank 0. Ctrl+W brings SHELL back. When a program ends, including a resumed session, it returns to the active manager. NAVI shows a multicolor bar while loading a CMDP, then rereads the directory on return, keeps the selection index and clears marks.
+
+On a mounted M: with enough space, DIR M: lists shell.cch and navi.cch as each manager is cached. DEL can remove either file. The next load from the system drive recreates it. These files speed up switching managers. Discard appears only when there are saved sessions.
+
+Type in the file list to find a name by prefix. Up and Down cycle through matches. DEL erases a character, Tab accepts, Enter opens and Esc restores the selection. Ctrl+R refreshes the directory.
+
+Press Ctrl+F or choose F7 → File → Filter. Use `*` for any number of characters and ? for one, as in `*.bas` or `???.cmd`. Folders remain visible. Changing the filter clears marks. Ctrl+A marks only visible files. Clear the field or enter `*` or `*.*` to show all files. Esc cancels.
 
 | Key | Action |
 | --- | --- |
@@ -50,7 +58,7 @@ Type `navi` or `navi .` for the current folder, or `navi B:.` for the current fo
 | F3 | View a SEQ file. Ctrl+U goes back one page, even at the end. Ctrl+D, Space or Enter advances. Esc closes the viewer. |
 | F4 | Open the selected SEQ file in EDIT. Use File → Exit to return. |
 | Space | Toggle the asterisk on the current file. The bottom line shows the marked count. |
-| Ctrl+A / Ctrl+L | Mark all files in the loaded list / clear all marks. |
+| Ctrl+A / Ctrl+L | Mark all visible files / clear all marks. |
 | F5 | Copy the marked files or the current file. In the folder pane, copy the selected folder and its contents. F1 changes the destination drive. |
 | F6 | Delete marked files with one Y confirmation. Without marks, delete the current file. In the folder pane, remove only an empty folder. |
 | F7 | Open Disk for drives, folders and Exit, File for file actions and navigation, or Help for shortcuts and About. |
@@ -62,7 +70,7 @@ Type `navi` or `navi .` for the current folder, or `navi B:.` for the current fo
 
 Esc cancels before confirmation or stops between items. A conflict or error stops the operation. Existing files are preserved and existing folders are not merged. Completed copies and deletions remain in effect. Check the bottom line for the result.
 
-Enter opens .mus files (PRG or SEQ) in PLAY, .bas sources and other SEQ text in EDIT. Compiled BASIC programs run through BASRUN. NAVI recognizes CMDP and CMD-OS BASIC by their headers, even without an extension. For other PRG files, choose **CMDP**, **BASIC** (BASRUN), **C64** (RUN64) or **C128** (RUN128) with Up/Down and Enter. Esc cancels. Choosing a format does not convert the file. CMD-OS programs return to NAVI without requiring expanded memory. Native programs require an IEC drive and leave CMD-OS.
+Enter opens .mus files (PRG or SEQ) in PLAY, .bas sources and ordinary SEQ text in EDIT. Compiled BASIC programs run through BASRUN. NAVI recognizes CMDP and CMD-OS BASIC by their headers, even without an extension. For other PRG files, choose **CMDP**, **BASIC** (BASRUN), **C64** (RUN64) or **C128** (RUN128) with Up/Down and Enter. Esc cancels. Choosing a format does not convert the file. CMD-OS programs return to NAVI without requiring expanded memory. Native programs require an IEC drive and leave CMD-OS.
 
 Folder and image navigation is shared across CMD-OS. Press **Left** at an empty shell prompt or type `CD ..` to go up one level or leave an image. On IEC drives, Enter on an IMG entry in NAVI or an `@` entry in an Open or Save list requests a mount with CD. File filters keep folders and mountable images visible. After a successful CD to a recognized image (including D64, D71 and D81), the kernel exposes a flat directory to DIR, NAVI and the file dialogs. Left requests a return to the parent. B:. refers to the mounted disk while it is selected. Detection uses the last successful CD through CMD-OS and cannot track external image changes.
 
@@ -107,7 +115,9 @@ Names may contain up to 16 printable PETSCII characters, including spaces, under
 
 BASIC supports typed variables, multidimensional arrays, standalone labels and structured loops. Use `EXIT` to leave the innermost loop. The [English reference](doc/basic.md) and [Spanish reference](doc/basic-es.md) cover p-code v2 and migration.
 
-Store a batch file as SEQ with a `.bat` extension and run it by name or with `RUN task.bat argument`. It supports built-in commands, CMDPs, and BASIC p-code programs by name, plus `ECHO`, `@`, `REM`, `GOTO`, `IF`, `CALL`, `SHIFT`, `PAUSE`, and arguments `%0` through `%9`. Lines may contain up to 79 characters, and up to three batch files can be active.
+Store a batch file as SEQ with a `.bat` extension and run it by name or with `RUN task.bat argument`. It supports built-in commands, plus `ECHO`, `@`, `REM`, `GOTO`, `IF`, `CALL`, `SHIFT`, `PAUSE`, and arguments `%0` through `%9`. Lines may contain up to 79 characters, and up to three batch files can be active.
+
+In NAVI press Enter on a SEQ .bat file to run it in SHELL. F3 views it and F4 edits it. After the last nested script, press a key to return to NAVI. Batches accept internal commands and five external commands, VER, CHKDSK, PLAY, RUN64 and RUN128. SHELL reports and skips NAVI and interactive applications, including EDIT, COMPOSE and BASIC programs, then continues. Successful native launches leave CMD-OS.
 
 - `RUN128 A:program.prg` exits CMD-OS and starts a native PRG in C128 mode with BASIC 7.
 - `RUN64 B:program.prg` exits CMD-OS, switches to C64 mode, and starts the PRG with BASIC V2 available. Use the 40-column video output for this mode.
@@ -132,15 +142,15 @@ Store a batch file as SEQ with a `.bat` extension and run it by name or with `RU
 
 `M:` allocates 512-byte blocks for files and sessions. A 128 KiB REU provides 126.5 KiB of usable space, while a 16 MiB REU provides 16,312 KiB. Each file can hold up to 65,535 bytes. `DIR` shows each file's size along with allocated and free space. Run `FORMAT M:` to initialize a volume that uses the previous format.
 
-The kernel and command shell stay resident in Bank 0 while applications run in Bank 1. COPY, DEL and REN share a list of up to 255 filenames in RAM under the KERNAL ROM (`$E000–$F0EE`). MEM distinguishes this temporary workspace from the clipboard and unused auxiliary RAM. Returning to the prompt requires no disk reload.
+The kernel and active manager stay resident in Bank 0 while applications run in Bank 1. COPY, DEL and REN share a list of up to 255 filenames in RAM under the KERNAL ROM (`$E000–$F0EE`). MEM distinguishes this temporary workspace from the clipboard and unused auxiliary RAM. Returning to the prompt requires no disk reload.
 
-With `M:` mounted, press **Alt+Tab** from EDIT, COMPOSE, or the shell to open **Switch session**. Use **Ctrl+Y** in VICE if the host captures Alt+Tab. From either application, choose **Shell** or another suspended session. Session slots use the executable name and an index, such as `compose0`. From the shell, you can resume a session or select **Discard** and confirm its removal. The session dialogs show the available keys in their footers. On both REU and GeoRAM, saving and restoring a session shows a 46-character bar in the boot color sequence. The percentage below it tracks the memory pages transferred. If the total is unknown, the line stays blank. **Esc** returns to the active screen. Close open disk channels before switching sessions. If expanded memory retains its contents across a restart, Command-OS announces sessions compatible with the running build and language.
+With `M:` mounted, press **Alt+Tab** from EDIT, COMPOSE, or the shell to open **Switch session**. Use **Ctrl+Y** in VICE if the host captures Alt+Tab. From either application, choose the active manager (**Shell** or **NAVI**) or another suspended session. Session slots use the executable name and an index, such as `compose0`. From the shell, you can resume a session or select **Discard** and confirm its removal. The session dialogs show the available keys in their footers. On both REU and GeoRAM, saving and restoring a session shows a 46-character bar in the boot color sequence. The percentage below it tracks the memory pages transferred. If the total is unknown, the line stays blank. **Esc** returns to the active screen. Close open disk channels before switching sessions. If expanded memory retains its contents across a restart, Command-OS announces sessions compatible with the running build and language.
 
 ## 3. Architecture for developers
 
-The kernel starts at `$1400` in **Bank 0**. The separate `shell` binary shares stateless cc65 routines with the kernel. Always install `boot`, `kernel` and `shell` from the same build. Startup checks their build identifiers. The shell parses commands and requests services through ABI 1. The kernel keeps the active drive and the last exit code. `src/apps/` contains the shell and applications. `src/kernel/` contains the service dispatcher, console, file services, and session manager.
+The kernel starts at `$1400` in **Bank 0**. The separate `shell` binary shares stateless cc65 routines with the kernel. Always install `boot`, `kernel`, `shell` and `navi` from the same build. Startup checks their build identifiers. The shell parses commands and requests services through ABI 1. The kernel keeps the active drive and the last exit code. `src/apps/` contains the shell and applications. `src/kernel/` contains the service dispatcher, console, file services, and session manager.
 
-- **Application loading.** Bank 0 keeps the shell resident in a 17.25 KiB window after the kernel BSS. Bank 1 provides 44 KiB at `$1000–$BFFF`. Each CMDP divides its window among code, data, and stack and declares its total RAM requirement and on-disk payload size in its v1 header.
+- **Application loading.** Bank 0 keeps the active manager resident in a 17.125 KiB window after the kernel BSS. Bank 1 provides 44 KiB at `$1000–$BFFF`. Each CMDP divides its window among code, data, and stack and declares its total RAM requirement and on-disk payload size in its v1 header.
 - **ABI 1.** CMDPs call services through a gateway at `$0E00` and a mailbox at `$0F70` with a 128-byte buffer. The gateway saves the Bank 1 context, switches the MMU map to service the call, and restores the application's map. See the [C interface](src/kernel/cmdosk-abi.h).
 - **Menus.** EDIT has a single Edit menu, with separate groups for line and document navigation, paging, selection and clipboard operations, and deletion. Applications can send definitions of up to 1024 bytes in chunks of up to 128 bytes.
 - **Disk I/O.** The kernel provides two concurrent channels shared by IEC and expanded memory. An open operation returns a handle for reads, writes, and close. `EDIT` uses the mailbox, and `COPY` uses the same file services inside the kernel. `CHKDSK` runs in Bank 1 and writes filesystem repairs. On IEC drives, DOS validation can discard improperly closed files. On `M:`, a damaged chain may require shortening the file to the blocks that can be recovered.
@@ -176,7 +186,7 @@ Use `-ReuSize` or `-GeoRamSize` to select capacity in KiB. The GeoRAM launcher a
 
 With either expansion active, `FORMAT M:`, a file copy to and from `M:`, and `CHKDSK M:` were verified. The NeoRAM Remix cartridge still needs a physical C128 test.
 
-The build creates `build/cmd-os.d71` with the boot sector, `boot`, `kernel`, and `shell`. Keep `ver.cmd`, `mem.cmd` and `help.cmd` in the system root. COPY, DEL, ERASE, REN and RENAME are resident. All CMDPs run in Bank 1, including the shell utilities and native launchers. The system disk contains `circuit.bas` and `sky-arc.bas` as SEQ files. Musical examples go on `build/music.d71` at B:.
+The build creates `build/cmd-os.d71` with the boot sector, `boot`, `kernel`, `shell`, and `navi`. Keep `ver.cmd`, `mem.cmd` and `help.cmd` in the system root. COPY, DEL, ERASE, REN and RENAME are resident. All CMDPs run in Bank 1, including the shell utilities and native launchers. The system disk contains `circuit.bas` and `sky-arc.bas` as SEQ files. Musical examples go on `build/music.d71` at B:.
 
 The build recreates its target images. Keep working files on a separate disk or use `-ImageName test.d71` to build a separate system image. Intermediate files and the linker map go in `build/`. The launchers use 1571 drives, 80 columns and 16 KiB of VDC RAM.
 
