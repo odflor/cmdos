@@ -1,4 +1,4 @@
-# CMD-OS 1.5.0 developer guidelines
+# CMD-OS 1.7.0 developer guidelines
 
 [Project README](README.md) · [Español](AGENTS-es.md)
 
@@ -21,7 +21,7 @@ Use Oscar Flor <oflor@yahoo.com> as both author and committer for CMD-OS changes
 
 ## Language
 
-Since 1.5.0 only guidelines are bilingual. Ship system, apps, HELP, README and manuals in English. cc65 maps `src/locale/en.h` and `src/locale/help-en.h` to PETSCII. Retain SHELL and CMDP language IDs. Accept English or neutral CMDPs and compatible sessions.
+Since 1.5.0 the system, apps, HELP and README ship in English. Maintain the guidelines and user manual in English and Spanish. cc65 maps `src/locale/en.h` and `src/locale/help-en.h` to PETSCII. Retain SHELL and CMDP language IDs. Accept English or neutral CMDPs and compatible sessions.
 
 ## Versioning after production release
 
@@ -126,7 +126,7 @@ BOOT runs `ramprobe` at the shell address. Probe REU and GeoRAM, restoring test 
 | `$0400–$05F6` | Common area backup in VIC-II memory |
 | `$1300–$13FF` | Optional M: driver |
 | `$1400` through BSS end | Resident kernel |
-| $7521–$B9A0 | SHELL / NAVI (17.125 KiB, 896-byte stack included) |
+| $7521–$B9A0 | SHELL / NAVI (17.125 KiB, stack of 896 bytes for SHELL or 640 for NAVI) |
 | $B9A1–$B9F0 / $B9F1–$B9FF | History / unassigned |
 | $BA00–$BB31 | Three batch frames |
 | `$BB32–$BC31` | IEC paths |
@@ -292,9 +292,17 @@ On 2026-12-26 VICE copied two marked PRGs between temporary D71 images, verified
 
 MIT LICENSE. Git ignores build/ and .o. On main, bajar-cambios.ps1 pulls with rebase. subir-cambios.ps1 stages everything before committing and pushing.
 
-## Integration on 2026-12-26
+## Integration on 2026-12-30
 
-1.5.0 keeps ABI 1, CMDP and M: formats. BASIC uses p-code v2. SHELL's internal header grew. Resident file commands live in `src/apps/dos-files.h`. Exclude legacy copy.c and fileops.c. VICE tested DOS, CD, drive directories, NAVI, EDIT/HELLO returns, folder creation, wildcards and mismatched SHELL rejection. Image simulation used a D64-suffixed folder.
+1.7.0 keeps ABI 1, CMDP and M: formats. BASIC uses p-code v2. SHELL's internal header grew. Resident file commands live in `src/apps/dos-files.h`. Exclude legacy copy.c and fileops.c. VICE tested DOS, CD, drive directories, NAVI, EDIT/HELLO returns, folder creation, wildcards and mismatched SHELL rejection. Image simulation used a D64-suffixed folder.
+
+## NAVI in 1.7.0
+
+Keep Ultimate support private to NAVI. Probe $DF1D without writing. Only load 1541u2.drv on selection. Build it as a padded SEQ file and verify its linked size and checksum. Cache the original under Bank 1 ROM at $E000–$F77F (47 × 128 bytes in this build). Execute a working copy at $1000 and rebuild the directory on return. Reserve the cache while NAVI is resident. Never rely on M: for this operation.
+
+Use UCI Control $29 with effective addresses, exclude duplicate IDs, non-drives and powered-off units. Recheck before DOS $23/$24 and always send an explicit ID from 8 to 11. Keep UCI filenames in ASCII. Convert only for display. VICE simulated directory packets, target selection, mount, eject and a disappearing drive. Verify on hardware at 2 MHz, including recovery after replacing A: without expanded memory.
+
+For IEC folders use the Pi1541 browser header or SD2IEC G-P native partition response after closing the directory. Never infer host filesystem access from an Ultimate emulated floppy.
 
 ## Proposed priorities
 

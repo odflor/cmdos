@@ -94,7 +94,7 @@ $shellBase = '-D,__SHELL_START__=0x{0:X4}' -f $shellStart
 # BSS initialization and application-specific data private.
 $sharedNames = @'
 aslax1 aslax2 aslax4 shlax1 shlax2 shlax4 decsp8 incsp8 _cclear _cclearxy tosudivax tosudiva0 tosumodax tosumoda0 udiv16 udiv16by8a popsargsudiv16
-_krnl_tui_box _krnl_tui_reset _krnl_tui_text_span _krnl_bank1_fetch _krnl_bank1_store _krnl_aux_store _krnl_aux_fetch
+_krnl_tui_box _krnl_tui_reset _krnl_tui_text_span _krnl_bank1_run _krnl_bank1_fetch _krnl_bank1_store _krnl_aux_store _krnl_aux_fetch
 _chlinexy _chline _cputsxy _cputs _gotoxy gotoxy _cursor _revers _textcolor _clrscr _bgcolor _cgetc _stricmp _strcasecmp _memset _memcmp _utoa
 _ltoa _ultoa _memcpy _memmove _strcat _strchr _strcmp _strcpy _strncpy _strlen _strlen_ptr4 _strncasecmp _strnicmp _strpbrk _strrchr _strspn
 addeq0sp addeqysp addysp addysp1 axlong axulong bnega bnegax booleq boolge boolgt boolle boollt boolne booluge boolugt boolule boolult
@@ -127,10 +127,23 @@ $shellSize = (Get-Item -LiteralPath $shell).Length
 if ($shellStart + $shellSize -gt 0xB380) { throw "Shell overlaps BOOT by $($shellStart + $shellSize - 0xB380) bytes" }
 [IO.File]::WriteAllBytes($shellImage, [byte[]](@($languageId) + [BitConverter]::GetBytes([Convert]::ToUInt32($tag,16)) + [IO.File]::ReadAllBytes($shell)))
 
+
+# Private raw Bank 1 overlay. Pad to fixed-size mailbox transfers.
+$ultimate = Join-Path $buildDir '1541u2.drv'
+& $cl65 -t c128 -O -D "SYSTEM_DEVICE=$systemDevice" -C $bank1Cfg -o $ultimate -Ln (Join-Path $buildDir 'ultimate.lbl') (Join-Path $projectRoot 'src\apps\ultimate.c') $bank1Crt0
+if ($LASTEXITCODE) { throw 'Ultimate driver build failed.' }
+$bytes = [IO.File]::ReadAllBytes($ultimate)
+$chunks = [int][Math]::Ceiling($bytes.Length / 128.0)
+$bytes = [byte[]]($bytes + [byte[]]::new($chunks * 128 - $bytes.Length))
+[IO.File]::WriteAllBytes($ultimate,$bytes)
+$sum = [int](($bytes | Measure-Object -Sum).Sum) -band 65535
+@("chunks = $chunks", "checksum = $sum") | Set-Content (Join-Path $buildDir 'ultimate-size.inc') -Encoding Ascii
+
 $navi = Join-Path $buildDir 'navi.raw'
 $naviImage = Join-Path $buildDir 'navi.bin'
-& $cl65 -t c128 -Or -D "SYSTEM_DEVICE=$systemDevice" -D CMDOS_DISPLAY_BOX -Wl $shellBase -Wl '-D,__STACKSIZE__=0x0380' -C $shellCfg -o $navi -m (Join-Path $buildDir 'navi.map') `
-    (Join-Path $projectRoot 'src\apps\navi.c') $appCrt0 $sharedRuntime `
+# NAVI uses a 640-byte C stack. Its private driver has its own Bank 1 stack.
+& $cl65 -t c128 -Or -D "SYSTEM_DEVICE=$systemDevice" -D CMDOS_DISPLAY_BOX -Wl $shellBase -Wl '-D,__STACKSIZE__=0x0280' -C $shellCfg -o $navi -m (Join-Path $buildDir 'navi.map') `
+    (Join-Path $projectRoot 'src\apps\navi.c') --asm-include-dir $buildDir (Join-Path $projectRoot 'src\apps\navi-ultimate.s') $appCrt0 $sharedRuntime `
     (Join-Path $projectRoot 'src\lib\tui-service.c') (Join-Path $projectRoot 'src\lib\cmdosk-menu.c')
 if ($LASTEXITCODE) { throw 'NAVI does not fit the resident interface window.' }
 [IO.File]::WriteAllBytes($naviImage, [byte[]](@($languageId) + [BitConverter]::GetBytes([Convert]::ToUInt32($tag,16)) + [IO.File]::ReadAllBytes($navi)))
@@ -314,13 +327,14 @@ if ($LASTEXITCODE -ne 0) { throw 'VICE c1541 no pudo formatear la imagen D71.' }
     -write (Join-Path $buildDir 'basrun.cmd') basrun.cmd `
     -write (Join-Path $projectRoot 'examples\basic\circuit.bas') circuit.bas `
     -write (Join-Path $projectRoot 'examples\basic\sky-arc.bas') sky-arc.bas `
+    -write $ultimate 1541u2.drv `
     -write $naviImage navi `
     -write (Join-Path $buildDir 'play.cmd') play.cmd
 if ($LASTEXITCODE -ne 0) { throw "VICE c1541 no pudo crear la imagen D71." }
 
-# c1541 -write imports raw host files as PRG. Mark the BASIC sources as SEQ
+# c1541 -write imports raw host files as PRG. Mark the private driver and BASIC sources as SEQ
 # in the directory, leaving their byte streams and block chains intact.
-$sourceNames = @('CIRCUIT.BAS', 'SKY-ARC.BAS')
+$sourceNames = @('CIRCUIT.BAS', 'SKY-ARC.BAS', '1541U2.DRV')
 $image = [IO.File]::ReadAllBytes($disk)
 $directoryTrack = 357 * 256
 $sector = 1
@@ -340,7 +354,7 @@ while (!$visited.ContainsKey($sector) -and $sector -gt 0 -and $sector -lt 19) {
     if ($image[$block] -ne 18) { break }
     $sector = [int]$image[$block + 1]
 }
-if ($sourceNames.Count) { throw "Faltan fuentes BASIC en el directorio D71: $sourceNames" }
+if ($sourceNames.Count) { throw "Faltan archivos SEQ en el directorio D71: $sourceNames" }
 [IO.File]::WriteAllBytes($disk, $image)
 
 Write-Host "Imagen creada: $disk"

@@ -1,18 +1,18 @@
-# CMD-OS 1.5.0
+# CMD-OS 1.7.0
 
 [Developer guidelines](AGENTS.md) · [Lineamientos en español](AGENTS-es.md)
 
-**CMD-OS 1.5.0** · [Illustrated user manual (PDF)](doc/CMD-OS_1.5.0_User_Manual.pdf) · [Manual ilustrado del usuario (PDF)](doc/CMD-OS_1.5.0_Manual_del_usuario.pdf)
+**CMD-OS 1.7.0** · [Illustrated user manual (PDF)](doc/CMD-OS_1.7.0_User_Manual.pdf) · [Manual ilustrado del usuario (PDF)](doc/CMD-OS_1.7.0_Manual_del_usuario.pdf)
 
-Markdown · [English](doc/CMD-OS_1.5.0_User_Manual.md) · [Español](doc/CMD-OS_1.5.0_Manual_del_usuario.md)
+Markdown · [English](doc/CMD-OS_1.7.0_User_Manual.md) · [Español](doc/CMD-OS_1.7.0_Manual_del_usuario.md)
 
-Archive · [Illustrated user manual for release 1.0.0 (PDF)](doc/CMD-OS_1.0.0_User_Manual.pdf) · [HTML source](doc/CMD-OS_1.0.0_User_Manual.html)
+Archive · [1.5.0 English](doc/CMD-OS_1.5.0_User_Manual.pdf) · [1.5.0 Español](doc/CMD-OS_1.5.0_Manual_del_usuario.pdf) · [Illustrated user manual for release 1.0.0 (PDF)](doc/CMD-OS_1.0.0_User_Manual.pdf) · [HTML source](doc/CMD-OS_1.0.0_User_Manual.html)
 
 **CMD-OS BASIC · p-code v2** · [English manual (PDF)](doc/basic.pdf) · [Manual en español (PDF)](doc/basic-es.pdf)
 
 ## 1. Overview
 
-In 1.5.0, use **DOS** for IEC channel 15, **CD** to navigate folders and **NAVI** to browse files. COPY, DEL and REN run from memory. Install BOOT, KERNEL, SHELL and NAVI together from the same disk image. Physical SD2IEC and Pi1541 testing is still pending.
+Version 1.7.0 adds an optional Ultimate II+ image browser to NAVI. Use **DOS** for IEC channel 15, **CD** to navigate folders and **NAVI** to browse files. COPY, DEL and REN run from memory. Install BOOT, KERNEL, SHELL and NAVI together from the same disk image. Physical SD2IEC and Pi1541 testing is still pending.
 
 Command-OS is a DOS-style working environment for the Commodore 128 in native mode. It boots from a D71 disk image on a 1571 at IEC device 8, uses the 80-column VDC display, and runs the CPU at 2 MHz. At startup, it reports installed video memory and the detected REU or GeoRAM-compatible expansion.
 
@@ -64,6 +64,8 @@ Press Ctrl+F or choose F7 → File → Filter. Use `*` for any number of charact
 | F7 | Open Disk for drives, folders and Exit, File for file actions and navigation, or Help for shortcuts and About. |
 | Ctrl+W | Exit NAVI. |
 
+NAVI shows Parent in a known subfolder and Leave image for an image entered with CD. New folder (F2) is available when NAVI detects folder support, even at an empty SD2IEC or Pi1541 browser root. M:, conventional drives and floppy drives emulated by the Ultimate have flat directories.
+
 **Copy a group.** In Files, mark the files with Space, press F5, select another drive with F1 and press Enter. NAVI keeps the filenames and uses the destination drive's current directory. To copy a single file under a new name on the same drive, clear all marks first. Refreshing or reloading a directory clears its marks.
 
 **Copy a folder.** Use Tab to select the folder pane, highlight a folder and press F5. Choose another IEC drive that supports directories. NAVI creates a new folder with the same name and copies its PRG, SEQ and USR files, subfolders and empty folders. M: and mounted disk images can receive individual files and groups of files but cannot contain folders. The folder tree must fit the 63-character path limit on both drives.
@@ -110,6 +112,17 @@ In CMD-OS paths, only the drive prefix takes a colon. Use / between folders and 
 `M:` has one directory for all files and sessions. Use `M:filename` or `DIR M:.`. Subfolders and image mounting are unavailable on M:. For REN, give the new name in the source directory. For COPY, specify a destination folder only on a different device. To copy between folders on one device, stage the file on M: or another drive.
 
 Names may contain up to 16 printable PETSCII characters, including spaces, underscores and extended graphic characters. On the command line, enclose names with special characters (including spaces and underscores) in double quotes, with the drive prefix outside, for example `COPY B:"my_file.txt" M:"my file.txt"`. Letters, digits, hyphens, periods and wildcard patterns may be entered without quotes. File dialogs take the literal name displayed by the directory. Quotes are command syntax and are not stored. IEC DOS delimiters (double quote, colon, comma, equals) and control characters are excluded; * and ? are reserved for matching. Match the spelling shown by `DIR`. PRG execution also matches shifted and unshifted PETSCII letters.
+
+### Changing images on the 1541 Ultimate II+
+
+Enable **Command Interface** on the cartridge. Keep `1541u2.drv` in the system root. Open **NAVI → F7 → Disk → 1541U2+** to browse cartridge storage on the 80-column display. The menu item appears when NAVI detects the UCI signature. No REU or GeoRAM is required.
+
+1. Press F1 to select a powered emulated drive. Check its CMD-OS letter and IEC address. An empty drive can receive an image. A powered-off drive cannot.
+2. Use the arrows and Enter to open folders. Left goes up. Type a prefix to find a name. DEL shortens the search. Esc clears it.
+3. Select a D64, D71, D81, G64 or G71 image supported by your drive and firmware. Press Enter to mount or F3 to eject. Verify the target, then press Y to confirm or N to cancel.
+4. Esc returns to NAVI. If you replace the system disk, restore it before leaving NAVI or launching a program that needs it. The driver remains available while NAVI stays resident.
+
+Try B: first if available. Last mount reports operations during the current visit. The browser holds up to 512 entries within a 26,000-byte name and attribute buffer. A message indicates an incomplete list. If the drive changes before confirmation, NAVI cancels the operation. Physical cartridge testing is pending.
 
 ### Running batches, BASIC and native programs
 
@@ -186,7 +199,7 @@ Use `-ReuSize` or `-GeoRamSize` to select capacity in KiB. The GeoRAM launcher a
 
 With either expansion active, `FORMAT M:`, a file copy to and from `M:`, and `CHKDSK M:` were verified. The NeoRAM Remix cartridge still needs a physical C128 test.
 
-The build creates `build/cmd-os.d71` with the boot sector, `boot`, `kernel`, `shell`, and `navi`. Keep `ver.cmd`, `mem.cmd` and `help.cmd` in the system root. COPY, DEL, ERASE, REN and RENAME are resident. All CMDPs run in Bank 1, including the shell utilities and native launchers. The system disk contains `circuit.bas` and `sky-arc.bas` as SEQ files. Musical examples go on `build/music.d71` at B:.
+The build creates `build/cmd-os.d71` with the boot sector, `boot`, `kernel`, `shell`, and `navi`. Keep `1541u2.drv`, `ver.cmd`, `mem.cmd` and `help.cmd` in the system root. COPY, DEL, ERASE, REN and RENAME are resident. All CMDPs run in Bank 1, including the shell utilities and native launchers. The system disk contains `circuit.bas` and `sky-arc.bas` as SEQ files. Musical examples go on `build/music.d71` at B:.
 
 The build recreates its target images. Keep working files on a separate disk or use `-ImageName test.d71` to build a separate system image. Intermediate files and the linker map go in `build/`. The launchers use 1571 drives, 80 columns and 16 KiB of VDC RAM.
 

@@ -40,7 +40,7 @@
     "CHKDSK drive: checks and repairs IEC disks or M:. Use . for active drive.\r\n" \
     "  IEC DOS validation can discard files that were left open.\r\n" \
     "Names: 16 PETSCII characters. Quote spaces, underscores and symbols.\r\n" \
-    "Example: COPY B:\"my_file.txt\" M:\"my file.txt\"\r\n" \
+    "NAVI Disk > 1541U2+ (UCI): F1 drive, Enter mount, F3 eject, Esc close.\r\n" \
     "NAVI: Space marks/unmarks a file. Ctrl+A marks all. Ctrl+L clears marks.\r\n" \
     "Type to find. Ctrl+F filters files (* and ?). Empty clears. Ctrl+R refreshes.\r\n" \
     "F5 copies marked files. F6 deletes them after confirmation.\r\n" \

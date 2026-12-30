@@ -1,4 +1,4 @@
-# Lineamientos de CMD-OS 1.5.0
+# Lineamientos de CMD-OS 1.7.0
 
 [README del proyecto](README.md) · [English](AGENTS.md)
 
@@ -26,7 +26,7 @@ Usar siempre Oscar Flor <oflor@yahoo.com> como autor y committer de los cambios 
 
 ## Idioma de CMD-OS
 
-Desde la revisión 1.5.0, CMD-OS se distribuye exclusivamente en inglés. El sistema, las aplicaciones, HELP, el README y los manuales de usuario se mantienen en inglés. Los lineamientos son bilingües y se redactan primero en español.
+Desde la revisión 1.5.0, CMD-OS se distribuye exclusivamente en inglés. El sistema, las aplicaciones, HELP y el README se mantienen en inglés. El manual de usuario y los lineamientos son bilingües. Redactar primero los lineamientos en español.
 
 - CC65 convierte a PETSCII los textos de `src/locale/en.h` y `src/locale/help-en.h`.
 - `build.ps1` genera `build/cmd-os.d71` y `build/music.d71`. Los lanzadores usan la misma imagen del sistema.
@@ -172,7 +172,7 @@ BOOT ejecuta `ramprobe` en la dirección del intérprete. El detector comprueba 
 | `$0400–$05F6` | Respaldo del área común en memoria del VIC-II. |
 | `$1300–$13FF` | Ventana para el controlador opcional de M:. |
 | Desde `$1400` hasta el fin de la BSS | Kernel residente. |
-| $7521–$B9A0 | SHELL / NAVI (17.125 KiB, incluye 896 bytes de pila) |
+| $7521–$B9A0 | SHELL / NAVI (17.125 KiB, pila de 896 bytes en SHELL o 640 en NAVI) |
 | $B9A1–$B9F0 / $B9F1–$B9FF | Historial / sin asignar |
 | $BA00–$BB31 | Tres marcos de lotes |
 | `$BB32–$BC31` | Rutas IEC. |
@@ -352,12 +352,20 @@ Pruebas locales del 26 de diciembre de 2026. En VICE se copiaron dos PRG marcado
 - `examples/c128 bootsect.7z` contiene `bootsect.128`, de 256 bytes. El proceso de compilación genera su propio sector.
 - `LICENSE` contiene la licencia MIT del repositorio. `.gitignore` excluye `build/` y los `.o`. Los scripts de Git trabajan sobre `main`. `bajar-cambios.ps1` usa `pull --rebase`; `subir-cambios.ps1` agrega todo el árbol antes de crear un commit y hacer push.
 
-## Estado de integración del 26 de diciembre de 2026
+## Estado de integración del 30 de diciembre de 2026
 
-- La versión de trabajo es 1.5.0. La ABI sigue en 1. Se amplió la cabecera interna de SHELL. Se conservan las cabeceras CMDP y BASIC y el formato de M:.
+- La versión de trabajo es 1.7.0. La ABI sigue en 1. Se amplió la cabecera interna de SHELL. Se conservan las cabeceras CMDP y BASIC y el formato de M:.
 - La implementación residente de COPY, DEL, ERASE, REN y RENAME está en `src/apps/dos-files.h`. Los antiguos fuentes independientes `copy.c` y `fileops.c` se conservan fuera de la compilación. VER, MEM y HELP se cargan como CMDP.
 - En VICE se verificaron DOS, CD, el directorio por unidad, NAVI, el retorno desde EDIT y HELLO, la creación de carpetas desde los editores, los comodines y el rechazo de un SHELL incompatible. La simulación de montaje usó una carpeta con extensión D64.
 - Pendientes en equipos reales: probar montaje y salida de imágenes con SD2IEC y Pi1541, sesiones con NeoRAM Remix y ejecución con RUN128. Las sesiones con REU y el funcionamiento de RUN64 ya fueron confirmados por el usuario.
+
+## NAVI en 1.7.0
+
+Mantener el soporte de Ultimate dentro de NAVI. Leer $DF1D sin escribir. Cargar 1541u2.drv solo al elegir la opción. Generarlo como SEQ con relleno y comprobar tamaño y suma de control. Conservar el original bajo ROM del banco 1 en $E000–$F77F (47 × 128 bytes en esta compilación). Ejecutar una copia en $1000 y reconstruir el directorio al regresar. Reservar la caché mientras NAVI esté residente. Evitar toda dependencia de M: para esta operación.
+
+Usar UCI Control $29 con direcciones efectivas. Excluir direcciones duplicadas, dispositivos que no sean disqueteras y unidades apagadas. Volver a consultar antes de DOS $23/$24 y enviar siempre un ID explícito de 8 a 11. Mantener los nombres UCI en ASCII y convertir solo para mostrarlos. En VICE se simularon paquetes de directorio, selección, montaje, expulsión y desaparición de una unidad. Probar en el cartucho real a 2 MHz, incluida la recuperación de A: sin memoria expandida.
+
+Para las carpetas IEC usar la cabecera del explorador Pi1541 o la respuesta de partición nativa G-P de SD2IEC tras cerrar el directorio. Una disquetera emulada por Ultimate no implica acceso a las carpetas del cartucho por IEC.
 
 ## Orden de evolución propuesto
 
