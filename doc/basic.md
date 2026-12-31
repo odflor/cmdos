@@ -1,8 +1,32 @@
 # CMD-OS BASIC
 
-EDIT is the source editor, BASCOMP is the compiler and BASRUN is the p-code runtime. Each runs separately in Bank 1 on the 80-column display. Keep all three commands in the system root. No memory expansion is required.
+EDIT is the source editor, BASCOMP is the compiler and BASRUN is the p-code runtime. Each runs separately in Bank 1 on the 80-column display. Keep EDIT, BASIMP, BASCOMP, BASRUN, RUN64, RUN128, bas64.lib and bas128.lib in the system root. No memory expansion is required.
 
-## Edit, compile and run
+## Migrating BASIC 2.0 and 7.0
+
+Run `BASIMP` to pick a tokenized PRG or enter `BASIMP B:game.prg`. From a .bas file in EDIT, choose F7 → Basic → Import BASIC. Enter detects BASIC 2.0 at $0801 and BASIC 7.0 at $1C01. Press 2 or 7 to choose manually. F1 changes the output drive. Enter saves a copy as game-0.bas and opens it in EDIT. The importer keeps the original PRG and looks for a free suffix from 0 through 9. Esc cancels.
+
+Review warnings. Binary data following the program is omitted. Recognized keywords survive import even when the compiler does not support them yet. Check [token:n] markers and machine code calls before running.
+
+Ctrl+B compiles. Ctrl+E compiles and runs the selected target. Without #target, CMD-OS uses BASRUN on the 80-column screen and returns to EDIT. #target c128 and #target c64 produce standalone 40-column PRGs with an embedded runtime. To run them from CMD-OS, save the PRG on an IEC drive and use RUN128 or RUN64. Native execution exits CMD-OS. Review suspended sessions before continuing.
+
+```basic
+#dialect basic7
+#target c128
+10 print "[clear][red]HELLO"
+20 for i=1 to 1000
+30 a=a+i
+40 next i
+50 print a
+```
+
+#dialect basic2 and #dialect basic7 allow implicit variables and use two significant name characters. Select the target independently. To migrate to CMD-OS, remove #target and adapt PEEK, POKE and hardware operations. In strings use [clear], [red], [up*3], [rvson], [rvsoff], [petscii:163] or [petscii:$A3]. Write [[ for a literal opening bracket.
+
+The v2 p-code limit is 19,712 bytes (19.25 KiB), including the header. Code and data share 21.5 KiB in BASRUN, 22 KiB on C128 and 27 KiB on C64. At maximum program size this leaves 2.25, 2.75 and 7.75 KiB for data respectively. In BASRUN, saved DIRECTORY rows also use that space. If memory runs out, reduce array dimensions or program size.
+
+## Default CMD-OS workflow
+
+### Edit, compile and run
 
 1. Type `edit circuit.bas` or start `edit` and press **F1**. In the file dialog, **F1** cycles drives, **Tab** switches between the name and list, and **F2** creates a folder on supported devices. **Enter** on an empty name opens the list. **Enter** selects a file, enters a folder or mounts an image marked with `@`. **Left** goes up or leaves the image. **Esc** cancels.
 2. To start a new program, use `edit demo.bas` or save a new document with **F3** and include the `.bas` extension. EDIT shows the **Basic** menu only for files with that extension. Names without an extension default to `.txt` in EDIT.
@@ -104,4 +128,4 @@ WINDOW takes left, top, right and bottom in absolute coordinates from 0 to 79 an
 
 ### Limits in this implementation
 
-Source up to 27.5 KiB and p-code up to 8 KiB. The compiler accepts 256 targets across numbered lines and labels, 256 jump references and 32 nested blocks. BASRUN supports 32 subroutine returns, 96 variable slots, an 8 KiB data pool and up to 255 dimensions per array if space permits. Names can contain up to 31 characters. DIRECTORY retains up to 255 rows across live arrays and copies. SINGLE uses limited-precision software arithmetic. CHAIN and open file handling from BASIC are pending. Other proposals remain under review.
+Source up to 27.5 KiB and p-code up to 19.25 KiB. The compiler accepts 256 targets across numbered lines and labels, 256 jump references and 32 nested blocks. BASRUN supports 32 subroutine returns, 96 variable slots, a variable data pool and up to 255 dimensions per array if space permits. Names can contain up to 31 characters. DIRECTORY retains up to 255 rows across live arrays and copies. SINGLE uses limited-precision software arithmetic. CHAIN and open file handling from BASIC are pending. Other proposals remain under review.

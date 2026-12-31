@@ -6,11 +6,16 @@
 #include <string.h>
 #include "basic-code.h"
 
-static unsigned char program[BASIC_CODE_LIMIT], source[28161];
+static unsigned char program[BASIC_CODE_LIMIT], source[16384];
 static unsigned int size, failures;
 
 static unsigned int read_byte(unsigned int i)
 {
+    if (size==28160 && i<size) {
+        if (i<4) return "rem "[i];
+        if (i>=28156) return "\rend"[i-28156];
+        return 'x';
+    }
     return i<size ? source[i] : 256;
 }
 
@@ -34,6 +39,24 @@ int main(int argc, char** argv)
 {
     unsigned int i;
     FILE* file;
+    example("print \"[red][up*2][rvson][rvsoff][petscii:13][petscii:$a3][[\"",1);
+    if (program[6]!=BC_STRING || program[7]!=8 ||
+        memcmp(program+9,"\x1c\x91\x91\x12\x92\x0d\xa3[",8)) ++failures;
+    example("print \"[red*0]\"",0);
+    example("print \"[petscii:256]\"",0);
+    example("print \"[petscii:$ff]\"",1);
+    example("print \"[down*8192]\"",1);
+    example("#dialect basic2\r#target c64\r0 poke 53280,2\r10 a(1)=peek(1024):print a(1)",1);
+    if (basic_target!=64) ++failures;
+    example("#target c128\r#dialect basic7\r10 for i=1 to 10:next i",1);
+    if (basic_target!=128) ++failures;
+    example("#target c64\r#target c128\rprint 1",0);
+    example("print 1\r#target c64",0);
+    example("#target cmdos\rprint peek(1024)",0);
+    example("poke 53280,1",0);
+    example("#dialect basic2\r0 a=1:print a",1);
+    example("print a",0);
+    if (basic_target) ++failures;
     for (i=1; i<argc; ++i) {
         file=fopen(argv[i],"rb");
         if (!file) return 2;
@@ -85,9 +108,8 @@ int main(int argc, char** argv)
     strcpy((char*)source+size-1,",0)");
     size+=2;
     check(0,"256 dimensions");
-    memset(source,'x',28160);
-    memcpy(source,"rem ",4);
-    memcpy(source+28160-4,"\rend",4);
+    example("print \"[up*19700]\"",1);
+    example("print \"[up*19701]\"",0);
     size=28160;
     check(1,"full source");
     printf("Compiler regression failures: %u\n",failures);

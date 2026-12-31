@@ -11,7 +11,7 @@
 #define USAGE "Usage: BASRUN [drive:]name[.prg]"
 #define FILE_ERROR "Could not read the PRG file."
 
-static unsigned char code[BASIC_CODE_LIMIT];
+static unsigned char code[BASIC_ARENA];
 static unsigned int size;
 
 static void call(unsigned char operation)
@@ -34,7 +34,7 @@ static unsigned char load(unsigned char device, const char* name)
         KRNL_REQUEST.count = KRNL_BUFFER_SIZE;
         call(KRNL_DISK_READ);
         count = KRNL_REQUEST.result;
-        if (count > KRNL_BUFFER_SIZE || count > sizeof(code) - size) {
+        if (count > KRNL_BUFFER_SIZE || count > BASIC_CODE_LIMIT - size) {
             valid = 0;
             break;
         }

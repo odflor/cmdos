@@ -1,6 +1,10 @@
+#ifdef BASIC_NATIVE
+#include <conio.h>
+#else
 #include "../lib/tui.h"
 #include "../locale/locale.h"
 #include "../kernel/cmdosk-abi.h"
+#endif
 #include "basic-code.h"
 #include <cbm.h>
 #include <time.h>
@@ -19,11 +23,16 @@ static const unsigned char* code;
 static unsigned int returns[32], size, pc, random_state;
 static unsigned char rp, pending_key, cancelled, fault;
 #include "basic-number.h"
-static Value stack[320];
+/* Fast FOR only runs with an empty expression stack. */
+union { Value values[320]; unsigned char lane[4][128]; } basic_scratch;
+#define stack basic_scratch.values
 static unsigned int sp, available;
-static unsigned char pool[8192], types[BASIC_VARS], ranks[BASIC_VARS];
+static unsigned char *pool;
+static unsigned pool_limit;
+static unsigned char types[BASIC_VARS], ranks[BASIC_VARS];
 static unsigned int offsets[BASIC_VARS], bytes[BASIC_VARS];
 
+#ifndef BASIC_NATIVE
 static void call(unsigned char operation)
 {
     KRNL_REQUEST.operation = operation;
@@ -44,6 +53,13 @@ static void console(const unsigned char* data, unsigned int count)
     }
 }
 
+#else
+static void console(const unsigned char* data, unsigned int count)
+{
+    while (count--) cbm_k_bsout(*data++);
+}
+#endif
+
 static void newline(void)
 {
     /* KERNAL CR advances once at the active left margin. */
@@ -58,6 +74,10 @@ void basic_vm_message(const char* text)
 
 void basic_vm_wait(void)
 {
+#ifdef BASIC_NATIVE
+    basic_vm_message("Press Return to finish.");
+    while (cbm_k_getin()!=13) {}
+#else
     KRNL_REQUEST.style = 0;
     call(KRNL_CONSOLE_POSITION);
     KRNL_REQUEST.x = 0;
@@ -69,13 +89,18 @@ void basic_vm_wait(void)
     do {
         call(KRNL_KEY_READ);
     } while (KRNL_REQUEST.result != 13 && KRNL_REQUEST.result != 27);
+#endif
 }
 
 static void poll(void)
 {
     unsigned char key;
+#ifdef BASIC_NATIVE
+    key=cbm_k_getin();
+#else
     call(KRNL_KEY_POLL);
     key = KRNL_REQUEST.result;
+#endif
     if (key == 27) cancelled = 1;
     else if (key) pending_key = key;
 }
@@ -108,6 +133,7 @@ static void push(Value value)
     else fault = 1;
 }
 
+#ifndef BASIC_NATIVE
 /* Directory strings are immutable snapshots. Retain entries copied to
  * another variable when refreshing the destination array. */
 typedef struct {
@@ -115,7 +141,10 @@ typedef struct {
     unsigned int size;
     unsigned char type, device, live;
 } DirString;
-static DirString entries[255];
+/* Directory snapshots grow downward from the end of the arena. */
+static DirString *dir_end;
+static unsigned char slots;
+#define ENTRY(i) (dir_end[-1-(int)(i)])
 static char row_text[2][46];
 
 static const char* kind(unsigned char type)
@@ -164,13 +193,18 @@ static void format_entry(char* s, DirString* entry)
     strcat(s,"\"");
 }
 
+#endif
 static const unsigned char* string_data(unsigned int ref, unsigned char slot, unsigned int* len)
 {
+#ifndef BASIC_NATIVE
     if (ref & 0x8000) {
-        format_entry(row_text[slot], &entries[ref&255]);
+        format_entry(row_text[slot], &ENTRY(ref&255));
         *len = strlen(row_text[slot]);
         return (const unsigned char*)row_text[slot];
     }
+#else
+    (void)slot;
+#endif
     *len = ref ? code[ref] | ((unsigned int)code[ref+1]<<8) : 0;
     return code+ref+2;
 }
@@ -210,6 +244,7 @@ static void erase(unsigned char v)
     bytes[v] = 0;
 }
 
+#ifndef BASIC_NATIVE
 static void directory(unsigned char v)
 {
     unsigned int i, p, ref, count=0, slot=0;
@@ -222,15 +257,15 @@ static void directory(unsigned char v)
             return;
         }
         erase(v);
-        for (i=0; i<255; ++i) entries[i].live=0;
+        for (i=0; i<slots; ++i) ENTRY(i).live=0;
         for (i=0; i<BASIC_VARS; ++i) {
             if (!bytes[i] || types[i]!=BT_STRING) continue;
             for (p=offsets[i]+2*ranks[i]; p<offsets[i]+bytes[i]; p+=2) {
                 memcpy(&ref,pool+p,2);
-                if (ref&0x8000) entries[ref&255].live=1;
+                if (ref&0x8000) ENTRY(ref&255).live=1;
             }
         }
-        if (available+2>sizeof(pool)) { fault=1; return; }
+        if (available+2>pool_limit) { fault=3; return; }
         offsets[v]=available;
         available+=2;
     }
@@ -242,9 +277,14 @@ static void directory(unsigned char v)
         call(KRNL_DIR_NEXT);
         result=KRNL_REQUEST.result;
         if (result) break;
-        while (v!=255 && slot<255 && entries[slot].live) ++slot;
-        if (slot==255 || (v!=255 && available+2>sizeof(pool))) { fault=1; break; }
-        e=v==255 ? &temp : &entries[slot];
+        while (v!=255 && slot<slots && ENTRY(slot).live) ++slot;
+        if (v!=255) {
+            if (slot==255 || available+2u+(slot==slots ? sizeof(DirString) : 0)>pool_limit) {
+                fault=3; break;
+            }
+            if (slot==slots) { ++slots; pool_limit-=sizeof(DirString); }
+        }
+        e=v==255 ? &temp : &ENTRY(slot);
         memcpy(e->name,KRNL_REQUEST.data,17);
         e->name[16]=0;
         e->size=KRNL_REQUEST.data[17] | ((unsigned int)KRNL_REQUEST.data[18]<<8);
@@ -262,16 +302,22 @@ static void directory(unsigned char v)
         }
     }
     call(KRNL_DIR_CLOSE);
-    if (result!=KRNL_DIR_END) fault=1;
+    if (!fault && result!=KRNL_DIR_END) fault=1;
     if (v!=255) {
         memcpy(pool+offsets[v],&count,2);
         bytes[v]=available-offsets[v];
     }
 }
 
+#endif
 static void reset_vars(void)
 {
     available = 0;
+    pool_limit=BASIC_ARENA-size;
+#ifndef BASIC_NATIVE
+    slots=0;
+    dir_end=(DirString*)(pool+pool_limit);
+#endif
     memset(bytes,0,sizeof(bytes));
 }
 
@@ -286,19 +332,20 @@ static void dimension(unsigned char v)
     offsets[v] = available;
     ranks[v] = rank;
     types[v] = type;
-    room = sizeof(pool)-available;
-    if (room < rank*2u) { fault = 1; return; }
+    room = pool_limit-available;
+    if (room < rank*2u) { fault = 3; return; }
     room = (room-rank*2u)/widths[type];
     sp -= rank;
     for (i=0; i<rank; ++i) {
         bound = integer(stack[sp+i]);
         n = (unsigned int)bound+1;
-        if (fault || bound<0 || elements > room/n) { fault = 1; return; }
+        if (fault || bound<0) { fault=1; return; }
+        if (elements > room/n) { fault=3; return; }
         memcpy(pool+available,&n,2);
         available += 2;
         elements *= n;
     }
-    if (elements>room) { fault = 1; return; }
+    if (elements>room) { fault = 3; return; }
     n = elements*widths[type];
     memset(pool+available,0,n);
     available += n;
@@ -364,9 +411,12 @@ static void decimal(void)
     push(a);
 }
 
+static unsigned char exact(Value x, long *out);
+
 static void print_value(Value v)
 {
     char digits[24];
+    long whole;
     unsigned int pos, n;
     int exponent = 0, i, d;
     if (IS_STRING(v)) {
@@ -375,6 +425,8 @@ static void print_value(Value v)
         return;
     }
     if (SMALL(v) || v == SIGN) itoa((int)v,digits,10);
+    else if (exact(v,&whole) && whole>=-9999999L && whole<=9999999L)
+        ltoa(whole,digits,10);
     else {
         pos = 0;
         if (v & SIGN) { digits[pos++]='-'; v ^= SIGN; }
@@ -416,6 +468,8 @@ static void sleep_ticks(unsigned char ticks)
 
 static Value limits[BASIC_BLOCKS], steps[BASIC_BLOCKS];
 
+#include "basic-fast.h"
+
 static void for_loop(unsigned char op)
 {
     unsigned char v = fetch(), slot = fetch(), active;
@@ -452,8 +506,10 @@ static void for_loop(unsigned char op)
     memcpy(p,&value,widths[types[v]]);
     active = compare(steps[slot],0)>0 ? compare(value,limits[slot])<=0 : compare(value,limits[slot])>=0;
     if (active == (op==BC_NEXT)) pc=target;
+    else if (op==BC_FOR && !fault) fast_for(v,slot,target);
 }
 
+#ifndef BASIC_NATIVE
 /* KERNAL screen editor margins in common RAM. WINDOW uses absolute
  * zero-based columns and rows. LOCATE remains one-based within them. */
 #define BOTTOM (*(volatile unsigned char*)0xe4)
@@ -503,6 +559,23 @@ static void set_window(void)
     if (clear) cbm_k_bsout(147);
 }
 
+#endif
+#ifdef BASIC_NATIVE
+static unsigned int address(Value v)
+{
+    unsigned char exponent;
+    if (SMALL(v)) {
+        if ((int)v<0) fault=1;
+        return (unsigned int)v;
+    }
+    if (v==SIGN) return 0;
+    exponent=(v>>23)&255;
+    if ((v&SIGN) || exponent>142) { fault=1; return 0; }
+    if (exponent<127) return 0;
+    return (unsigned int)(((v&(UNIT-1))|UNIT)>>(150-exponent));
+}
+#endif
+
 static unsigned char execute(void)
 {
     unsigned char op, instructions = 0;
@@ -523,13 +596,28 @@ static unsigned char execute(void)
         switch (op) {
             case BC_END: return !sp && !fault;
             case BC_PUSH: push(word()); break;
+#ifdef BASIC_NATIVE
+            case BC_U16: push(pack(0,142,(Value)word()<<8)); break;
+            case BC_PEEK:
+                operand=address(pop());
+                if (!fault) push(*(volatile unsigned char*)operand);
+                break;
+            case BC_POKE:
+                x=integer(pop());
+                operand=address(pop());
+                if (x<0 || x>255) fault=1;
+                if (!fault) *(volatile unsigned char*)operand=(unsigned char)x;
+                break;
+#endif
             case BC_DECIMAL: decimal(); break;
             case BC_STRING:
                 operand = word();
                 if (operand > size-pc) fault=1;
                 else { push(STRING_REF | (pc-2)); pc+=operand; }
                 break;
+#ifndef BASIC_NATIVE
             case BC_DIRECTORY: directory(fetch()); break;
+#endif
             case BC_UBOUND:
                 x=fetch();
                 if (x>=BASIC_VARS || !bytes[x] || !ranks[x]) fault=1;
@@ -581,11 +669,17 @@ static unsigned char execute(void)
                 if ((op&127)==18 || (op&127)==2 || (op&127)==15) cbm_k_bsout(op);
                 else fault=1;
                 break;
+#ifndef BASIC_NATIVE
             case BC_WINDOW: set_window(); break;
+#endif
             case BC_CLEAR: cbm_k_bsout(147); break;
             case BC_LOCATE:
                 x = integer(pop());
                 y = integer(pop());
+#ifdef BASIC_NATIVE
+                if (x<1 || x>40 || y<1 || y>25) fault=1;
+                else gotoxy(x-1,y-1);
+#else
                 if (x < 1 || x > RIGHT-LEFT+1 || y < 1 || y > BOTTOM-TOP+1) fault = 1;
                 else {
                     KRNL_REQUEST.x = x-1;
@@ -593,6 +687,7 @@ static unsigned char execute(void)
                     KRNL_REQUEST.style = 1;
                     call(KRNL_CONSOLE_POSITION);
                 }
+#endif
                 break;
             case BC_KEY:
                 poll();
@@ -624,26 +719,32 @@ static unsigned char execute(void)
     return !fault;
 }
 
-void basic_vm_run(const unsigned char* program, unsigned int length)
+void basic_vm_run(unsigned char* program, unsigned int length)
 {
     basic_run_op = 0;
     code = program;
+    pool = program+length;
     size = length;
     sp = rp = pending_key = cancelled = fault = 0;
     random_state = 0x9127;
     memset(steps, 0, sizeof(steps));
     reset_vars();
+#ifndef BASIC_NATIVE
     full_screen();
+#endif
     if (size <= BASIC_HEADER_SIZE || memcmp(code, BASIC_HEADER, BASIC_HEADER_SIZE) || !execute())
         fault = fault ? fault : 1;
-    cbm_k_bsout(146); cbm_k_bsout(130); cbm_k_bsout(143);
+    cbm_k_bsout(146);
+#ifndef BASIC_NATIVE
+    cbm_k_bsout(130); cbm_k_bsout(143);
     if (TOP || LEFT || RIGHT!=79 || BOTTOM!=24) {
         /* Reserve a line below the frame for BASRUN's final prompt. */
         full_screen();
         gotoxy(0,23);
     }
+#endif
     if (basic_run_op && !fault) return;
     newline();
-    if (fault) basic_vm_message(fault==2 ? "Variable not active. Use DIM." : CODE_ERROR);
+    if (fault) basic_vm_message(fault==3 ? "Out of BASIC memory." : fault==2 ? "Variable not active. Use DIM." : CODE_ERROR);
     if (!cancelled) basic_vm_wait();
 }

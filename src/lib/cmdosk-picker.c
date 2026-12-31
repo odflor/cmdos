@@ -14,6 +14,18 @@ static void disk_call(unsigned char operation)
     ((void (*)(void))0x0E00)();
 }
 
+#ifdef CMDOS_BASIMP
+/* CBM PRG is also the container for the system files. BASIC files
+ * frequently have no extension, so do not require a .prg suffix. */
+static unsigned char system_file(const char* name)
+{
+    const char* ext=strrchr(name,'.');
+    if (ext) return !stricmp(ext,".cmd") || !stricmp(ext,".drv");
+    return !stricmp(name,"boot") || !stricmp(name,"kernel") ||
+           !stricmp(name,"navi") || !stricmp(name,"shell") || !stricmp(name,"ramprobe");
+}
+#endif
+
 static unsigned char read_page(unsigned char device, unsigned char filter,
                                unsigned int skip, char names[][18])
 {
@@ -31,6 +43,9 @@ static unsigned char read_page(unsigned char device, unsigned char filter,
         KRNL_REQUEST.style = filter;
         if (KRNL_REQUEST.x == ' ' && (type != (filter & 0x7f) ||
             !krnl_picker_matches((const char*)KRNL_REQUEST.data))) continue;
+#ifdef CMDOS_BASIMP
+        if (KRNL_REQUEST.x==' ' && system_file((const char*)KRNL_REQUEST.data)) continue;
+#endif
         if (skip) --skip;
         else if (count == PICK_ROWS) {
             ++count;
@@ -49,7 +64,11 @@ static unsigned char read_page(unsigned char device, unsigned char filter,
 unsigned char krnl_tui_pick_file(unsigned char* drive)
 {
     char names[PICK_ROWS][18];
+#ifdef CMDOS_BASIMP
+    static char title[] = " A: Import BASIC PRG";
+#else
     static char title[] = TXT_PICK_TITLE;
+#endif
     char* command = (char*)KRNL_REQUEST.data;
     static unsigned int skip;
     static unsigned char count, row, selected, key;

@@ -335,7 +335,15 @@ Las tres últimas líneas son formas alternativas de ejecutar el programa guarda
 
 Abre circuit.bas o sky-arc.bas en EDIT. Pulsa Ctrl+E. En Circuit usa W, A, S y D. En Sky Arc ajusta el lanzamiento con A/D y W/S y dispara con Espacio.
 
-> BASRUN usa p-code v2 con un límite de 8 KiB. Recompila los programas anteriores. Consulta la referencia del lenguaje en el manual de CMD-OS BASIC.
+### Migrar BASIC 2.0 y 7.0
+
+Ejecuta `BASIMP` para elegir un PRG tokenizado o escribe `BASIMP B:juego.prg`. Desde un archivo .bas en EDIT, abre F7 → Basic → Import BASIC. Enter identifica BASIC 2.0 en $0801 y BASIC 7.0 en $1C01. Pulsa 2 o 7 para elegir manualmente. F1 cambia la unidad de destino. Enter guarda una copia como juego-0.bas y la abre en EDIT. El importador conserva el PRG y busca un sufijo libre de 0 a 9. Esc cancela.
+
+Revisa los avisos. Los datos binarios posteriores al programa no se importan. Las palabras reconocidas se conservan aunque el compilador todavía no las admita. Revisa los marcadores [token:n] y las llamadas a código máquina antes de ejecutar.
+
+Ctrl+B compila. Ctrl+E compila y ejecuta según el destino. Sin #target, CMD-OS usa BASRUN en 80 columnas y vuelve al editor. #target c128 y #target c64 crean PRG autónomos de 40 columnas con su propio motor. Para ejecutarlos desde CMD-OS, guarda el PRG en una unidad IEC y usa RUN128 o RUN64. El inicio nativo abandona CMD-OS. Revisa las sesiones suspendidas antes de continuar.
+
+El máximo de p-code v2 es 19.712 bytes (19,25 KiB), incluido el encabezado. El código y los datos comparten 21,5 KiB en BASRUN, 22 KiB en C128 y 27 KiB en C64. Al máximo quedan respectivamente 2,25, 2,75 y 7,75 KiB para datos. En BASRUN, las filas guardadas por DIRECTORY también consumen ese espacio. Si faltan datos disponibles, reduce las dimensiones de los arreglos o el tamaño del programa.
 
 ## Escuchar con PLAY
 
@@ -560,7 +568,7 @@ Comienza con la comprobación más sencilla. Anota el error exacto, la unidad ac
 
 - **03   DOS** — Lee el estado con DOS B:. Comprueba el espacio libre, la protección contra escritura y el nombre de destino.
 
-- **04   Basic** — ¿Falta el menú? Guarda el código con extensión .bas. Mantén EDIT, BASCOMP y BASRUN en la raíz del sistema.
+- **04   Basic** — ¿Falta el menú? Guarda el código con extensión .bas. Mantén EDIT, BASIMP, BASCOMP, BASRUN, bas64.lib y bas128.lib en la raíz del sistema.
 
 - **05   M:** — Si VER no detecta expansión, usa un disco. FORMAT no puede agregar hardware ausente.
 

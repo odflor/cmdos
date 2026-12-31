@@ -224,7 +224,11 @@ Los selectores propuestos para FRE devuelven cantidades en bytes. **0** indica m
 
 ### 3.1 Código fuente, líneas y etiquetas
 
-**Actual.** Se admite una instrucción por línea numerada. Los números de línea deben ir de 1 a 65535 en orden estrictamente creciente. Se permiten líneas en blanco. El editor actual admite 8,75 KiB de código fuente, hasta 256 líneas numeradas y 256 referencias a destinos de salto. El límite del p-code es de 8 KiB. Estos límites corresponden a la versión actual.
+El máximo de p-code v2 es 19.712 bytes (19,25 KiB), incluido el encabezado. El código y los datos comparten 21,5 KiB en BASRUN, 22 KiB en C128 y 27 KiB en C64. Al máximo quedan respectivamente 2,25, 2,75 y 7,75 KiB para datos. En BASRUN, las filas guardadas por DIRECTORY también consumen ese espacio. Si faltan datos disponibles, reduce las dimensiones de los arreglos o el tamaño del programa.
+
+#dialect basic2 y #dialect basic7 permiten variables implícitas y nombres con dos caracteres significativos. El destino se elige por separado. Para migrar a CMD-OS, elimina #target y adapta PEEK, POKE y las operaciones de hardware. En cadenas, usa [clear], [red], [up*3], [rvson], [rvsoff], [petscii:163] o [petscii:$A3]. Escribe [[ para un corchete izquierdo literal.
+
+Consulta el [manual actual](basic-es.md).
 
 ```basic
 10 K=KEY()

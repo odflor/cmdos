@@ -7,6 +7,7 @@
 /* Private arguments for the EDIT -> BASCOMP -> BASRUN -> EDIT handoff.
  * All fields before the SEQ name are nonzero so KRNL_ARGS can copy them.
  * An offset below 28 KiB fits in two base-128 digits (high digit <= 220 before encoding). */
+#define FLOW_IMPORT 240
 #define FLOW_COMPILE 2
 #define FLOW_RUN 5
 #define FLOW_TAG 31

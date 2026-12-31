@@ -1,8 +1,32 @@
 # CMD-OS BASIC
 
-EDIT es el editor de código fuente, BASCOMP es el compilador y BASRUN ejecuta el p-code. Cada aplicación se ejecuta por separado en el banco 1 y utiliza la pantalla de 80 columnas. Mantén los tres comandos en la raíz del sistema. No necesitas memoria expandida.
+EDIT es el editor de código fuente, BASCOMP es el compilador y BASRUN ejecuta el p-code. Cada aplicación se ejecuta por separado en el banco 1 y utiliza la pantalla de 80 columnas. Mantén EDIT, BASIMP, BASCOMP, BASRUN, RUN64, RUN128, bas64.lib y bas128.lib en la raíz del sistema. No necesitas memoria expandida.
 
-## Editar, compilar y ejecutar
+## Migrar BASIC 2.0 y 7.0
+
+Ejecuta `BASIMP` para elegir un PRG tokenizado o escribe `BASIMP B:juego.prg`. Desde un archivo .bas en EDIT, abre F7 → Basic → Import BASIC. Enter identifica BASIC 2.0 en $0801 y BASIC 7.0 en $1C01. Pulsa 2 o 7 para elegir manualmente. F1 cambia la unidad de destino. Enter guarda una copia como juego-0.bas y la abre en EDIT. El importador conserva el PRG y busca un sufijo libre de 0 a 9. Esc cancela.
+
+Revisa los avisos. Los datos binarios posteriores al programa no se importan. Las palabras reconocidas se conservan aunque el compilador todavía no las admita. Revisa los marcadores [token:n] y las llamadas a código máquina antes de ejecutar.
+
+Ctrl+B compila. Ctrl+E compila y ejecuta según el destino. Sin #target, CMD-OS usa BASRUN en 80 columnas y vuelve al editor. #target c128 y #target c64 crean PRG autónomos de 40 columnas con su propio motor. Para ejecutarlos desde CMD-OS, guarda el PRG en una unidad IEC y usa RUN128 o RUN64. El inicio nativo abandona CMD-OS. Revisa las sesiones suspendidas antes de continuar.
+
+```basic
+#dialect basic7
+#target c128
+10 print "[clear][red]HELLO"
+20 for i=1 to 1000
+30 a=a+i
+40 next i
+50 print a
+```
+
+#dialect basic2 y #dialect basic7 permiten variables implícitas y nombres con dos caracteres significativos. El destino se elige por separado. Para migrar a CMD-OS, elimina #target y adapta PEEK, POKE y las operaciones de hardware. En cadenas, usa [clear], [red], [up*3], [rvson], [rvsoff], [petscii:163] o [petscii:$A3]. Escribe [[ para un corchete izquierdo literal.
+
+El máximo de p-code v2 es 19.712 bytes (19,25 KiB), incluido el encabezado. El código y los datos comparten 21,5 KiB en BASRUN, 22 KiB en C128 y 27 KiB en C64. Al máximo quedan respectivamente 2,25, 2,75 y 7,75 KiB para datos. En BASRUN, las filas guardadas por DIRECTORY también consumen ese espacio. Si faltan datos disponibles, reduce las dimensiones de los arreglos o el tamaño del programa.
+
+## Flujo estándar de CMD-OS
+
+### Editar, compilar y ejecutar
 
 1. Escribe `edit circuit.bas` o inicia `edit` y pulsa **F1**. En el cuadro de archivos, **F1** cambia de unidad, **Tab** alterna entre el nombre y la lista y **F2** crea una carpeta en los dispositivos que lo permiten. **Enter** con el nombre vacío abre la lista. **Enter** selecciona un archivo, entra en una carpeta o monta una imagen marcada con `@`. La **flecha izquierda** sube un nivel o sale de la imagen. **Esc** cancela.
 2. Para empezar un programa nuevo, escribe `edit demo.bas` o guarda un documento nuevo con **F3** e incluye la extensión `.bas`. EDIT muestra el menú **Basic** solo para archivos con esa extensión. Si omites la extensión en EDIT, se agrega `.txt`.
@@ -104,4 +128,4 @@ WINDOW recibe izquierda, arriba, derecha y abajo en coordenadas absolutas de 0 a
 
 ### Límites de esta etapa
 
-Fuente de hasta 27,5 KiB y p-code de hasta 8 KiB. Se admiten 256 destinos entre números y etiquetas, 256 referencias de salto, 32 bloques anidados y 32 retornos de subrutina. Hay 96 entradas de variables, 8 KiB para datos y hasta 255 dimensiones por arreglo si caben en memoria. Los nombres admiten hasta 31 caracteres. DIRECTORY conserva hasta 255 filas de directorio entre todos los arreglos y copias activas. SINGLE usa aritmética por software con precisión limitada. Aún no se implementaron CHAIN ni las operaciones de archivos abiertos desde BASIC. Las propuestas pendientes siguen en revisión.
+Fuente de hasta 27,5 KiB y p-code de hasta 19,25 KiB. Se admiten 256 destinos entre números y etiquetas, 256 referencias de salto, 32 bloques anidados y 32 retornos de subrutina. Hay 96 entradas de variables, espacio variable para datos y hasta 255 dimensiones por arreglo si caben en memoria. Los nombres admiten hasta 31 caracteres. DIRECTORY conserva hasta 255 filas de directorio entre todos los arreglos y copias activas. SINGLE usa aritmética por software con precisión limitada. Aún no se implementaron CHAIN ni las operaciones de archivos abiertos desde BASIC. Las propuestas pendientes siguen en revisión.

@@ -466,7 +466,7 @@ static void show_help(unsigned char about)
         " F2/4 Doc  F6/8 Line  Ctrl+U/D Page",
         " F5 Mark  Ctrl+C/X/V Copy/Cut/Paste",
         " Ctrl+F Find  +R Replace  +G Continue  +Z Undo",
-        " .bas: Ctrl+B Compile  Ctrl+E Run",
+        " .bas: Basic > Import  Ctrl+B Compile  Ctrl+E Run",
         " Ctrl+Y Sessions   Tab 4 spaces"
     };
     unsigned char row;
@@ -735,7 +735,7 @@ static void save_document(unsigned char save_as)
 static unsigned char menu(void)
 {
 #define HELP_GROUP "\x28\x02" TXT_EDIT_MENU_HELP
-#define BASIC_GROUP "\x1e\x02" "Compile Ctrl+B\0Run Ctrl+E\0"
+#define BASIC_GROUP "\x1e\x04" "Import BASIC...\0\0Compile Ctrl+B\0Run Ctrl+E\0"
     static unsigned char definition[] =
         "\x04"
         "\x00\x06" TXT_EDIT_MENU_FILE
@@ -750,7 +750,7 @@ static unsigned char menu(void)
         KEY_PAGE_UP, KEY_PAGE_DOWN,
         0, CH_F5, KEY_COPY, KEY_CUT, KEY_PASTE, 0, CH_DEL,
         KEY_FIND, KEY_REPLACE, KEY_CONTINUE, KEY_UNDO,
-        FLOW_COMPILE, FLOW_RUN, MENU_HELP, MENU_ABOUT
+        FLOW_IMPORT, 0, FLOW_COMPILE, FLOW_RUN, MENU_HELP, MENU_ABOUT
     };
     /* Hide Basic in text mode while retaining stable action numbers. */
     definition[0] = basic ? 5 : 4;
@@ -827,7 +827,7 @@ int main(void)
             continue;
         }
         switch (value) {
-            case FLOW_COMPILE: case FLOW_RUN:
+            case FLOW_IMPORT: case FLOW_COMPILE: case FLOW_RUN:
                 if (!basic) break;
                 if (dirty) save_document(2);
                 if (dirty) break;
@@ -836,7 +836,7 @@ int main(void)
                 FLOW_OUT->drive = document_device + 1;
                 FLOW_POSITION(FLOW_OUT,head);
                 strcpy(FLOW_OUT->name, filename);
-                basic_next("bascomp.cmd");
+                basic_next(value==FLOW_IMPORT ? "basimp.cmd" : "bascomp.cmd");
                 return 0;
             case KEY_FIND: case KEY_REPLACE: case KEY_CONTINUE: search(value); break;
             case KEY_UNDO: undo(); break;

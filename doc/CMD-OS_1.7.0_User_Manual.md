@@ -335,7 +335,15 @@ The last three lines are alternative ways to run the saved program. The short fo
 
 Open circuit.bas or sky-arc.bas in EDIT. Press Ctrl+E. In Circuit use W, A, S and D. In Sky Arc use A/D and W/S to adjust your shot and Space to launch.
 
-> BASRUN uses p-code v2 with an 8 KiB limit. Recompile older sources. See the separate CMD-OS BASIC manual for the language reference.
+### Migrating BASIC 2.0 and 7.0
+
+Run `BASIMP` to pick a tokenized PRG or enter `BASIMP B:game.prg`. From a .bas file in EDIT, choose F7 → Basic → Import BASIC. Enter detects BASIC 2.0 at $0801 and BASIC 7.0 at $1C01. Press 2 or 7 to choose manually. F1 changes the output drive. Enter saves a copy as game-0.bas and opens it in EDIT. The importer keeps the original PRG and looks for a free suffix from 0 through 9. Esc cancels.
+
+Review warnings. Binary data following the program is omitted. Recognized keywords survive import even when the compiler does not support them yet. Check [token:n] markers and machine code calls before running.
+
+Ctrl+B compiles. Ctrl+E compiles and runs the selected target. Without #target, CMD-OS uses BASRUN on the 80-column screen and returns to EDIT. #target c128 and #target c64 produce standalone 40-column PRGs with an embedded runtime. To run them from CMD-OS, save the PRG on an IEC drive and use RUN128 or RUN64. Native execution exits CMD-OS. Review suspended sessions before continuing.
+
+The v2 p-code limit is 19,712 bytes (19.25 KiB), including the header. Code and data share 21.5 KiB in BASRUN, 22 KiB on C128 and 27 KiB on C64. At maximum program size this leaves 2.25, 2.75 and 7.75 KiB for data respectively. In BASRUN, saved DIRECTORY rows also use that space. If memory runs out, reduce array dimensions or program size.
 
 ## Listen with PLAY
 
@@ -560,7 +568,7 @@ Start with the smallest check. Note the exact error, the active drive and the la
 
 - **03   DOS** — Read the device status with DOS B:. Check disk space, write protection and the destination name.
 
-- **04   Basic** — Menu missing? Save the source with a .bas extension. Keep EDIT, BASCOMP and BASRUN in the system root.
+- **04   Basic** — Menu missing? Save the source with a .bas extension. Keep EDIT, BASIMP, BASCOMP, BASRUN, bas64.lib and bas128.lib in the system root.
 
 - **05   M:** — If VER shows no expansion, use a disk instead. FORMAT cannot add missing hardware.
 

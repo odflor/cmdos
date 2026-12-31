@@ -17,17 +17,12 @@ static Value pack(unsigned char sign, int e, Value m)
     return (sign ? SIGN : 0) | ((Value)e << 23) | (m & (UNIT-1));
 }
 
+Value __fastcall__ single_int(int n);
+
 static Value real(Value a)
 {
-    int e = 150;
-    unsigned char neg;
     if (IS_STRING(a)) { fault = 1; return 0; }
-    if (!SMALL(a)) return a;
-    if (!a) return SIGN;
-    neg = (int)a < 0;
-    if (neg) a = 65536UL-a;
-    while (a < UNIT) { a <<= 1; --e; }
-    return pack(neg,e,a);
+    return SMALL(a) ? single_int((int)a) : a;
 }
 
 static int integer(Value a)

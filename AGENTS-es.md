@@ -283,7 +283,19 @@ En VICE se comprobaron la importación a la grilla, la escritura del conjunto `.
 
 Un prefijo como `A:` en `A:COMPOSE musica` selecciona la unidad del ejecutable y conserva la unidad activa para sus argumentos. `RUN` reconoce la cabecera completa de p-code y delega la ejecución a `BASRUN` del disco del sistema. En `RUN nombre` la extensión `.cmd` tiene prioridad y `.prg` sirve como alternativa.
 
-EDIT es el único editor. Con un archivo SEQ .bas habilita el menú Basic. Ctrl+B guarda los cambios y encadena BASCOMP. Ctrl+E también encadena BASRUN si se publicó el PRG. BASCOMP lee por bloques hasta 27,5 KiB normalizados. BASRUN es la única máquina virtual, con p-code v2 de hasta 8 KiB. Recompilar los PRG anteriores. DIM obligatorio para escalares y arreglos. Sin sufijo equivale a ! (SINGLE). DIM inicializa en cero o cadena vacía. CLEAR invalida hasta otro DIM. Las etiquetas van solas. EXIT sale del ciclo más interno. Probar con tools/test-basic.c en sim65. Ver doc/basic-aprobado.md y las aclaraciones de Oscar en doc/basic-es.md.
+EDIT es el único editor. Con un archivo SEQ .bas habilita el menú Basic. Ctrl+B guarda los cambios y encadena BASCOMP. BASCOMP lee por bloques hasta 27,5 KiB normalizados. Recompilar los PRG anteriores. Sin directiva de dialecto, DIM obligatorio para escalares y arreglos. Sin sufijo equivale a ! (SINGLE). DIM inicializa en cero o cadena vacía. CLEAR invalida hasta otro DIM. Las etiquetas van solas. EXIT sale del ciclo más interno. Probar con tools/test-basic.c en sim65. Ver doc/basic-aprobado.md y las aclaraciones de Oscar en doc/basic-es.md.
+
+Ejecuta `BASIMP` para elegir un PRG tokenizado o escribe `BASIMP B:juego.prg`. Desde un archivo .bas en EDIT, abre F7 → Basic → Import BASIC. Enter identifica BASIC 2.0 en $0801 y BASIC 7.0 en $1C01. Pulsa 2 o 7 para elegir manualmente. F1 cambia la unidad de destino. Enter guarda una copia como juego-0.bas y la abre en EDIT. El importador conserva el PRG y busca un sufijo libre de 0 a 9. Esc cancela.
+
+Revisa los avisos. Los datos binarios posteriores al programa no se importan. Las palabras reconocidas se conservan aunque el compilador todavía no las admita. Revisa los marcadores [token:n] y las llamadas a código máquina antes de ejecutar.
+
+Ctrl+B compila. Ctrl+E compila y ejecuta según el destino. Sin #target, CMD-OS usa BASRUN en 80 columnas y vuelve al editor. #target c128 y #target c64 crean PRG autónomos de 40 columnas con su propio motor. Para ejecutarlos desde CMD-OS, guarda el PRG en una unidad IEC y usa RUN128 o RUN64. El inicio nativo abandona CMD-OS. Revisa las sesiones suspendidas antes de continuar.
+
+El máximo de p-code v2 es 19.712 bytes (19,25 KiB), incluido el encabezado. El código y los datos comparten 21,5 KiB en BASRUN, 22 KiB en C128 y 27 KiB en C64. Al máximo quedan respectivamente 2,25, 2,75 y 7,75 KiB para datos. En BASRUN, las filas guardadas por DIRECTORY también consumen ese espacio. Si faltan datos disponibles, reduce las dimensiones de los arreglos o el tamaño del programa.
+
+Mantener basimp.cmd, bascomp.cmd, basrun.cmd, bas64.lib y bas128.lib junto con EDIT y los dos lanzadores nativos en la raíz del sistema. BASCOMP valida tamaño y suma de las bibliotecas. Regenerar todo con build.cmd. La vía rápida de basic-fast.s usa la pila de expresiones vacía para bucles FOR de sumas y restas enteras exactas. Al perder precisión, reanudar en la operación pendiente. Probar tools/test-basic.c, tools/test-basic-import.c y tools/test-basic-fast.c en sim65. VICE ejecutó 19.712 bytes en los tres destinos. Los microbenchmarks de 1.000 vueltas midieron entre 9,2× y 13,5× frente al BASIC de ROM. La meta de 2–3× para programas completos sigue pendiente.
+
+Pendientes de BASIC. Optimizar el motor y mantener benchmarks reproducibles. Completar BASIC 2.0, migrar programas reales, ampliar BASIC 7.0 y mejorar EDIT. Evaluar compilación por bloques, RAM bajo ROM y ambos bancos nativos antes de ofrecer overlays con estado compartido. El modelo de memoria auxiliar sigue pendiente de aprobación.
 
 Los tres CMDP se ejecutan por separado en el banco 1. El kernel conserva el gestor activo. EDIT vuelve a abrir el fuente y restaura el cursor o lo lleva al error. No requiere expansión. El historial de deshacer se reinicia. Conservar circuit.bas y sky-arc.bas. Ver [manual](doc/basic-es.md).
 
@@ -303,7 +315,7 @@ El runtime del intérprete (`src/runtime/cmdos-app-crt0.s`) selecciona el mapa C
 
 ### NAVI y retorno desde un programa
 
-- Mantener navi, edit.cmd, bascomp.cmd, basrun.cmd, play.cmd, run64.cmd y run128.cmd en la raíz configurada del sistema. La navegación parte de la unidad activa. F1 cambia de unidad, F2 crea carpeta, F3 visualiza SEQ, F4 abre EDIT, F5 copia, F6 elimina con confirmación y F7 abre el menú. Esc cancela. El árbol muestra los últimos siete niveles recorridos y las carpetas hijas. Se leen hasta 1024 entradas por directorio.
+- Mantener navi, edit.cmd, basimp.cmd, bascomp.cmd, basrun.cmd, play.cmd, run64.cmd y run128.cmd en la raíz configurada del sistema. La navegación parte de la unidad activa. F1 cambia de unidad, F2 crea carpeta, F3 visualiza SEQ, F4 abre EDIT, F5 copia, F6 elimina con confirmación y F7 abre el menú. Esc cancela. El árbol muestra los últimos siete niveles recorridos y las carpetas hijas. Se leen hasta 1024 entradas por directorio.
 NAVI reemplaza a SHELL en el banco 0. Ctrl+W recupera SHELL. Al terminar un programa, incluso si se reanudó desde otra sesión, vuelve al gestor activo. NAVI muestra una barra multicolor al cargar un CMDP. Al regresar relee el directorio, conserva el índice de selección y quita las marcas.
 
 Si M: está montado y tiene espacio, DIR M: muestra shell.cch y navi.cch a medida que se guardan en caché. DEL permite borrarlos. La siguiente carga desde la unidad del sistema los regenera. Estos archivos aceleran el cambio de gestor. Discard aparece solo cuando hay sesiones guardadas.

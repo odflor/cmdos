@@ -1,4 +1,9 @@
 #include "basic-code.h"
+#include "basic-petscii.h"
+unsigned char basic_target;
+static unsigned char target_set,dialect,numbered_seen;
+static unsigned char implicit_array[BASIC_VARS];
+static unsigned init_jump;
 #include <string.h>
 
 #define MAX_LABELS BASIC_MAX_LABELS
@@ -176,12 +181,17 @@ static unsigned char symbol(unsigned char declare)
     unsigned char i, type, array;
     unsigned int id;
     if (!identifier()) { failed = 1; return 0; }
+    if (dialect>=2 && token[0] && token[1]) token[2]=0;
     id = intern();
     type = suffix();
     space();
     array = peek() == '(';
     for (i=0; i<symbol_count; ++i)
         if (symbols[i] == id && types[i] == type && !!ranks[i] == array) return i;
+    if (dialect>=2 && i<BASIC_VARS && !declare) {
+        implicit_array[i]=array;
+        declare=1;
+    }
     if (!declare || i == BASIC_VARS) {
         basic_error = declare ? "Too many variables" : "Undeclared variable";
         failed = 1;
@@ -189,7 +199,7 @@ static unsigned char symbol(unsigned char declare)
     }
     symbols[i] = id;
     types[i] = type;
-    ranks[i] = array;
+    ranks[i] = implicit_array[i] ? 255 : array;
     ++symbol_count;
     return i;
 }
@@ -213,6 +223,12 @@ static unsigned char indices(void)
         require(')');
     }
     return n;
+}
+
+static void check_rank(unsigned char v,unsigned char n)
+{
+    if (implicit_array[v]==1) { ranks[v]=n; implicit_array[v]=2; }
+    if (n!=ranks[v]) failed=1;
 }
 
 static void declare_vars(void)
@@ -241,6 +257,49 @@ static void clear_vars(void)
     } while (!failed && take(','));
 }
 
+/* Parse without consuming whitespace inside a quoted literal. */
+static unsigned digits(unsigned char base,unsigned limit)
+{
+    unsigned value=0;
+    unsigned char d,any=0;
+    for (;;) {
+        d=upper(peek());
+        if (d>='0' && d<='9') d-='0';
+        else if (base==16 && d>=65 && d<=70) d-=55;
+        else break;
+        if (value>(limit-d)/base) { failed=1; break; }
+        any=1;
+        value=value*base+d;
+        ++cursor;
+    }
+    if (!any) failed=1;
+    return value;
+}
+static void macro_byte(void)
+{
+    unsigned char i,c=0;
+    unsigned repeat=1;
+    ++cursor;
+    if (peek()=='[') { ++cursor; emit('['); return; }
+    if (word("petscii") && peek()==':') {
+        ++cursor;
+        if (peek()=='$') { ++cursor; c=digits(16,255); }
+        else c=digits(10,255);
+    } else {
+        for (i=0;controls[i].name;++i)
+            if (word(controls[i].name)) { c=controls[i].value; break; }
+        if (!c) failed=1;
+    }
+    if (peek()=='*') { ++cursor; repeat=digits(10,BASIC_CODE_LIMIT); }
+    if (peek()!=']' || !repeat || failed) {
+        basic_error="Invalid PETSCII macro";
+        failed=1;
+        return;
+    }
+    ++cursor;
+    while (repeat-- && !failed) emit(c);
+}
+
 static void literal(void)
 {
     unsigned int offset;
@@ -248,8 +307,8 @@ static void literal(void)
     offset = used;
     emit_word(0);
     while (!failed && peek()!=13 && peek()!=10 && peek()!='"') {
-        emit(peek());
-        ++cursor;
+        if (peek()=='[') macro_byte();
+        else { emit(peek()); ++cursor; }
     }
     require('"');
     if (!failed) {
@@ -270,6 +329,9 @@ static void atom(void)
     } else if (take('(')) {
         expression();
         require(')');
+    } else if (word("peek")) {
+        if (!basic_target) { failed=1; basic_error="PEEK needs native target"; }
+        else { require('('); expression(); require(')'); emit(BC_PEEK); }
     } else if (word("ubound")) {
         require('(');
         v=symbol(0);
@@ -290,8 +352,9 @@ static void atom(void)
     } else if (take('"')) {
         literal();
     } else if (peek() >= '0' && peek() <= '9') {
-        n = number(32768u);
-        if (peek() == '.') {
+        n = number(basic_target ? 65535u : 32768u);
+        if (basic_target && n>=32768u) { emit(BC_U16); emit_word(n); }
+        else if (peek() == '.') {
             ++cursor;
             emit(BC_DECIMAL);
             emit_word(n);
@@ -308,7 +371,7 @@ static void atom(void)
     } else {
         v = symbol(0);
         indexed = indices();
-        if (indexed != ranks[v]) failed = 1;
+        check_rank(v,indexed);
         emit(indexed ? BC_GET : BC_LOAD);
         emit(v);
         if (indexed) emit(indexed);
@@ -621,6 +684,12 @@ static void attribute(unsigned char ch)
 static void statement(void)
 {
     unsigned char v, indexed;
+    if (basic_target && (word("directory") || word("window") || word("run") ||
+        word("run64") || word("run128") || word("blink") || word("underline"))) {
+        basic_error="Requires CMDOS target";
+        failed=1;
+        return;
+    }
     if (word("rem") || take('\'')) {
         while (!line_end()) ++cursor;
     } else if (word("print") || take('?')) print_statement();
@@ -663,7 +732,11 @@ static void statement(void)
     else if (word("underline")) attribute(2);
     else if (word("blink")) attribute(15);
     else if (word("cls")) emit(BC_CLEAR);
-    else if (word("end")) emit(BC_END);
+    else if (word("end") || (dialect>=2 && word("stop"))) emit(BC_END);
+    else if (word("poke")) {
+        if (!basic_target) { failed=1; basic_error="POKE needs native target"; return; }
+        expression(); require(','); expression(); emit(BC_POKE);
+    }
     else if (word("locate")) {
         expression();
         require(',');
@@ -674,13 +747,32 @@ static void statement(void)
         word("let");
         v = symbol(0);
         indexed = indices();
-        if (indexed != ranks[v]) failed = 1;
+        check_rank(v,indexed);
         require('=');
         expression();
         emit(indexed ? BC_PUT : BC_STORE);
         emit(v);
         if (indexed) emit(indexed);
     }
+}
+
+static void directive(void)
+{
+    ++cursor;
+    if (used!=BASIC_HEADER_SIZE || previous_number || label_count || nesting) failed=1;
+    else if (word("dialect") && !dialect) {
+        if (word("basic2")) dialect=2;
+        else if (word("basic7")) dialect=7;
+        else if (word("cmdos")) dialect=1;
+        else failed=1;
+    } else if (word("target") && !target_set) {
+        target_set=1;
+        if (word("c64")) basic_target=64;
+        else if (word("c128")) basic_target=128;
+        else if (!word("cmdos")) failed=1;
+    } else failed=1;
+    space();
+    if (failed || !line_end()) { basic_error="Invalid BASIC directive"; failed=1; }
 }
 
 static void parse_line(void)
@@ -691,13 +783,16 @@ static void parse_line(void)
     basic_error_line = ++physical;
     space();
     if (line_end()) return;
+    if (peek()=='#') { directive(); return; }
+    if (dialect>=2 && !init_jump) { emit(BC_JUMP); init_jump=used; emit_word(0); }
     if (peek()>='0' && peek()<='9') {
         numbered = 1;
         basic_error_line = number(65535u);
-        if (!basic_error_line || basic_error_line <= previous_number) {
+        if ((!basic_error_line && dialect<2) || (numbered_seen && basic_error_line <= previous_number)) {
             failed = 1;
             return;
         }
+        numbered_seen=1;
         previous_number = basic_error_line;
         label(0, previous_number);
         space();
@@ -739,6 +834,8 @@ unsigned int basic_compile(unsigned int (*read_byte)(unsigned int),
     memcpy(code, BASIC_HEADER, BASIC_HEADER_SIZE);
     used = BASIC_HEADER_SIZE;
     basic_error = "Syntax error";
+    memset(implicit_array,0,sizeof(implicit_array));
+    numbered_seen=dialect=basic_target=target_set=init_jump=0;
     symbol_count = 0;
     physical = previous_number = name_end = nesting = 0;
     cursor = label_count = jump_count = basic_error_line = failed = depth = 0;
@@ -751,6 +848,17 @@ unsigned int basic_compile(unsigned int (*read_byte)(unsigned int),
     if (failed) return 0;
     if (nesting) { basic_error="Unclosed block"; return report(&blocks[nesting-1].origin); }
     emit(BC_END);
+    /* Run implicit scalar declarations once before any numbered line. */
+    if (init_jump && !failed) {
+        patch(init_jump,used);
+        for (i=0;i<symbol_count;++i) if (!ranks[i] || implicit_array[i]) {
+            unsigned char j;
+            if (implicit_array[i]==1) { basic_error="Invalid array"; return 0; }
+            for (j=0;j<ranks[i];++j) { emit(BC_PUSH); emit_word(10); }
+            emit(BC_DIM); emit(i); emit(types[i]); emit(ranks[i]);
+        }
+        emit(BC_JUMP); emit_word(init_jump+2);
+    }
     if (failed) return 0;
     for (i=0; i<jump_count; ++i) {
         address = find_target(jumps[i].named, jumps[i].id);

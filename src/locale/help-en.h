@@ -89,7 +89,7 @@
     "Open and Save show a shared multicolor progress bar.\r\n"
 
 #define HELP_BASIC \
-    "Command-OS - EDIT, BASCOMP AND BASRUN\r\n" \
+    "Command-OS - EDIT, BASIMP, BASCOMP AND BASRUN\r\n" \
     "\r\n" \
     "EDIT file.bas enables the Basic menu. BASCOMP file.bas compiles from disk.\r\n" \
     "Save new files as .bas with F3. Compile and Run save changes first.\r\n" \
@@ -99,10 +99,15 @@
     "The existing .prg is replaced once the new one has been saved.\r\n" \
     "Errors show a dialog. Closing it moves to the problem line.\r\n" \
     "\r\n" \
-    "BASRUN name.prg, RUN name.prg or just name runs the saved program.\r\n" \
+    "BASIMP [file.prg] or Basic > Import BASIC reads tokenized BASIC 2 and 7.\r\n" \
+    "Enter detects the dialect. Keys 2 and 7 override it. Review unsupported code.\r\n" \
+    "Strings accept [red], [up*3], [rvson], [rvsoff] and [petscii:163].\r\n" \
+    "#target c128 or #target c64 builds a standalone 40-column PRG.\r\n" \
+    "Ctrl+E on a native target exits CMD-OS via RUN128 or RUN64. Use IEC.\r\n" \
+    "Default target: BASRUN name.prg, RUN name.prg or just name.\r\n" \
     "Esc stops execution. Enter or Esc returns to EDIT or the active manager.\r\n" \
-    "Source: 27.5 KiB. P-code v2: 8 KiB. Recompile older PRGs.\r\n" \
-    "DIM before use. Default SINGLE (!), integer %, byte &, string $.\r\n" \
+    "Source: 27.5 KiB. P-code v2: 19.25 KiB. Recompile older PRGs.\r\n" \
+    "CMD-OS dialect: DIM first. SINGLE (!), integer %, byte &, string $.\r\n" \
     "Optional line numbers. Labels stand alone. EXIT leaves the innermost loop.\r\n" \
     "Examples: EDIT circuit.bas and EDIT sky-arc.bas.\r\n"
 

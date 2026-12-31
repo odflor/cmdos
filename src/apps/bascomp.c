@@ -1,6 +1,7 @@
 #include "../lib/tui.h"
 #include "../locale/locale.h"
 #include "basic-code.h"
+#include "basic-runtime.h"
 #include "basic-flow.h"
 #include "file-progress.h"
 #include <cbm.h>
@@ -91,6 +92,41 @@ static unsigned int compile(void)
     return size;
 }
 
+/* Prefix the p-code with a matched PRG image. Use a second file handle,
+ * retaining the previous destination until the full transfer checks out. */
+static unsigned char write_runtime(unsigned int size)
+{
+    unsigned char dst=handle,src,n,i,ok=1;
+    unsigned int total=0,sum=0;
+    unsigned int expected=basic_target==64 ? C64_SIZE : C128_SIZE;
+    strcpy((char*)KRNL_REQUEST.data,basic_target==64 ? "bas64.lib" : "bas128.lib");
+    KRNL_REQUEST.y=SYSTEM_DEVICE;
+    KRNL_REQUEST.style=CBM_T_SEQ;
+    call(KRNL_DISK_READ_OPEN);
+    src=KRNL_REQUEST.x;
+    if (!src) return 0;
+    for (;;) {
+        KRNL_REQUEST.x=src;
+        KRNL_REQUEST.count=128;
+        n=call(KRNL_DISK_READ);
+        if (!n) break;
+        if (n>128 || total+n>expected) { ok=0; break; }
+        total+=n;
+        for (i=0;i<n;++i) sum+=KRNL_REQUEST.data[i];
+        KRNL_REQUEST.x=dst; KRNL_REQUEST.count=n;
+        if (call(KRNL_DISK_WRITE)) { ok=0; break; }
+        file_progress_tick();
+    }
+    handle=src;
+    if (close_file(0)) ok=0;
+    handle=dst;
+    if (!ok || total!=expected || sum!=(basic_target==64 ? C64_SUM : C128_SUM)) return 0;
+    KRNL_REQUEST.data[0]=size;
+    KRNL_REQUEST.data[1]=size>>8;
+    KRNL_REQUEST.x=dst; KRNL_REQUEST.count=2;
+    return !call(KRNL_DISK_WRITE);
+}
+
 /* Publish only a fully written PRG. Keep the original until rename succeeds. */
 static const char* publish(unsigned int size)
 {
@@ -101,6 +137,11 @@ static const char* publish(unsigned int size)
     replace = open_file(output, 0, CBM_T_PRG);
     if (replace && close_file(0)) return "Cannot close existing PRG";
     if (!open_file(TEMP, 1, CBM_T_PRG)) return TXT_EDIT_TEMP_FAILED;
+    if (basic_target && !write_runtime(size)) {
+        close_file(1);
+        command("s0:", TEMP);
+        return "Check system BAS64.LIB or BAS128.LIB";
+    }
     while (pos < size) {
         n = size-pos > KRNL_BUFFER_SIZE ? KRNL_BUFFER_SIZE : size-pos;
         memcpy(KRNL_REQUEST.data, compiled+pos, n);
@@ -162,8 +203,18 @@ int main(void)
     }
     error = publish(size);
     if (!error && flow.action == FLOW_RUN) {
-        *FLOW_OUT = flow;
-        basic_next("basrun.cmd");
+        if (basic_target) {
+            char* arg=(char*)KRNL_REQUEST.data+KRNL_SHELL_ARGUMENT_OFFSET;
+            if (!device) { error="Copy native PRG to IEC before RUN"; goto notice; }
+            strcpy(arg,"A:\"");
+            *arg='A'+device-8;
+            strcat(arg,output);
+            strcat(arg,"\"");
+            basic_next(basic_target==64 ? "run64.cmd" : "run128.cmd");
+        } else {
+            *FLOW_OUT = flow;
+            basic_next("basrun.cmd");
+        }
         return 0;
     }
     if (!error) {

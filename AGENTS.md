@@ -231,7 +231,19 @@ F7 opens menus. Put Extend and Shorten last in Song below a separator after page
 
 `A:COMPOSE musica` selects the executable drive while arguments use the active drive. RUN recognizes the full p-code header and invokes system BASRUN. Prefer .cmd over .prg.
 
-EDIT is the sole editor. For .bas SEQ files show Basic. Ctrl+B saves edits and chains BASCOMP. Ctrl+E adds BASRUN after successful PRG publication. BASCOMP streams up to 27.5 KiB normalized. BASRUN runs v2 p-code (8 KiB). Recompile old PRGs. Require DIM. EXIT leaves the innermost loop. Test with tools/test-basic.c in sim65. See doc/basic-aprobado.md and doc/basic.md.
+EDIT is the sole editor. For .bas SEQ files show Basic. Ctrl+B saves edits and chains BASCOMP. BASCOMP streams up to 27.5 KiB normalized. Recompile old PRGs. Require DIM in the default dialect. EXIT leaves the innermost loop. Test with tools/test-basic.c in sim65. See doc/basic-aprobado.md and doc/basic.md.
+
+Run `BASIMP` to pick a tokenized PRG or enter `BASIMP B:game.prg`. From a .bas file in EDIT, choose F7 → Basic → Import BASIC. Enter detects BASIC 2.0 at $0801 and BASIC 7.0 at $1C01. Press 2 or 7 to choose manually. F1 changes the output drive. Enter saves a copy as game-0.bas and opens it in EDIT. The importer keeps the original PRG and looks for a free suffix from 0 through 9. Esc cancels.
+
+Review warnings. Binary data following the program is omitted. Recognized keywords survive import even when the compiler does not support them yet. Check [token:n] markers and machine code calls before running.
+
+Ctrl+B compiles. Ctrl+E compiles and runs the selected target. Without #target, CMD-OS uses BASRUN on the 80-column screen and returns to EDIT. #target c128 and #target c64 produce standalone 40-column PRGs with an embedded runtime. To run them from CMD-OS, save the PRG on an IEC drive and use RUN128 or RUN64. Native execution exits CMD-OS. Review suspended sessions before continuing.
+
+The v2 p-code limit is 19,712 bytes (19.25 KiB), including the header. Code and data share 21.5 KiB in BASRUN, 22 KiB on C128 and 27 KiB on C64. At maximum program size this leaves 2.25, 2.75 and 7.75 KiB for data respectively. In BASRUN, saved DIRECTORY rows also use that space. If memory runs out, reduce array dimensions or program size.
+
+Keep basimp.cmd, bascomp.cmd, basrun.cmd, bas64.lib and bas128.lib alongside EDIT and both native launchers in the system root. BASCOMP checks library size and checksum. Rebuild together with build.cmd. The basic-fast.s path reuses the empty expression stack for FOR loops with exact integral addition and subtraction. On precision loss resume at the pending operation. Run tools/test-basic.c, tools/test-basic-import.c and tools/test-basic-fast.c in sim65. VICE ran 19,712 bytes on all three targets. The 1,000-iteration microbenchmarks measured 9.2× to 13.5× against ROM BASIC. The 2–3× goal for complete programs remains unverified.
+
+BASIC roadmap. Optimize the runtime and maintain reproducible benchmarks. Complete BASIC 2.0, migrate real programs, extend BASIC 7.0 and improve EDIT. Evaluate streamed output, RAM under ROM and both native banks before adding overlays with shared state. The auxiliary memory model still needs approval.
 
 Separate Bank 1 CMDPs return to the active manager. EDIT reloads the source at the cursor or error offset without expansion. Undo resets. Keep circuit.bas and sky-arc.bas. See [manual](doc/basic.md).
 
@@ -245,7 +257,7 @@ RUN128 and RUN64 validate IEC PRGs on A:–D: and check suspended sessions like 
 
 ### NAVI and application return
 
-Keep navi, edit.cmd, bascomp.cmd, basrun.cmd, play.cmd, run64.cmd and run128.cmd at system root. Start on the active drive. F1 changes drive, F2 creates a folder, F3 views SEQ, F4 edits, F5 copies, F6 confirms deletion and F7 opens menus. Esc cancels. Show the last seven levels and children. Read up to 1,024 entries.
+Keep navi, edit.cmd, basimp.cmd, bascomp.cmd, basrun.cmd, play.cmd, run64.cmd and run128.cmd at system root. Start on the active drive. F1 changes drive, F2 creates a folder, F3 views SEQ, F4 edits, F5 copies, F6 confirms deletion and F7 opens menus. Esc cancels. Show the last seven levels and children. Read up to 1,024 entries.
 
 NAVI replaces SHELL in Bank 0. Ctrl+W brings SHELL back. When a program ends, including a resumed session, it returns to the active manager. NAVI shows a multicolor bar while loading a CMDP, then rereads the directory on return, keeps the selection index and clears marks.
 

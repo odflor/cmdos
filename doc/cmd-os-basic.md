@@ -240,9 +240,11 @@ with its owner and its payload only once under 3. Counts above 32767 need a wide
 
 ### 3.1 Source, lines and labels
 
-**Current.** One statement per numbered line. Line numbers increase strictly from 1 to 65535.
-Blank lines are allowed. The current editor supports 8.75 KiB of source, up to 256 numbered
-lines and 256 branch references. The p-code limit is 8 KiB. These limits are specific to the current build.
+The v2 p-code limit is 19,712 bytes (19.25 KiB), including the header. Code and data share 21.5 KiB in BASRUN, 22 KiB on C128 and 27 KiB on C64. At maximum program size this leaves 2.25, 2.75 and 7.75 KiB for data respectively. In BASRUN, saved DIRECTORY rows also use that space. If memory runs out, reduce array dimensions or program size.
+
+#dialect basic2 and #dialect basic7 allow implicit variables and use two significant name characters. Select the target independently. To migrate to CMD-OS, remove #target and adapt PEEK, POKE and hardware operations. In strings use [clear], [red], [up*3], [rvson], [rvsoff], [petscii:163] or [petscii:$A3]. Write [[ for a literal opening bracket.
+
+See the [current manual](basic.md).
 
 ```basic
 10 K=KEY()

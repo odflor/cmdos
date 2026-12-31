@@ -1,3 +1,7 @@
+# Alcance de las decisiones de BASIC
+
+Estas reglas se aplican al dialecto predeterminado de CMD-OS. En #dialect basic2 y #dialect basic7 se admiten declaraciones implícitas y STOP equivale a END. El destino de ejecución se elige por separado. Consulta [la guía de migración](basic-es.md).
+
 dim as tipo no se implementará, se utilizarán los sufijos.
 goto salta a una linea o a una etiqueta.
 gosub tambien salta a la rutina en el numero de linea o una etiqueta
