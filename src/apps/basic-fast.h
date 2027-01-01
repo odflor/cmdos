@@ -1,23 +1,26 @@
 /* Decode straight-line FOR bodies once. Keep exact integral SINGLEs in
  * signed longs until exit. On loss of precision resume at the first
  * unexecuted assignment, with the preceding stores committed. */
-#define FAST_COUNT 16
+
 long flimit, fstep;
-unsigned char fa[FAST_COUNT], fb[FAST_COUNT], fd[FAST_COUNT],
-    fsub[FAST_COUNT], narrow[FAST_COUNT], fn, fi, fc, fshort;
-static unsigned char touched[BASIC_VARS];
+unsigned char fn, fi, fc, fshort;
+#define touched basic_scratch.fast.touched
+#define fpos basic_scratch.fast.fpos
+#define fa basic_scratch.fast.fa
+#define fb basic_scratch.fast.fb
+#define fd basic_scratch.fast.fd
+#define fsub basic_scratch.fast.fsub
+#define narrow basic_scratch.fast.narrow
 unsigned char fast_batch(void);
 
 static void set_fast(unsigned char v, long n)
 {
     unsigned char j;
     for (j=0;j<4;++j) {
-        basic_scratch.lane[j][v]=(unsigned char)n;
+        basic_scratch.fast.lane[j][v]=(unsigned char)n;
         n>>=8;
     }
 }
-
-static unsigned fpos[FAST_COUNT+1];
 
 static unsigned char exact(Value x, long *out)
 {
@@ -57,7 +60,7 @@ static void commit_fast(void)
     long n;
     for (v=0;v<BASIC_VARS;++v) if (touched[v]) {
         n=0;
-        for (e=4;e;) n=((Value)n<<8)|basic_scratch.lane[--e][v];
+        for (e=4;e;) n=((Value)n<<8)|basic_scratch.fast.lane[--e][v];
         if (types[v]==BT_INTEGER) x=INTVAL(n);
         else if (!n) x=SIGN;
         else {

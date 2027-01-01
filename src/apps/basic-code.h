@@ -4,9 +4,7 @@
 /* BASCOMP needs one contiguous output buffer. Runtimes use the rest
  * of their respective arenas for variables and directory snapshots. */
 #define BASIC_CODE_LIMIT 19712u
-#if defined(BASIC_NATIVE) && defined(__C64__)
-#define BASIC_ARENA 27648u
-#elif defined(BASIC_NATIVE)
+#ifdef BASIC_NATIVE
 #define BASIC_ARENA 22528u
 #else
 #define BASIC_ARENA 22016u
@@ -26,8 +24,10 @@ enum {
     BC_JUMP, BC_IF, BC_CALL, BC_RETURN, BC_PRINT, BC_NEWLINE,
     BC_CLEAR, BC_LOCATE, BC_KEY, BC_RND,
     BC_FALSE, BC_FOR, BC_NEXT, BC_SLEEP, BC_DIM, BC_RESET, BC_ERASE, BC_DECIMAL, BC_STRING,
-    BC_RUN, BC_RUN64, BC_RUN128, BC_DIRECTORY, BC_UBOUND, BC_WINDOW, BC_ATTRIBUTE,
-    BC_U16, BC_PEEK, BC_POKE
+    /* Leave the former launcher slots unused in p-code v2. */
+    BC_RUN, BC_DIRECTORY = BC_RUN + 3, BC_UBOUND, BC_WINDOW, BC_ATTRIBUTE,
+    BC_U16, BC_PEEK, BC_POKE, BC_LEN, BC_ASC, BC_CHR,
+    BC_LEFT, BC_RIGHT, BC_MID, BC_STR, BC_VAL
 };
 
 unsigned int basic_compile(unsigned int (*read_byte)(unsigned int),

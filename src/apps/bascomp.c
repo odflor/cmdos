@@ -98,8 +98,8 @@ static unsigned char write_runtime(unsigned int size)
 {
     unsigned char dst=handle,src,n,i,ok=1;
     unsigned int total=0,sum=0;
-    unsigned int expected=basic_target==64 ? C64_SIZE : C128_SIZE;
-    strcpy((char*)KRNL_REQUEST.data,basic_target==64 ? "bas64.lib" : "bas128.lib");
+    unsigned int expected=C128_SIZE;
+    strcpy((char*)KRNL_REQUEST.data,"bas128.lib");
     KRNL_REQUEST.y=SYSTEM_DEVICE;
     KRNL_REQUEST.style=CBM_T_SEQ;
     call(KRNL_DISK_READ_OPEN);
@@ -120,7 +120,7 @@ static unsigned char write_runtime(unsigned int size)
     handle=src;
     if (close_file(0)) ok=0;
     handle=dst;
-    if (!ok || total!=expected || sum!=(basic_target==64 ? C64_SUM : C128_SUM)) return 0;
+    if (!ok || total!=expected || sum!=C128_SUM) return 0;
     KRNL_REQUEST.data[0]=size;
     KRNL_REQUEST.data[1]=size>>8;
     KRNL_REQUEST.x=dst; KRNL_REQUEST.count=2;
@@ -140,7 +140,7 @@ static const char* publish(unsigned int size)
     if (basic_target && !write_runtime(size)) {
         close_file(1);
         command("s0:", TEMP);
-        return "Check system BAS64.LIB or BAS128.LIB";
+        return "Check system BAS128.LIB";
     }
     while (pos < size) {
         n = size-pos > KRNL_BUFFER_SIZE ? KRNL_BUFFER_SIZE : size-pos;
@@ -210,7 +210,7 @@ int main(void)
             *arg='A'+device-8;
             strcat(arg,output);
             strcat(arg,"\"");
-            basic_next(basic_target==64 ? "run64.cmd" : "run128.cmd");
+            basic_next("run128.cmd");
         } else {
             *FLOW_OUT = flow;
             basic_next("basrun.cmd");

@@ -1,6 +1,15 @@
 # CMD-OS BASIC
 
-EDIT is the source editor, BASCOMP is the compiler and BASRUN is the p-code runtime. Each runs separately in Bank 1 on the 80-column display. Keep EDIT, BASIMP, BASCOMP, BASRUN, RUN64, RUN128, bas64.lib and bas128.lib in the system root. No memory expansion is required.
+[Roadmap and proposals](basic-roadmap.md)
+
+EDIT is the source editor, BASCOMP is the compiler and BASRUN is the p-code runtime. Each runs separately in Bank 1 on the 80-column display. Keep EDIT, BASIMP, BASCOMP, BASRUN, RUN128 and bas128.lib in the system root. No memory expansion is required.
+
+| Dialect | CMD-OS (80 columns) | Standalone C128 (40 columns) |
+|---|---|---|
+| `cmdos` or omitted | Yes | No |
+| `cbm` | Yes, with adaptations | Default |
+
+RUN64 and RUN128 remain shell commands for external programs. They are no longer BASIC statements. Move any such launches in old sources to the shell.
 
 ## Migrating BASIC 2.0 and 7.0
 
@@ -8,10 +17,10 @@ Run `BASIMP` to pick a tokenized PRG or enter `BASIMP B:game.prg`. From a .bas f
 
 Review warnings. Binary data following the program is omitted. Recognized keywords survive import even when the compiler does not support them yet. Check [token:n] markers and machine code calls before running.
 
-Ctrl+B compiles. Ctrl+E compiles and runs the selected target. Without #target, CMD-OS uses BASRUN on the 80-column screen and returns to EDIT. #target c128 and #target c64 produce standalone 40-column PRGs with an embedded runtime. To run them from CMD-OS, save the PRG on an IEC drive and use RUN128 or RUN64. Native execution exits CMD-OS. Review suspended sessions before continuing.
+Open .bas files directly in EDIT. When importing a tokenized PRG, BASIMP distinguishes BASIC 2.0 and 7.0 input formats and writes `#dialect cbm` and `#target c128`. The default target for cbm is standalone C128. Ctrl+B builds a standalone 40-column PRG. Ctrl+E compiles and launches it from IEC through RUN128, leaving CMD-OS. To use BASRUN in 80 columns, switch to `#target cmdos` and adapt hardware-specific code. The cmdos dialect supports only this last target.
 
 ```basic
-#dialect basic7
+#dialect cbm
 #target c128
 10 print "[clear][red]HELLO"
 20 for i=1 to 1000
@@ -20,9 +29,9 @@ Ctrl+B compiles. Ctrl+E compiles and runs the selected target. Without #target, 
 50 print a
 ```
 
-#dialect basic2 and #dialect basic7 allow implicit variables and use two significant name characters. Select the target independently. To migrate to CMD-OS, remove #target and adapt PEEK, POKE and hardware operations. In strings use [clear], [red], [up*3], [rvson], [rvsoff], [petscii:163] or [petscii:$A3]. Write [[ for a literal opening bracket.
+In older sources, replace `#dialect basic2` or `#dialect basic7` with `#dialect cbm`. The cbm dialect allows implicit variables and uses two significant name characters. To switch to the cmdos dialect, declare variables with DIM and adapt hardware-specific code. BASIMP does not translate C64 addresses automatically. Replace the old #target c64 with #target cmdos or #target c128 as appropriate. In strings use [clear], [red], [up*3], [rvson], [rvsoff], [petscii:163] or [petscii:$A3]. Write [[ for a literal opening bracket.
 
-The v2 p-code limit is 19,712 bytes (19.25 KiB), including the header. Code and data share 21.5 KiB in BASRUN, 22 KiB on C128 and 27 KiB on C64. At maximum program size this leaves 2.25, 2.75 and 7.75 KiB for data respectively. In BASRUN, saved DIRECTORY rows also use that space. If memory runs out, reduce array dimensions or program size.
+The v2 p-code limit is 19,712 bytes (19.25 KiB), including the header. Code and data share 21.5 KiB in BASRUN and 22 KiB on standalone C128. At maximum program size this leaves 2.25 and 2.75 KiB for data respectively. In BASRUN, saved DIRECTORY rows also use that space. If memory runs out, reduce array dimensions or program size.
 
 ## Default CMD-OS workflow
 
@@ -81,7 +90,7 @@ The final PRINT shows zero because repeating DIM discards the old contents. Each
 
 ### Statements and functions
 
-Mix unnumbered lines with increasing line numbers from 1 to 65535. Use a colon between statements. A label such as `teclado:` occupies its own line, without a line number or another statement.
+The `cmdos` dialect rejects numbered lines. To migrate, identify jump destinations, name them and update every reference before removing line numbers. For example, change `GOTO 100` to `GOTO teclado` and place `teclado:` on its own line immediately before the statement previously numbered 100. The `cbm` dialect rejects labels and requires a number at the start of every program line, even with `#target cmdos`. Numbers must increase strictly. Number comments and blocks too. Leave directives and blank lines unnumbered. Use a colon between statements. In `cmdos`, a label such as `teclado:` occupies its own line, without a line number or another statement.
 
 ```basic
 DIM K%
@@ -102,16 +111,38 @@ RETURN
 |---|---|
 | `LET A=4`, `A=4` | Assignment. Names are case-insensitive. |
 | `+ - * / MOD`, `= <> < <= > >=` | Integer division truncates toward zero. Use a decimal operand for fractional division. Comparisons return 1 or 0. |
-| `GOTO`, `GOSUB`, `IF … THEN` | Accept a line number or label. RETURN resumes after a subroutine call. BEGIN can follow THEN or start on the next line. BEND closes the block. |
+| `GOTO`, `GOSUB`, `IF … THEN` | CMD-OS BASIC requires labels for jumps. RETURN resumes after a subroutine call. BEGIN can follow THEN or start on the next line. BEND closes the block. |
 | `FOR … TO … STEP … NEXT` | Numeric counter. The default step is 1. A zero step raises an error. |
 | `WHILE … WEND`, `DO … LOOP` | DO accepts WHILE or UNTIL at entry or exit. EXIT leaves the innermost loop. IF … THEN EXIT is supported. |
 | `PRINT`, `?` | Print text and values. A trailing semicolon suppresses the newline. |
+| `LEN(A$)` | Number of PETSCII bytes. An empty string has length 0 and `LEN(CHR$(0))` returns 1. |
+| `ASC(A$)` | First byte as a number from 0 to 255. Check the length first because an empty string raises a runtime error. |
+| `CHR$(N)` | One-byte string. The runtime truncates the fractional part and requires a value from 0 to 255. `PRINT ASC(CHR$(255))` displays 255. |
+| `LEFT$(A$,N)` | First N bytes. `LEFT$("ABC",2)` returns "AB". |
+| `RIGHT$(A$,N)` | Last N bytes. `RIGHT$("ABC",2)` returns "BC". |
+| `MID$(A$,P,N)` | Read from position P, starting at 1. Omit N to read to the end, up to 255 bytes. |
+| `STR$(X)` | Convert a number to text. Positive values and zero have a leading space. |
+| `VAL(A$)` | Read a numeric prefix with an optional sign, decimal point and E exponent. Returns zero when no number is present. |
 | `KEY()`, `RND(10)` | Consume one pending PETSCII key or return zero, and generate an integer from 0 to 9, respectively. |
 | `SLEEP 0.5` | Pause for half a second. Delays use seconds. Esc stops the program. |
 | `REM`, `'`, `END` | The first two forms start comments. END terminates the program. |
 | `DIRECTORY`, `DIRECTORY D$()` | Print file rows from the current drive or resize an array declared with DIM D$(0) to store one row per entry. UBOUND(D$()) returns −1 for an empty result. |
 | `RUN "siguiente.prg"` | Replace the program with another CMD-OS BASIC PRG starting at its first instruction with fresh data. |
-| `RUN64 "nombre"`, `RUN128 "nombre"` | Delegate to the native CMD-OS launchers and leave CMD-OS on successful launch. |
+
+### Separating text and numbers
+
+```basic
+DIM A$,N
+A$="ITEM-125"
+N=VAL(MID$(A$,6))
+PRINT LEFT$(A$,4)
+PRINT RIGHT$(A$,3)
+PRINT STR$(N+1)
+```
+
+You should see ITEM, 125 and 126 on separate lines. In the extraction functions N is a length from 0 to 255 and P a position from 1 to 255. Fractions are truncated. A position beyond the string returns empty text. Asking for more bytes than remain returns only the available bytes. PETSCII zero bytes are preserved.
+
+Computed strings longer than one byte share data memory with variables. The runtime reuses unreferenced blocks and preserves live copies. CLEAR ALL releases the blocks and variables. Use the compiler and runtimes from the same build.
 
 ### Text windows
 

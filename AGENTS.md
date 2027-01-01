@@ -21,7 +21,7 @@ Use Oscar Flor <oflor@yahoo.com> as both author and committer for CMD-OS changes
 
 ## Language
 
-Since 1.5.0 the system, apps, HELP and README ship in English. Maintain the guidelines and user manual in English and Spanish. cc65 maps `src/locale/en.h` and `src/locale/help-en.h` to PETSCII. Retain SHELL and CMDP language IDs. Accept English or neutral CMDPs and compatible sessions.
+Since 1.5.0 the system, apps and HELP ship in English. Maintain the README (README.md and readme-es.md), guidelines and user manual in English and Spanish. cc65 maps `src/locale/en.h` and `src/locale/help-en.h` to PETSCII. Retain SHELL and CMDP language IDs. Accept English or neutral CMDPs and compatible sessions.
 
 ## Versioning after production release
 
@@ -227,23 +227,40 @@ COMPOSE fits 512 rows and 12 KiB combined. Import the first 512 rows of longer s
 
 F7 opens menus. Put Extend and Shorten last in Song below a separator after page commands. Match EDIT shortcuts and keep messages and filename in the status bar. PLAY shows distinct colored meters per voice and one lyric line. Keep code, state and music within the CMDP window. Set flag `$04` to retain console output. See the [COMPOSE and PLAY manual](doc/compose-play.md). VICE verified grid import, .mus/.str/.wds export and playback, stereo meters and lyrics.
 
+### Approved BASIC decisions
+
+These rules govern the default CMD-OS BASIC dialect. Only cbm can target standalone C128. The `#dialect cbm` directive allows implicit declarations and treats `STOP` as `END`.
+
+- **Variables.** Declare scalars and arrays with `DIM` before reading or assigning them. Use type suffixes. Exclude `DIM … AS type`. `A` and `A!` denote the same SINGLE variable. Declaration requires no explicit initial assignment. Reads return zero or an empty string until the first assignment. An undeclared variable causes a compile error. After `CLEAR` removes a variable, using it before another `DIM` causes a runtime error.
+- **Arrays.** Allow up to 255 dimensions. Repeating `DIM` on the same array resizes it and discards its data.
+- **Jumps and blocks.** `GOTO`, `GOSUB` and `IF … THEN` use only labels as jump destinations in the cmdos dialect, including when the directive is omitted. Reject numbered lines. In cbm reject labels and require line numbers as jump destinations, even with #target cmdos. Number every program line in strictly increasing order, including comments and blocks. Only directives and blank lines remain unnumbered. When migrating to the cmdos dialect, review the jumps and replace numbers with descriptive labels. Each label occupies its own line to distinguish it from the statement separator `:`. After `IF … THEN`, a block may start with `BEGIN` on the next line and closes with `BEND`. `EXIT` leaves the innermost `FOR … NEXT`, `WHILE … WEND` or `DO … LOOP`.
+- **Pausing and termination.** `SLEEP` takes seconds. Terminate with `END`. Exclude `STOP` and all forms of `WAIT` in the default dialect.
+- **Execution from BASIC.** `RUN` requires a `.prg` file and starts it at the beginning with fresh data. Reject bare `RUN`, line numbers and labels as targets. Keep `RUN64` and `RUN128` as independent shell commands outside the BASIC language. When open file handling is implemented, `CHAIN` may preserve open files and `RUN` must close them. Both `CHAIN` and open file handling remain pending.
+- **Disk.** Use `DIRECTORY` to list files and `DIRECTORY D$()` to resize the declared string array and store one row per directory entry. Exclude `CATALOG` and `CMD`. Defer `BLOAD` and `BSAVE`.
+- **Display.** The sixth `WINDOW` parameter controls the border. When enabled, draw the border at the requested coordinates first, then set the writing area inside it. Keep `REVERSE`, `UNDERLINE` and `BLINK`.
+- **Debugging and hardware.** Exclude `TRON`, `TROFF`, `BANK`, `POKE`, `SYS` and `RREG` during normal CMD-OS execution. Preserve separate `POKE` support for standalone C128.
+
 ### BASIC compiler and runtime
 
 `A:COMPOSE musica` selects the executable drive while arguments use the active drive. RUN recognizes the full p-code header and invokes system BASRUN. Prefer .cmd over .prg.
 
-EDIT is the sole editor. For .bas SEQ files show Basic. Ctrl+B saves edits and chains BASCOMP. BASCOMP streams up to 27.5 KiB normalized. Recompile old PRGs. Require DIM in the default dialect. EXIT leaves the innermost loop. Test with tools/test-basic.c in sim65. See doc/basic-aprobado.md and doc/basic.md.
+EDIT is the sole editor. For .bas SEQ files show Basic. Ctrl+B saves edits and chains BASCOMP. BASCOMP streams up to 27.5 KiB normalized. Recompile old PRGs. Require DIM in the default dialect. EXIT leaves the innermost loop. Test with tools/test-basic.c in sim65. See the approved BASIC decisions in this guide and the manual in doc/basic.md.
 
 Run `BASIMP` to pick a tokenized PRG or enter `BASIMP B:game.prg`. From a .bas file in EDIT, choose F7 → Basic → Import BASIC. Enter detects BASIC 2.0 at $0801 and BASIC 7.0 at $1C01. Press 2 or 7 to choose manually. F1 changes the output drive. Enter saves a copy as game-0.bas and opens it in EDIT. The importer keeps the original PRG and looks for a free suffix from 0 through 9. Esc cancels.
 
 Review warnings. Binary data following the program is omitted. Recognized keywords survive import even when the compiler does not support them yet. Check [token:n] markers and machine code calls before running.
 
-Ctrl+B compiles. Ctrl+E compiles and runs the selected target. Without #target, CMD-OS uses BASRUN on the 80-column screen and returns to EDIT. #target c128 and #target c64 produce standalone 40-column PRGs with an embedded runtime. To run them from CMD-OS, save the PRG on an IEC drive and use RUN128 or RUN64. Native execution exits CMD-OS. Review suspended sessions before continuing.
+Open .bas files directly in EDIT. When importing a tokenized PRG, BASIMP distinguishes BASIC 2.0 and 7.0 input formats and writes `#dialect cbm` and `#target c128`. The default target for cbm is standalone C128. Ctrl+B builds a standalone 40-column PRG. Ctrl+E compiles and launches it from IEC through RUN128, leaving CMD-OS. To use BASRUN in 80 columns, switch to `#target cmdos` and adapt hardware-specific code. The cmdos dialect supports only this last target.
 
-The v2 p-code limit is 19,712 bytes (19.25 KiB), including the header. Code and data share 21.5 KiB in BASRUN, 22 KiB on C128 and 27 KiB on C64. At maximum program size this leaves 2.25, 2.75 and 7.75 KiB for data respectively. In BASRUN, saved DIRECTORY rows also use that space. If memory runs out, reduce array dimensions or program size.
+The v2 p-code limit is 19,712 bytes (19.25 KiB), including the header. Code and data share 21.5 KiB in BASRUN and 22 KiB on standalone C128. At maximum program size this leaves 2.25 and 2.75 KiB for data respectively. In BASRUN, saved DIRECTORY rows also use that space. If memory runs out, reduce array dimensions or program size.
 
-Keep basimp.cmd, bascomp.cmd, basrun.cmd, bas64.lib and bas128.lib alongside EDIT and both native launchers in the system root. BASCOMP checks library size and checksum. Rebuild together with build.cmd. The basic-fast.s path reuses the empty expression stack for FOR loops with exact integral addition and subtraction. On precision loss resume at the pending operation. Run tools/test-basic.c, tools/test-basic-import.c and tools/test-basic-fast.c in sim65. VICE ran 19,712 bytes on all three targets. The 1,000-iteration microbenchmarks measured 9.2× to 13.5× against ROM BASIC. The 2–3× goal for complete programs remains unverified.
+Keep basimp.cmd, bascomp.cmd, basrun.cmd, bas128.lib alongside EDIT and both native launchers in the system root. BASCOMP checks library size and checksum. Rebuild together with build.cmd. The basic-fast.s path reuses the empty expression stack for FOR loops with exact integral addition and subtraction. On precision loss resume at the pending operation. Run tools/test-basic.c, tools/test-basic-import.c and tools/test-basic-fast.c in sim65. VICE ran 19,712 bytes on both C128 targets. The 1,000-iteration microbenchmarks measured 9.2× to 13.5× against ROM BASIC. The 2–3× goal for complete programs remains unverified.
 
-BASIC roadmap. Optimize the runtime and maintain reproducible benchmarks. Complete BASIC 2.0, migrate real programs, extend BASIC 7.0 and improve EDIT. Evaluate streamed output, RAM under ROM and both native banks before adding overlays with shared state. The auxiliary memory model still needs approval.
+BASIC, 31 December 2026. LEN and ASC read PETSCII bytes. CHR$ encodes one byte in references $5000–$50FF, separate from p-code and DIRECTORY. Keep basic-fast.s offsets aligned with basic_scratch.fast. Fast FOR metadata uses the expression stack only while empty. All three sim65 suites passed, including all 256 PETSCII values. VICE confirmed all three functions in BASRUN. Test PRGs built from the same p-code and bas128.lib gave matching results in x128 (VIC-II). Before extending string support BASRUN ended at $BFF4 with 12 bytes to spare.
+
+LEFT$, RIGHT$, MID$, STR$ and VAL work on both C128 targets. Multi-byte results use reusable blocks at the start of the data area. Values from $9000 up are internal references rather than physical addresses. Stack and variable references keep results live. CLEAR ALL resets the area. No auxiliary RAM is used. build.ps1 runs tools/basic-outline.ps1 to share repeated cc65 sequences. This build ends BASRUN at $BCE3 with 797 bytes left below $C000. Code and data limits are unchanged. Run tools/test-basic.ps1 from PowerShell with cc65, cl65 and sim65 on PATH. The migration test compiles BASIC 2.0 and 7.0 for both targets. VICE x128 displayed 128 when running the $0801 import with BASRUN and as a standalone PRG. VICE produced matching output for the same p-code in BASRUN and test PRGs using bas128.lib, including 200 STR$ assignments. BASCOMP uses one target namespace per dialect and preserves all 16 bits of the line number. The compiler for the two C128 targets leaves 1,287 bytes of headroom. Run tools/test-basic.ps1 -Benchmark to reproduce the sim65 results in the roadmap. Full program comparisons with ROM BASIC remain pending.
+
+[BASIC roadmap](doc/basic-roadmap.md). Optimize the runtime and maintain reproducible benchmarks. Complete BASIC 2.0, migrate real programs, extend BASIC 7.0 and improve EDIT. Evaluate streamed output, RAM under ROM and both native banks before adding overlays with shared state. The auxiliary memory model still needs approval.
 
 Separate Bank 1 CMDPs return to the active manager. EDIT reloads the source at the cursor or error offset without expansion. Undo resets. Keep circuit.bas and sky-arc.bas. See [manual](doc/basic.md).
 

@@ -1,7 +1,13 @@
 ; Fast scalar FOR interpreter. Four byte planes overlay the empty VM
 ; stack. Never commit an inexact result. fi identifies the retry PC.
 .export _fast_batch
-.import _basic_scratch, _fa, _fb, _fd, _fsub, _narrow, _fc, _fi, _fn
+.import _basic_scratch, _fc, _fi, _fn
+; Match basic_scratch.fast in basic-vm.c (cc65 packs fields).
+_fa = _basic_scratch + 4*128
+_fb = _fa + 16
+_fd = _fb + 16
+_fsub = _fd + 16
+_narrow = _fsub + 16
 .import _flimit, _fstep, _fshort
 .segment "BSS"
 result: .res 4

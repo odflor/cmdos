@@ -100,15 +100,15 @@
     "Errors show a dialog. Closing it moves to the problem line.\r\n" \
     "\r\n" \
     "BASIMP [file.prg] or Basic > Import BASIC reads tokenized BASIC 2 and 7.\r\n" \
-    "Enter detects the dialect. Keys 2 and 7 override it. Review unsupported code.\r\n" \
+    "Enter detects the PRG format. Keys 2 and 7 select the source format.\r\n" \
     "Strings accept [red], [up*3], [rvson], [rvsoff] and [petscii:163].\r\n" \
-    "#target c128 or #target c64 builds a standalone 40-column PRG.\r\n" \
-    "Ctrl+E on a native target exits CMD-OS via RUN128 or RUN64. Use IEC.\r\n" \
-    "Default target: BASRUN name.prg, RUN name.prg or just name.\r\n" \
+    "BASIMP writes #dialect cbm and #target c128. Ctrl+E uses RUN128 on IEC.\r\n" \
+    "For BASRUN, use #target cmdos and adapt hardware-specific code.\r\n" \
+    "The cmdos dialect runs only in CMD-OS. Use BASRUN name.prg or name.\r\n" \
     "Esc stops execution. Enter or Esc returns to EDIT or the active manager.\r\n" \
     "Source: 27.5 KiB. P-code v2: 19.25 KiB. Recompile older PRGs.\r\n" \
     "CMD-OS dialect: DIM first. SINGLE (!), integer %, byte &, string $.\r\n" \
-    "Optional line numbers. Labels stand alone. EXIT leaves the innermost loop.\r\n" \
+    "CBM: number every program line. CMD-OS: labels only.\r\n" \
     "Examples: EDIT circuit.bas and EDIT sky-arc.bas.\r\n"
 
 #define HELP_MUSIC \

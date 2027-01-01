@@ -1,80 +1,119 @@
-10 REM CIRCUIT - COLLECT THE RELAYS
-15 DIM X%,Y%,U%,V%,H%,T%,K%,I%,F%,G%,S%,X%(127),Y%(127)
-20 CLS
-30 PRINT "CIRCUIT  W A S D  |  ESC"
-40 X%=30
-50 Y%=12
-60 U%=1
-70 V%=0
-80 H%=0
-90 T%=0
-100 X%(0)=X%
-110 Y%(0)=Y%
-120 GOSUB 700
-130 LOCATE Y%,X%
-140 PRINT "@";
-150 SLEEP 0.1
-160 K%=KEY() MOD 128
-170 IF K%=87 THEN 470
-180 IF K%=65 THEN 500
-190 IF K%=83 THEN 530
-200 IF K%=68 THEN 560
-210 X%=X%+U%
-220 Y%=Y%+V%
-230 IF X%<2 THEN 600
-240 IF X%>60 THEN 600
-250 IF Y%<3 THEN 600
-260 IF Y%>21 THEN 600
-270 I%=T%
-280 IF X%<>X%(I%) THEN 300
-290 IF Y%=Y%(I%) THEN 600
-300 IF I%=H% THEN 330
-310 I%=(I%+1) MOD 128
-320 GOTO 280
-330 IF X%<>F% THEN 365
-340 IF Y%<>G% THEN 365
-350 S%=S%+1
-352 IF S%=40 THEN 620
-355 GOSUB 700
-360 GOTO 390
-365 LOCATE Y%(T%),X%(T%)
-370 PRINT " ";
-380 T%=(T%+1) MOD 128
-390 H%=(H%+1) MOD 128
-400 X%(H%)=X%
-410 Y%(H%)=Y%
-420 GOTO 130
-470 U%=0
-480 V%=-1
-490 GOTO 210
-500 U%=-1
-510 V%=0
-520 GOTO 210
-530 U%=0
-540 V%=1
-550 GOTO 210
-560 U%=1
-570 V%=0
-580 GOTO 210
-600 LOCATE 23,1
-610 PRINT "CIRCUIT OPEN  |  RELAYS: ";S%
-615 GOTO 650
-620 LOCATE 23,1
-630 PRINT "CIRCUIT COMPLETE  |  RELAYS: ";S%
-650 SLEEP 2
-660 END
-700 F%=2+RND(59)
-710 G%=3+RND(19)
-715 IF F%<>X% THEN 724
-720 IF G%=Y% THEN 700
-724 I%=T%
-730 IF F%<>X%(I%) THEN 750
-740 IF G%=Y%(I%) THEN 700
-750 IF I%=H% THEN 780
-760 I%=(I%+1) MOD 128
-770 GOTO 730
-780 LOCATE G%,F%
-790 PRINT "+";
-800 LOCATE 1,36
-810 PRINT "RELAYS: ";S%;"  ";
-820 RETURN
+#dialect cmdos
+REM CIRCUIT - COLLECT THE RELAYS
+DIM X%,Y%,U%,V%,H%,T%,K%,I%,F%,G%,S%,X%(127),Y%(127)
+CLS
+PRINT "CIRCUIT  W A S D  |  ESC"
+X%=30
+Y%=12
+U%=1
+V%=0
+H%=0
+T%=0
+X%(0)=X%
+Y%(0)=Y%
+GOSUB place_relay
+
+draw_head:
+LOCATE Y%,X%
+PRINT "@";
+SLEEP 0.1
+K%=KEY() MOD 128
+IF K%=87 THEN turn_up
+IF K%=65 THEN turn_left
+IF K%=83 THEN turn_down
+IF K%=68 THEN turn_right
+
+move_head:
+X%=X%+U%
+Y%=Y%+V%
+IF X%<2 THEN collision
+IF X%>60 THEN collision
+IF Y%<3 THEN collision
+IF Y%>21 THEN collision
+I%=T%
+
+check_body:
+IF X%<>X%(I%) THEN next_segment
+IF Y%=Y%(I%) THEN collision
+
+next_segment:
+IF I%=H% THEN check_relay
+I%=(I%+1) MOD 128
+GOTO check_body
+
+check_relay:
+IF X%<>F% THEN erase_tail
+IF Y%<>G% THEN erase_tail
+S%=S%+1
+IF S%=40 THEN complete
+GOSUB place_relay
+GOTO add_segment
+
+erase_tail:
+LOCATE Y%(T%),X%(T%)
+PRINT " ";
+T%=(T%+1) MOD 128
+
+add_segment:
+H%=(H%+1) MOD 128
+X%(H%)=X%
+Y%(H%)=Y%
+GOTO draw_head
+
+turn_up:
+U%=0
+V%=-1
+GOTO move_head
+
+turn_left:
+U%=-1
+V%=0
+GOTO move_head
+
+turn_down:
+U%=0
+V%=1
+GOTO move_head
+
+turn_right:
+U%=1
+V%=0
+GOTO move_head
+
+collision:
+LOCATE 23,1
+PRINT "CIRCUIT OPEN  |  RELAYS: ";S%
+GOTO finish
+
+complete:
+LOCATE 23,1
+PRINT "CIRCUIT COMPLETE  |  RELAYS: ";S%
+
+finish:
+SLEEP 2
+END
+
+place_relay:
+F%=2+RND(59)
+G%=3+RND(19)
+IF F%<>X% THEN scan_body
+IF G%=Y% THEN place_relay
+
+scan_body:
+I%=T%
+
+check_cell:
+IF F%<>X%(I%) THEN next_cell
+IF G%=Y%(I%) THEN place_relay
+
+next_cell:
+IF I%=H% THEN draw_relay
+I%=(I%+1) MOD 128
+GOTO check_cell
+
+draw_relay:
+LOCATE G%,F%
+PRINT "+";
+LOCATE 1,36
+PRINT "RELAYS: ";S%;"  ";
+RETURN

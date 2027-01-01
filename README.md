@@ -1,6 +1,6 @@
 # CMD-OS 1.7.0
 
-[Developer guidelines](AGENTS.md) · [Lineamientos en español](AGENTS-es.md)
+[Español](readme-es.md) · [Developer guidelines](AGENTS.md) · [Lineamientos en español](AGENTS-es.md)
 
 **CMD-OS 1.7.0** · [Illustrated user manual (PDF)](doc/CMD-OS_1.7.0_User_Manual.pdf) · [Manual ilustrado del usuario (PDF)](doc/CMD-OS_1.7.0_Manual_del_usuario.pdf)
 
@@ -9,6 +9,10 @@ Markdown · [English](doc/CMD-OS_1.7.0_User_Manual.md) · [Español](doc/CMD-OS_
 Archive · [1.5.0 English](doc/CMD-OS_1.5.0_User_Manual.pdf) · [1.5.0 Español](doc/CMD-OS_1.5.0_Manual_del_usuario.pdf) · [Illustrated user manual for release 1.0.0 (PDF)](doc/CMD-OS_1.0.0_User_Manual.pdf) · [HTML source](doc/CMD-OS_1.0.0_User_Manual.html)
 
 **CMD-OS BASIC · p-code v2** · [English manual (PDF)](doc/basic.pdf) · [Manual en español (PDF)](doc/basic-es.pdf)
+
+**COMPOSE + PLAY** · [English manual (PDF)](doc/compose-play.pdf) · [Manual en español (PDF)](doc/compose-play-es.pdf)
+
+[BASIC roadmap](doc/basic-roadmap.md) · [Hoja de ruta de BASIC](doc/basic-roadmap-es.md)
 
 ## 1. Overview
 
@@ -135,9 +139,9 @@ In NAVI press Enter on a SEQ .bat file to run it in SHELL. F3 views it and F4 ed
 - `RUN128 A:program.prg` exits CMD-OS and starts a native PRG in C128 mode with BASIC 7.
 - `RUN64 B:program.prg` exits CMD-OS, switches to C64 mode, and starts the PRG with BASIC V2 available. Use the 40-column video output for this mode.
 - `COMPOSE [song]` opens the Bank 1 tracker with a 512-row grid and three voices by default. Select a second SID address under **F7 → Song → SID output** before opening a stereo song with F1. `PLAY [drive:]song[.mus] [sid]` plays historical SIDPlayer files from Bank 1 with synchronized subtitles and one meter per voice. Press 1–6 to toggle voices and F7 to select the second SID during playback. See the [COMPOSE and PLAY manual](doc/compose-play.md) for stereo SID setup and editing controls.
-- **Migrate Commodore BASIC** with `BASIMP` or **F7 → Basic → Import BASIC** in EDIT. Convert a tokenized BASIC 2.0 or 7.0 PRG to editable source. Keep the original and review unsupported statements. Choose the default CMD-OS target or build standalone 40-column PRGs with `#target c64` or `#target c128`. Native runs require IEC and exit CMD-OS. Keep bas64.lib and bas128.lib at the system root.
-- The v2 p-code limit is 19,712 bytes (19.25 KiB), including the header. Code and data share 21.5 KiB in BASRUN, 22 KiB on C128 and 27 KiB on C64. At maximum program size this leaves 2.25, 2.75 and 7.75 KiB for data respectively. In BASRUN, saved DIRECTORY rows also use that space. If memory runs out, reduce array dimensions or program size.
-- For the default target, `EDIT circuit.bas` enables **Basic → Compile** (Ctrl+B) and **Basic → Run** (Ctrl+E). Both save pending changes and invoke BASCOMP. Run launches BASRUN only after a successful build. EDIT then reopens the source. From the shell, use `BASCOMP circuit.bas` and `BASRUN circuit.prg`. Recompile older PRGs for p-code v2. Declare variables with DIM and replace WAIT with SLEEP in seconds. See the [BASIC manual](doc/basic.md).
+- **Migrate Commodore BASIC**. Open .bas files directly in EDIT. When importing a tokenized PRG, BASIMP distinguishes BASIC 2.0 and 7.0 input formats and writes `#dialect cbm` and `#target c128`. The default target for cbm is standalone C128. Ctrl+B builds a standalone 40-column PRG. Ctrl+E compiles and launches it from IEC through RUN128, leaving CMD-OS. To use BASRUN in 80 columns, switch to `#target cmdos` and adapt hardware-specific code. The cmdos dialect supports only this last target.
+- The v2 p-code limit is 19,712 bytes (19.25 KiB), including the header. Code and data share 21.5 KiB in BASRUN and 22 KiB on standalone C128. At maximum program size this leaves 2.25 and 2.75 KiB for data respectively. In BASRUN, saved DIRECTORY rows also use that space. If memory runs out, reduce array dimensions or program size.
+- For the CMD-OS target, `EDIT circuit.bas` enables **Basic → Compile** (Ctrl+B) and **Basic → Run** (Ctrl+E). Both save pending changes and invoke BASCOMP. Run launches BASRUN only after a successful build. EDIT then reopens the source. From the shell, use `BASCOMP circuit.bas` and `BASRUN circuit.prg`. Recompile older PRGs for p-code v2. Declare variables with DIM and replace WAIT with SLEEP in seconds. See the [BASIC manual](doc/basic.md).
 - `RUN` recognizes CMD-OS BASIC p-code and launches it through BASRUN while staying in CMD-OS. From `B:`, `A:COMPOSE song` launches COMPOSE from `A:` and leaves `B:` as the active drive. Prefixes also work with explicit commands such as `RUN B:program.prg`.
 - `RUN128` and `RUN64` accept `BASIC` to force BASIC or a decimal machine-code entry address. Put native filenames with spaces in quotes, as in `RUN64 B:"my game.prg"`. If sessions are suspended, press Esc to cancel the exit.
 

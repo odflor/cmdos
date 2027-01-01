@@ -95,20 +95,20 @@ static void row(unsigned char y,const char* s)
 }
 static const char* convert(void)
 {
-    unsigned char dialect=0,k;
+    unsigned char format=0,k;
     const char* error;
     krnl_tui_clear();
     krnl_tui_box(15,7,50,9,"Import BASIC PRG"," Enter Auto  2 BASIC 2  7 BASIC 7  Esc Cancel");
     row(10,source);
-    row(11," Automatic: $0801 C64 / $1C01 C128");
+    row(11," Source: $0801 BASIC 2 / $1C01 BASIC 7");
     do { k=tui_application_key(); } while (k!=13 && k!='2' && k!='7' && k!=27);
     if (k==27) return 0;
-    if (k!=13) dialect=k-'0';
+    if (k!=13) format=k-'0';
     strcpy(DATA,source); R.y=device; R.style=CBM_T_PRG;
     call(KRNL_DISK_READ_OPEN); handle=R.x;
     if (!handle) return "Cannot open PRG";
     file_progress_start(source,2);
-    error=basic_import(next,buffer,dialect);
+    error=basic_import(next,buffer,format);
     if (close_file(0) || bad) return "PRG read error";
     if (error) return error;
     for (;;) {

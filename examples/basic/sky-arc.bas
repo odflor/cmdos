@@ -1,85 +1,120 @@
-10 REM SKY ARC - TWO TEAMS SERVICE A WEATHER BEACON
-15 DIM T%,U%,V%,K%,X%,D%,Y%,J%,R%,G%,F%,P%(2)
-20 T%=1
-30 GOSUB 800
-40 U%=4
-50 V%=6
-60 LOCATE 3,1
-70 PRINT "TEAM ";T%;"  HORIZONTAL ";U%;"  LIFT ";V%;"   ";
-80 K%=KEY() MOD 128
-90 IF K%=65 THEN 160
-100 IF K%=68 THEN 190
-110 IF K%=83 THEN 220
-120 IF K%=87 THEN 250
-130 IF K%=32 THEN 300
-140 SLEEP 0.02
-150 GOTO 80
-160 IF U%<=1 THEN 80
-170 U%=U%-1
-180 GOTO 60
-190 IF U%>=9 THEN 80
-200 U%=U%+1
-210 GOTO 60
-220 IF V%<=2 THEN 80
-230 V%=V%-1
-240 GOTO 60
-250 IF V%>=10 THEN 80
-260 V%=V%+1
-270 GOTO 60
-300 X%=7
-310 D%=1
-320 IF T%=1 THEN 350
-330 X%=70
-340 D%=-1
-350 Y%=80
-360 J%=V%
-370 X%=X%+D%*U%
-380 Y%=Y%-J%
-390 J%=J%-2
-400 R%=Y%/4
-410 IF X%<2 THEN 590
-420 IF X%>78 THEN 590
-430 IF R%>20 THEN 590
-440 IF R%<5 THEN 370
-450 IF R%<G%-1 THEN 520
-460 IF R%>G%+1 THEN 520
-470 IF X%<F%-2 THEN 520
-480 IF X%>F%+2 THEN 520
-490 P%(T%)=P%(T%)+1
-500 LOCATE 23,1
-510 GOTO 550
-520 LOCATE R%,X%
-530 PRINT "*";
-535 SLEEP 0.1
-540 LOCATE R%,X%
-542 IF R%<>G% THEN 545
-543 IF X%=F% THEN 548
-545 PRINT " ";
-546 GOTO 370
-548 PRINT "+";
-549 GOTO 370
-550 PRINT "BEACON SERVICED!";
-560 SLEEP 1
-570 IF P%(T%)=3 THEN 660
-580 GOSUB 800
-590 LOCATE 23,1
-600 PRINT "NEXT TEAM       ";
-610 SLEEP 0.5
-620 T%=3-T%
-630 GOTO 40
-660 LOCATE 24,1
-670 PRINT "TEAM ";T%;" WINS";
-680 SLEEP 2
-690 END
-800 CLS
-810 PRINT "SKY ARC  |  A/D HORIZONTAL  W/S LIFT  SPACE THROW  ESC EXIT"
-820 PRINT "TEAM 1: ";P%(1);"    TEAM 2: ";P%(2)
-830 F%=27+RND(24)
-840 G%=12+RND(7)
-850 LOCATE G%,F%
-860 PRINT "+";
-870 LOCATE 21,7
-880 PRINT "1";
-890 LOCATE 21,70
-900 PRINT "2";
-910 RETURN
+#dialect cmdos
+REM SKY ARC - TWO TEAMS SERVICE A WEATHER BEACON
+DIM T%,U%,V%,K%,X%,D%,Y%,J%,R%,G%,F%,P%(2)
+T%=1
+GOSUB draw_field
+
+new_turn:
+U%=4
+V%=6
+
+show_settings:
+LOCATE 3,1
+PRINT "TEAM ";T%;"  HORIZONTAL ";U%;"  LIFT ";V%;"   ";
+
+read_key:
+K%=KEY() MOD 128
+IF K%=65 THEN slower
+IF K%=68 THEN faster
+IF K%=83 THEN less_lift
+IF K%=87 THEN more_lift
+IF K%=32 THEN launch
+SLEEP 0.02
+GOTO read_key
+
+slower:
+IF U%<=1 THEN read_key
+U%=U%-1
+GOTO show_settings
+
+faster:
+IF U%>=9 THEN read_key
+U%=U%+1
+GOTO show_settings
+
+less_lift:
+IF V%<=2 THEN read_key
+V%=V%-1
+GOTO show_settings
+
+more_lift:
+IF V%>=10 THEN read_key
+V%=V%+1
+GOTO show_settings
+
+launch:
+X%=7
+D%=1
+IF T%=1 THEN start_flight
+X%=70
+D%=-1
+
+start_flight:
+Y%=80
+J%=V%
+
+advance:
+X%=X%+D%*U%
+Y%=Y%-J%
+J%=J%-2
+R%=Y%/4
+IF X%<2 THEN next_team
+IF X%>78 THEN next_team
+IF R%>20 THEN next_team
+IF R%<5 THEN advance
+IF R%<G%-1 THEN draw_shot
+IF R%>G%+1 THEN draw_shot
+IF X%<F%-2 THEN draw_shot
+IF X%>F%+2 THEN draw_shot
+P%(T%)=P%(T%)+1
+LOCATE 23,1
+GOTO score
+
+draw_shot:
+LOCATE R%,X%
+PRINT "*";
+SLEEP 0.1
+LOCATE R%,X%
+IF R%<>G% THEN erase_shot
+IF X%=F% THEN restore_beacon
+
+erase_shot:
+PRINT " ";
+GOTO advance
+
+restore_beacon:
+PRINT "+";
+GOTO advance
+
+score:
+PRINT "BEACON SERVICED!";
+SLEEP 1
+IF P%(T%)=3 THEN winner
+GOSUB draw_field
+
+next_team:
+LOCATE 23,1
+PRINT "NEXT TEAM       ";
+SLEEP 0.5
+T%=3-T%
+GOTO new_turn
+
+winner:
+LOCATE 24,1
+PRINT "TEAM ";T%;" WINS";
+SLEEP 2
+END
+
+draw_field:
+CLS
+PRINT "SKY ARC  |  A/D HORIZONTAL  W/S LIFT  SPACE THROW  ESC EXIT"
+PRINT "TEAM 1: ";P%(1);"    TEAM 2: ";P%(2)
+F%=27+RND(24)
+G%=12+RND(7)
+LOCATE G%,F%
+PRINT "+";
+LOCATE 21,7
+PRINT "1";
+LOCATE 21,70
+PRINT "2";
+RETURN

@@ -24,7 +24,18 @@ static unsigned int returns[32], size, pc, random_state;
 static unsigned char rp, pending_key, cancelled, fault;
 #include "basic-number.h"
 /* Fast FOR only runs with an empty expression stack. */
-union { Value values[320]; unsigned char lane[4][128]; } basic_scratch;
+#define FAST_COUNT 16
+union {
+    Value values[320];
+    struct {
+        unsigned char lane[4][128];
+        /* Keep the first five arrays after lane in sync with basic-fast.s. */
+        unsigned char fa[FAST_COUNT], fb[FAST_COUNT], fd[FAST_COUNT];
+        unsigned char fsub[FAST_COUNT], narrow[FAST_COUNT];
+        unsigned char touched[BASIC_VARS];
+        unsigned fpos[FAST_COUNT+1];
+    } fast;
+} basic_scratch;
 #define stack basic_scratch.values
 static unsigned int sp, available;
 static unsigned char *pool;
@@ -194,16 +205,134 @@ static void format_entry(char* s, DirString* entry)
 }
 
 #endif
+/* Inline one PETSCII byte above code offsets and below directory references. */
+#define CHAR_REF 0x5000u
+#if BASIC_CODE_LIMIT > CHAR_REF
+#error BASIC code offsets overlap character references
+#endif
+static const unsigned char* string_data(unsigned int ref, unsigned char slot, unsigned int* len);
+/* Computed strings live before the variable pool. Each block stores
+ * capacity, length and bytes. References survive DIM and pool movement. */
+#define TEXT_REF 0x9000u
+static unsigned char* heap;
+
+static unsigned char referenced(unsigned ref)
+{
+    unsigned i, p, other;
+    for (i=0;i<sp;++i)
+        if (stack[i]==(STRING_REF|ref)) return 1;
+    for (i=0;i<BASIC_VARS;++i) {
+        if (!bytes[i] || types[i]!=BT_STRING) continue;
+        for (p=offsets[i]+2*ranks[i];p<offsets[i]+bytes[i];p+=2) {
+            memcpy(&other,pool+p,2);
+            if (ref==other) return 1;
+        }
+    }
+    return 0;
+}
+
+static void make_text(const unsigned char* data, unsigned n)
+{
+    unsigned char *p=heap;
+    unsigned ref=TEXT_REF, capacity=3;
+    if (!n) { push(STRING_REF); return; }
+    if (n==1) { push(STRING_REF|CHAR_REF|*data); return; }
+    while (p<pool) {
+        if (*p>=n && !referenced(ref)) break;
+        ref+=*p+2;
+        p+=*p+2;
+    }
+    if (p==pool) {
+        /* Geometric growth bounds waste in LEFT$(s$,i) loops. */
+        while (capacity<n) capacity=capacity*2+1;
+        if (capacity+2>pool_limit-available) capacity=n;
+        if (capacity+2>pool_limit-available) { fault=3; return; }
+        memmove(pool+capacity+2,pool,available);
+        pool+=capacity+2;
+        pool_limit-=capacity+2;
+        *p=capacity;
+    }
+    memmove(p+2,data,n);
+    p[1]=n;
+    push(STRING_REF|ref);
+}
+
+static void parse_number(const unsigned char* p, unsigned n)
+{
+    const unsigned char* end=p+n;
+    unsigned char c,negative=0,dot=0,minus=0,significant=0;
+    int scale=0,exponent=0;
+    Value v=SIGN;
+    while (p<end && *p==' ') ++p;
+    if (p<end && (*p=='-' || *p=='+')) negative=*p++=='-';
+    while (p<end && !fault) {
+        c=*p++;
+        if (c=='.' && !dot) { dot=1; continue; }
+        if (c==' ') continue;
+        if (c<'0' || c>'9') {
+            if (c==69 || c==101 || c==197) {
+                if (p<end && (*p=='-' || *p=='+')) minus=*p++=='-';
+                while (p<end && *p>='0' && *p<='9' && exponent<1000)
+                    exponent=exponent*10+*p++-'0';
+            }
+            break;
+        }
+        if (dot) --scale;
+        if (significant<8) {
+            if (significant || c!='0') ++significant;
+            v=calc(BC_ADD,calc(BC_MUL,v,10),c-'0');
+        } else ++scale;
+    }
+    scale+=minus ? -exponent : exponent;
+    while (scale && !fault && v!=SIGN) {
+        v=calc(scale<0 ? BC_DIV : BC_MUL,v,10);
+        scale+=scale<0 ? 1 : -1;
+    }
+    push(negative ? negate(v) : v);
+}
+
+static void text_op(unsigned char op)
+{
+    int start=1, count=255;
+    unsigned n;
+    Value v;
+    const unsigned char* data;
+    if (op!=BC_VAL) {
+        count=integer(pop());
+        if (op==BC_MID) start=integer(pop());
+    }
+    v=pop();
+    if (fault || !IS_STRING(v) || count<0 || count>255 || start<1 || start>255) {
+        fault=1;
+        return;
+    }
+    data=string_data((unsigned)v,0,&n);
+    if (op==BC_VAL) { parse_number(data,n); return; }
+    if (op==BC_RIGHT && n>count) data+=n-count;
+    if (start>n) n=0;
+    else { --start; data+=start; n-=start; }
+    make_text(data,n<count ? n : count);
+}
+
 static const unsigned char* string_data(unsigned int ref, unsigned char slot, unsigned int* len)
 {
+    static unsigned char chars[2];
+    if (ref>=TEXT_REF) {
+        ref-=TEXT_REF;
+        *len=heap[ref+1];
+        return heap+ref+2;
+    }
+    if ((ref & 0xff00u)==CHAR_REF) {
+        chars[slot]=(unsigned char)ref;
+        *len=1;
+        return chars+slot;
+    }
 #ifndef BASIC_NATIVE
     if (ref & 0x8000) {
         format_entry(row_text[slot], &ENTRY(ref&255));
         *len = strlen(row_text[slot]);
         return (const unsigned char*)row_text[slot];
     }
-#else
-    (void)slot;
 #endif
     *len = ref ? code[ref] | ((unsigned int)code[ref+1]<<8) : 0;
     return code+ref+2;
@@ -262,7 +391,7 @@ static void directory(unsigned char v)
             if (!bytes[i] || types[i]!=BT_STRING) continue;
             for (p=offsets[i]+2*ranks[i]; p<offsets[i]+bytes[i]; p+=2) {
                 memcpy(&ref,pool+p,2);
-                if (ref&0x8000) ENTRY(ref&255).live=1;
+                if ((ref&0xff00)==0x8000) ENTRY(ref&255).live=1;
             }
         }
         if (available+2>pool_limit) { fault=3; return; }
@@ -313,6 +442,7 @@ static void directory(unsigned char v)
 static void reset_vars(void)
 {
     available = 0;
+    heap=pool=(unsigned char*)code+size;
     pool_limit=BASIC_ARENA-size;
 #ifndef BASIC_NATIVE
     slots=0;
@@ -413,15 +543,17 @@ static void decimal(void)
 
 static unsigned char exact(Value x, long *out);
 
-static void print_value(Value v)
+static void print_value(Value v, unsigned char as_string)
 {
-    char digits[24];
+    char buffer[25];
+    char* digits=buffer+1;
     long whole;
     unsigned int pos, n;
     int exponent = 0, i, d;
     if (IS_STRING(v)) {
         const unsigned char* text = string_data((unsigned int)v,0,&n);
-        console(text,n);
+        if (as_string) fault=1;
+        else console(text,n);
         return;
     }
     if (SMALL(v) || v == SIGN) itoa((int)v,digits,10);
@@ -455,7 +587,10 @@ static void print_value(Value v)
             itoa(exponent,digits+pos,10);
         } else digits[pos]=0;
     }
-    console((const unsigned char*)digits,strlen(digits));
+    if (as_string) {
+        if (*digits!='-') *--digits=' ';
+        make_text((const unsigned char*)digits,strlen(digits));
+    } else console((const unsigned char*)digits,strlen(digits));
 }
 
 /* The C128 KERNAL clock advances at 60 jiffies per second. */
@@ -609,6 +744,23 @@ static unsigned char execute(void)
                 if (!fault) *(volatile unsigned char*)operand=(unsigned char)x;
                 break;
 #endif
+            case BC_STR: print_value(pop(),1); break;
+            case BC_LEFT: case BC_RIGHT: case BC_MID: case BC_VAL: text_op(op); break;
+            case BC_CHR:
+                x=integer(pop());
+                if (x<0 || x>255) fault=1;
+                if (!fault) push(STRING_REF | CHAR_REF | (unsigned char)x);
+                break;
+            case BC_LEN: case BC_ASC: {
+                const unsigned char* data;
+                value=pop();
+                if (!IS_STRING(value)) { fault=1; break; }
+                data=string_data((unsigned int)value,0,&operand);
+                if (op==BC_LEN) push(operand);
+                else if (operand) push(*data);
+                else fault=1;
+                break;
+            }
             case BC_DECIMAL: decimal(); break;
             case BC_STRING:
                 operand = word();
@@ -651,8 +803,8 @@ static unsigned char execute(void)
                 if (rp) pc = returns[--rp];
                 else fault = 1;
                 break;
-            case BC_PRINT: print_value(pop()); break;
-            case BC_RUN: case BC_RUN64: case BC_RUN128:
+            case BC_PRINT: print_value(pop(),0); break;
+            case BC_RUN:
                 for (x=0; x<sizeof(basic_run_arg); ++x) {
                     basic_run_arg[x] = fetch();
                     if (fault) return 0;
@@ -723,7 +875,7 @@ void basic_vm_run(unsigned char* program, unsigned int length)
 {
     basic_run_op = 0;
     code = program;
-    pool = program+length;
+    /* reset_vars establishes the heap and variable pool. */
     size = length;
     sp = rp = pending_key = cancelled = fault = 0;
     random_state = 0x9127;

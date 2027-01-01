@@ -252,20 +252,18 @@ foreach ($app in 'hello', 'mem', 'ver', 'chkdsk', 'help', 'run128', 'run64') {
         -BatchCommand:($app -in 'ver','chkdsk','run64','run128') -PauseInNavi:($app -in 'ver','chkdsk','run64','run128')
 }
 
-$runtimeConstants = @()
-foreach ($machine in 'c64','c128') {
-    $base = if ($machine -eq 'c64') { 0x0801 } else { 0x1C01 }
-    $stub = 12
-    $lib = Join-Path $buildDir ("bas" + $machine.Substring(1) + ".lib")
-    $nativeLabels = Join-Path $buildDir "$machine-runtime.lbl"
-    & $cl65 -t $machine -O -D BASIC_NATIVE -Wl "-D,BASE=$base" -Wl "-D,STUB=$stub" -C (Join-Path $projectRoot 'cfg\basic-native.cfg') -Ln $nativeLabels -o $lib (Join-Path $projectRoot 'src\apps\basic-native.c') (Join-Path $projectRoot 'src\apps\basic-vm.c') (Join-Path $projectRoot 'src\apps\basic-fast.s')
-    if ($LASTEXITCODE) { throw "Cannot build $machine BASIC runtime" }
-    $runtime = [IO.File]::ReadAllBytes($lib)
-    $runtimeSum = [int](($runtime | Measure-Object -Sum).Sum) -band 65535
-    $runtimeConstants += "#define $($machine.ToUpperInvariant())_SIZE $($runtime.Length)u"
-    $runtimeConstants += "#define $($machine.ToUpperInvariant())_SUM $($runtimeSum)u"
-    if ((Get-LinkAddress $nativeLabels '__PAYLOAD_RUN__') -ne ($base + (Get-Item $lib).Length - 2)) { throw "Invalid $machine payload offset" }
-}
+. (Join-Path $projectRoot 'tools\basic-outline.ps1')
+# Standalone BASIC programs always use the C128 load address and runtime.
+$base = 0x1C01
+$lib = Join-Path $buildDir 'bas128.lib'
+$nativeLabels = Join-Path $buildDir 'c128-runtime.lbl'
+$vm = Build-BasicModule c128 c128
+& $cl65 -t c128 -O -D BASIC_NATIVE -Wl "-D,BASE=$base" -Wl "-D,STUB=12" -C (Join-Path $projectRoot 'cfg\basic-native.cfg') -Ln $nativeLabels -o $lib (Join-Path $projectRoot 'src\apps\basic-native.c') $vm (Join-Path $projectRoot 'src\apps\basic-fast.s')
+if ($LASTEXITCODE) { throw "Cannot build C128 BASIC runtime" }
+$runtime = [IO.File]::ReadAllBytes($lib)
+$runtimeSum = [int](($runtime | Measure-Object -Sum).Sum) -band 65535
+$runtimeConstants = @("#define C128_SIZE $($runtime.Length)u", "#define C128_SUM $($runtimeSum)u")
+if ((Get-LinkAddress $nativeLabels '__PAYLOAD_RUN__') -ne ($base + $runtime.Length - 2)) { throw "Invalid C128 payload offset" }
 
 $runtimeConstants | Set-Content (Join-Path $buildDir 'basic-runtime.h') -Encoding ascii
 foreach ($app in 'edit', 'compose', 'basimp', 'bascomp', 'basrun', 'play') {
@@ -289,7 +287,8 @@ foreach ($app in 'edit', 'compose', 'basimp', 'bascomp', 'basrun', 'play') {
         $extraSources += Join-Path $projectRoot 'src\apps\basic-import.c'
     } elseif ($app -eq 'bascomp') {
         $appFlags = @('-D', 'CMDOS_BASCOMP', '-D', 'CMDOS_DISPLAY_BOX')
-        $extraSources += @($tuiDialogs, (Join-Path $projectRoot 'src\apps\basic-compile.c'))
+        $compiler = Build-BasicModule c128 bascomp basic-compile
+        $extraSources += @($tuiDialogs, $compiler)
     } elseif ($app -eq 'play') {
         $extraSources = @($musicSource, $sidplayerSource, $tuiDialogs, $tuiMenus[0])
         $appFlags = @('-Or', '-D', 'MUS_PLAYER', '-D', 'CMDOS_DISPLAY_BOX')
@@ -297,7 +296,8 @@ foreach ($app in 'edit', 'compose', 'basimp', 'bascomp', 'basrun', 'play') {
         $packageFlags.KeepScreen = $true
         $packageFlags.BatchCommand = $true
     } else {
-        $extraSources = @((Join-Path $projectRoot 'src\apps\basic-vm.c'), (Join-Path $projectRoot 'src\apps\basic-fast.s'))
+        $vm = Build-BasicModule c128 basrun
+        $extraSources = @($vm, (Join-Path $projectRoot 'src\apps\basic-fast.s'))
     }
     $extraSources += $tuiDisplay
     if ($app -in 'edit', 'basimp', 'bascomp', 'basrun') { $appFlags += "-DSYSTEM_DEVICE=$systemDevice" }
@@ -342,7 +342,6 @@ if ($LASTEXITCODE -ne 0) { throw 'VICE c1541 no pudo formatear la imagen D71.' }
     -write (Join-Path $buildDir 'run64.cmd') run64.cmd `
     -write (Join-Path $buildDir 'edit.cmd') edit.cmd `
     -write (Join-Path $buildDir 'compose.cmd') compose.cmd `
-    -write (Join-Path $buildDir 'bas64.lib') bas64.lib `
     -write (Join-Path $buildDir 'bas128.lib') bas128.lib `
     -write (Join-Path $buildDir 'basimp.cmd') basimp.cmd `
     -write (Join-Path $buildDir 'bascomp.cmd') bascomp.cmd `
@@ -356,7 +355,7 @@ if ($LASTEXITCODE -ne 0) { throw "VICE c1541 no pudo crear la imagen D71." }
 
 # c1541 -write imports raw host files as PRG. Mark the private driver, native libraries and BASIC sources as SEQ
 # in the directory, leaving their byte streams and block chains intact.
-$sourceNames = @('CIRCUIT.BAS', 'SKY-ARC.BAS', '1541U2.DRV', 'BAS64.LIB', 'BAS128.LIB')
+$sourceNames = @('CIRCUIT.BAS', 'SKY-ARC.BAS', '1541U2.DRV', 'BAS128.LIB')
 $image = [IO.File]::ReadAllBytes($disk)
 $directoryTrack = 357 * 256
 $sector = 1

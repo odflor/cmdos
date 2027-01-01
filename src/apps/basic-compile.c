@@ -1,22 +1,25 @@
 #include "basic-code.h"
 #include "basic-petscii.h"
 unsigned char basic_target;
+enum { DIALECT_DEFAULT, DIALECT_CMDOS, DIALECT_CBM };
 static unsigned char target_set,dialect,numbered_seen;
 static unsigned char implicit_array[BASIC_VARS];
 static unsigned init_jump;
+
 #include <string.h>
 
 #define MAX_LABELS BASIC_MAX_LABELS
 #define MAX_BLOCKS BASIC_BLOCKS
 #define MAX_NAME 31
 
+/* Each dialect uses one target namespace: label IDs or line numbers. */
 typedef struct {
     unsigned int id, offset;
-    unsigned char named;
 } Target;
 typedef struct {
     unsigned int line, offset;
 } Location;
+static Location target_origin;
 enum { IF_PENDING, IF_BODY, WHILE_BODY, DO_BODY, FOR_BODY };
 typedef struct {
     unsigned char kind, counter, pretest;
@@ -181,14 +184,14 @@ static unsigned char symbol(unsigned char declare)
     unsigned char i, type, array;
     unsigned int id;
     if (!identifier()) { failed = 1; return 0; }
-    if (dialect>=2 && token[0] && token[1]) token[2]=0;
+    if (dialect==DIALECT_CBM && token[0] && token[1]) token[2]=0;
     id = intern();
     type = suffix();
     space();
     array = peek() == '(';
     for (i=0; i<symbol_count; ++i)
         if (symbols[i] == id && types[i] == type && !!ranks[i] == array) return i;
-    if (dialect>=2 && i<BASIC_VARS && !declare) {
+    if (dialect==DIALECT_CBM && i<BASIC_VARS && !declare) {
         implicit_array[i]=array;
         declare=1;
     }
@@ -317,6 +320,25 @@ static void literal(void)
     }
 }
 
+/* Keep ordinary variable names available outside a function call. */
+static unsigned char string_function(void)
+{
+    /* Order matches BC_LEN through BC_VAL in basic-code.h. */
+    static const char* const names[] = {
+        "len","asc","chr$","left$","right$","mid$","str$","val"
+    };
+    unsigned int start = cursor;
+    unsigned char i;
+    for (i=0;i<sizeof(names)/sizeof(names[0]);++i) {
+        if (word(names[i])) {
+            if (take('(')) return BC_LEN+i;
+            cursor=start;
+            break;
+        }
+    }
+    return 0;
+}
+
 static void atom(void)
 {
     unsigned char v, indexed;
@@ -329,6 +351,18 @@ static void atom(void)
     } else if (take('(')) {
         expression();
         require(')');
+    } else if ((v=string_function())!=0) {
+        expression();
+        if (v>=BC_LEFT && v<=BC_MID) {
+            require(',');
+            expression();
+            if (v==BC_MID) {
+                if (take(',')) expression();
+                else { emit(BC_PUSH); emit_word(255); }
+            }
+        }
+        require(')');
+        emit(v);
     } else if (word("peek")) {
         if (!basic_target) { failed=1; basic_error="PEEK needs native target"; }
         else { require('('); expression(); require(')'); emit(BC_PEEK); }
@@ -442,28 +476,27 @@ static void patch(unsigned int at, unsigned int value)
     }
 }
 
-static void target(Target* item, unsigned char named, unsigned int id)
+static void target(Target* item, unsigned int id)
 {
-    item->named = named;
     item->id = id;
     item->offset = used;
 }
 
-static unsigned int find_target(unsigned char named, unsigned int id)
+static unsigned int find_target(unsigned int id)
 {
     unsigned int i;
     for (i=0; i<label_count; ++i)
-        if (labels[i].named == named && labels[i].id == id) return labels[i].offset;
+        if (labels[i].id == id) return labels[i].offset;
     return 0;
 }
 
-static void label(unsigned char named, unsigned int id)
+static void label(unsigned int id)
 {
-    if (label_count == MAX_LABELS || find_target(named, id)) {
+    if (label_count == MAX_LABELS || find_target(id)) {
         basic_error = "Duplicate or excess label";
         failed = 1;
     }
-    else target(&labels[label_count++], named, id);
+    else target(&labels[label_count++], id);
 }
 
 static void location(Location* p)
@@ -488,10 +521,15 @@ static void jump(unsigned char op)
         return;
     }
     named = identifier();
+    if ((dialect!=DIALECT_CBM && !named) || (dialect==DIALECT_CBM && named)) {
+        basic_error=named ? "Expected a line number" : "Expected a label";
+        failed=1;
+        return;
+    }
     id = named ? intern() : number(65535u);
     emit(op);
     location(&origins[jump_count]);
-    target(&jumps[jump_count++], named, id);
+    target(&jumps[jump_count++], id);
     emit_word(0);
 }
 
@@ -634,7 +672,7 @@ static void print_statement(void)
 
 /* Keep the filename token intact for the shared CMD-OS path parser.
  * A drive colon belongs to the filename. A later colon starts a statement. */
-static void run_file(unsigned char op)
+static void run_file(void)
 {
     unsigned char n=0, quoted=0, c, end;
     char arg[80];
@@ -649,12 +687,12 @@ static void run_file(unsigned char op)
     }
     while (n && (arg[n-1]==' ' || arg[n-1]==9)) --n;
     if (quoted || !n) { failed=1; return; }
-    if (op==BC_RUN) {
+    {
         end=n-(arg[n-1]=='"');
         if (end<5 || arg[end-4]!='.' || upper(arg[end-3])!=0x50 ||
             upper(arg[end-2])!=0x52 || upper(arg[end-1])!=0x47) { failed=1; return; }
     }
-    emit(op);
+    emit(BC_RUN);
     for (c=0; c<n; ++c) emit(arg[c]);
     emit(0);
 }
@@ -685,7 +723,7 @@ static void statement(void)
 {
     unsigned char v, indexed;
     if (basic_target && (word("directory") || word("window") || word("run") ||
-        word("run64") || word("run128") || word("blink") || word("underline"))) {
+        word("blink") || word("underline"))) {
         basic_error="Requires CMDOS target";
         failed=1;
         return;
@@ -710,9 +748,7 @@ static void statement(void)
     }
     else if (word("dim")) declare_vars();
     else if (word("clear")) clear_vars();
-    else if (word("run")) run_file(BC_RUN);
-    else if (word("run64")) run_file(BC_RUN64);
-    else if (word("run128")) run_file(BC_RUN128);
+    else if (word("run")) run_file();
     else if (word("goto")) jump(BC_JUMP);
     else if (word("gosub")) jump(BC_CALL);
     else if (word("return")) emit(BC_RETURN);
@@ -732,7 +768,7 @@ static void statement(void)
     else if (word("underline")) attribute(2);
     else if (word("blink")) attribute(15);
     else if (word("cls")) emit(BC_CLEAR);
-    else if (word("end") || (dialect>=2 && word("stop"))) emit(BC_END);
+    else if (word("end") || (dialect==DIALECT_CBM && word("stop"))) emit(BC_END);
     else if (word("poke")) {
         if (!basic_target) { failed=1; basic_error="POKE needs native target"; return; }
         expression(); require(','); expression(); emit(BC_POKE);
@@ -761,15 +797,17 @@ static void directive(void)
     ++cursor;
     if (used!=BASIC_HEADER_SIZE || previous_number || label_count || nesting) failed=1;
     else if (word("dialect") && !dialect) {
-        if (word("basic2")) dialect=2;
-        else if (word("basic7")) dialect=7;
-        else if (word("cmdos")) dialect=1;
+        if (word("cbm")) {
+            dialect=DIALECT_CBM;
+            if (!target_set) basic_target=128;
+        } else if (word("cmdos")) dialect=DIALECT_CMDOS;
         else failed=1;
     } else if (word("target") && !target_set) {
         target_set=1;
-        if (word("c64")) basic_target=64;
-        else if (word("c128")) basic_target=128;
-        else if (!word("cmdos")) failed=1;
+        location(&target_origin);
+        if (word("c128")) basic_target=128;
+        else if (word("cmdos")) basic_target=0;
+        else failed=1;
     } else failed=1;
     space();
     if (failed || !line_end()) { basic_error="Invalid BASIC directive"; failed=1; }
@@ -778,24 +816,34 @@ static void directive(void)
 static void parse_line(void)
 {
     unsigned int start;
-    unsigned char numbered = 0;
+
     basic_error_offset = cursor;
     basic_error_line = ++physical;
     space();
     if (line_end()) return;
     if (peek()=='#') { directive(); return; }
-    if (dialect>=2 && !init_jump) { emit(BC_JUMP); init_jump=used; emit_word(0); }
+    if (basic_target && dialect!=DIALECT_CBM) { failed=1; return; }
+    if (dialect==DIALECT_CBM && !init_jump) { emit(BC_JUMP); init_jump=used; emit_word(0); }
     if (peek()>='0' && peek()<='9') {
-        numbered = 1;
+        if (dialect!=DIALECT_CBM) {
+            basic_error="Use labels, not line numbers";
+            failed=1;
+            return;
+        }
         basic_error_line = number(65535u);
-        if ((!basic_error_line && dialect<2) || (numbered_seen && basic_error_line <= previous_number)) {
+        if (numbered_seen && basic_error_line <= previous_number) {
+            basic_error="Line numbers must increase";
             failed = 1;
             return;
         }
         numbered_seen=1;
         previous_number = basic_error_line;
-        label(0, previous_number);
+        label(previous_number);
         space();
+    } else if (dialect==DIALECT_CBM) {
+        basic_error="Line number required";
+        failed=1;
+        return;
     }
     if (line_end() || failed) return;
     if (nesting && blocks[nesting-1].kind == IF_PENDING) {
@@ -803,10 +851,10 @@ static void parse_line(void)
         blocks[nesting-1].kind = IF_BODY;
     } else {
         start = cursor;
-        if (!numbered && identifier() && peek() == ':') {
+        if (dialect!=DIALECT_CBM && identifier() && peek() == ':') {
             ++cursor;
             space();
-            if (line_end()) { label(1,intern()); return; }
+            if (line_end()) { label(intern()); return; }
         }
         cursor = start;
         statement();
@@ -845,6 +893,11 @@ unsigned int basic_compile(unsigned int (*read_byte)(unsigned int),
         if (progress && !(physical & 15)) progress();
         if (cursor < source_size) ++cursor;
     }
+    /* Either directive may come first. Point EDIT at the target line. */
+    if (basic_target && dialect!=DIALECT_CBM) {
+        basic_error="C128 requires #dialect cbm";
+        return report(&target_origin);
+    }
     if (failed) return 0;
     if (nesting) { basic_error="Unclosed block"; return report(&blocks[nesting-1].origin); }
     emit(BC_END);
@@ -861,7 +914,7 @@ unsigned int basic_compile(unsigned int (*read_byte)(unsigned int),
     }
     if (failed) return 0;
     for (i=0; i<jump_count; ++i) {
-        address = find_target(jumps[i].named, jumps[i].id);
+        address = find_target(jumps[i].id);
         if (!address) { basic_error="Unknown jump target"; return report(&origins[i]); }
         patch(jumps[i].offset, address);
     }

@@ -60,9 +60,9 @@ static unsigned char alnum(unsigned char c)
            (c>='0' && c<='9') || c=='$' || c=='%';
 }
 
-/* A zero dialect selects the conventional load address. The caller may
+/* A zero format selects the conventional load address. The caller may
  * explicitly choose 2 or 7 for relocated programs. Check every link. */
-const char* basic_import(unsigned (*read_next)(void),char* buffer,unsigned char dialect)
+const char* basic_import(unsigned (*read_next)(void),char* buffer,unsigned char format)
 {
     unsigned addr,link,num,c,ext,prev=0;
     unsigned char quote,data,rem,gap,seen=0;
@@ -70,9 +70,9 @@ const char* basic_import(unsigned (*read_next)(void),char* buffer,unsigned char 
     dst=buffer; reader=read_next;
     used=import_size=overflow=import_tail=0;
     addr=word();
-    if (!dialect) dialect=addr==0x0801 ? 2 : addr==0x1c01 ? 7 : 0;
-    if (!dialect) return "Select BASIC 2 or BASIC 7 for this PRG";
-    text(dialect==2 ? "#dialect basic2\r#target c64\r" : "#dialect basic7\r#target c128\r");
+    if (!format) format=addr==0x0801 ? 2 : addr==0x1c01 ? 7 : 0;
+    if (format!=2 && format!=7) return "Select BASIC 2 or BASIC 7 for this PRG";
+    text("#dialect cbm\r#target c128\r");
     for (;;) {
         link=word();
         if (overflow) return "Truncated BASIC file";
@@ -92,12 +92,12 @@ const char* basic_import(unsigned (*read_next)(void),char* buffer,unsigned char 
             if (overflow) return "Source exceeds EDIT limit (27.5 KiB)";
             if (!rem && !quote && !data && c>=128) {
                 ext=0; name=0;
-                if (dialect==7 && (c==0xce || c==0xfe)) {
+                if (format==7 && (c==0xce || c==0xfe)) {
                     ext=reader();
                     if (!ext || ext>255 || ++addr>=link) return "Truncated extended token";
                     if (c==0xce && ext>=2 && ext<=10) name=ce[ext-2];
                     if (c==0xfe && ext>=2 && ext<=38) name=fe[ext-2];
-                } else if (c<=(dialect==2 ? 0xcb : 0xfd)) name=tokens[c-128];
+                } else if (c<=(format==2 ? 0xcb : 0xfd)) name=tokens[c-128];
                 if (!name) {
                     text("[token:"); decimal(c);
                     if (ext) { put(','); decimal(ext); }

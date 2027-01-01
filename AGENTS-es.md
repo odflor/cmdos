@@ -1,6 +1,6 @@
 # Lineamientos de CMD-OS 1.7.0
 
-[README del proyecto](README.md) · [English](AGENTS.md)
+[README del proyecto](readme-es.md) · [English](AGENTS.md)
 
 Estas instrucciones se aplican a todo el repositorio. Oscar Flor es el propietario del proyecto y aprueba las decisiones arquitectónicas.
 
@@ -26,7 +26,7 @@ Usar siempre Oscar Flor <oflor@yahoo.com> como autor y committer de los cambios 
 
 ## Idioma de CMD-OS
 
-Desde la revisión 1.5.0, CMD-OS se distribuye exclusivamente en inglés. El sistema, las aplicaciones, HELP y el README se mantienen en inglés. El manual de usuario y los lineamientos son bilingües. Redactar primero los lineamientos en español.
+Desde la revisión 1.5.0, CMD-OS se distribuye exclusivamente en inglés. El sistema, las aplicaciones y HELP se mantienen en inglés. Mantener el README (README.md y readme-es.md), el manual de usuario y los lineamientos en inglés y español. Redactar primero los lineamientos en español.
 
 - CC65 convierte a PETSCII los textos de `src/locale/en.h` y `src/locale/help-en.h`.
 - `build.ps1` genera `build/cmd-os.d71` y `build/music.d71`. Los lanzadores usan la misma imagen del sistema.
@@ -279,23 +279,40 @@ F7 abre los menús de COMPOSE. Song termina con Extend y Shorten, separados de P
 
 En VICE se comprobaron la importación a la grilla, la escritura del conjunto `.mus`/`.str`/`.wds`, la reproducción de la exportación, y las barras y la letra al reproducir con dos SID.
 
+### Decisiones aprobadas de BASIC
+
+Estas reglas rigen el dialecto predeterminado de CMD-OS BASIC. Solo el dialecto cbm puede generar un PRG autónomo para C128. Con `#dialect cbm` se admiten declaraciones implícitas y `STOP` equivale a `END`.
+
+- **Variables.** Declarar escalares y arreglos con `DIM` antes de leerlos o asignarlos. El tipo se indica por sufijo. Se descarta `DIM … AS tipo`. `A` y `A!` son la misma variable SINGLE. La declaración no exige asignar un valor inicial. Hasta la primera asignación se lee cero o cadena vacía. Usar una variable sin declarar es un error de compilación. Tras borrarla con `CLEAR`, usarla antes de otro `DIM` es un error de ejecución.
+- **Arreglos.** Admitir hasta 255 dimensiones. Repetir `DIM` sobre el mismo arreglo lo redimensiona y descarta sus datos.
+- **Saltos y bloques.** `GOTO`, `GOSUB` e `IF … THEN` usan únicamente etiquetas como destinos de salto en el dialecto cmdos, también cuando se omite la directiva. Rechazar las líneas numeradas. En cbm rechazar las etiquetas y exigir un número de línea como destino de salto, incluso con #target cmdos. Numerar todas las líneas de programa en orden estrictamente creciente, incluidos comentarios y bloques. Solo las directivas y las líneas en blanco quedan sin numerar. Al migrar al dialecto cmdos, revisar los saltos y sustituir los números por etiquetas descriptivas. Cada etiqueta ocupa una línea propia para distinguirla del separador de instrucciones `:`. Tras `IF … THEN`, el bloque puede comenzar con `BEGIN` en la línea siguiente y se cierra con `BEND`. `EXIT` sale del ciclo más interno entre `FOR … NEXT`, `WHILE … WEND` y `DO … LOOP`.
+- **Pausa y fin.** `SLEEP` recibe segundos. Terminar con `END`. Se descartan `STOP` y todas las formas de `WAIT` en el dialecto predeterminado.
+- **Ejecución desde BASIC.** `RUN` exige un archivo `.prg` y lo inicia desde el principio con datos nuevos. No admite ejecución sin argumentos, números de línea ni etiquetas como destino. Mantener `RUN64` y `RUN128` como comandos independientes del intérprete, fuera del lenguaje BASIC. Cuando se implemente el manejo de archivos abiertos, `CHAIN` podrá conservarlos y `RUN` no. Tanto `CHAIN` como el manejo de archivos abiertos siguen pendientes.
+- **Disco.** Usar `DIRECTORY` para listar y `DIRECTORY D$()` para redimensionar el arreglo de cadenas declarado y guardar una fila por entrada del directorio. Se descartan `CATALOG` y `CMD`. Se posponen `BLOAD` y `BSAVE`.
+- **Pantalla.** El sexto parámetro de `WINDOW` controla el marco. Si está activo, dibujar primero el marco en las coordenadas solicitadas y delimitar después la escritura en su interior. Mantener `REVERSE`, `UNDERLINE` y `BLINK`.
+- **Depuración y hardware.** Se descartan `TRON`, `TROFF`, `BANK`, `POKE`, `SYS` y `RREG` para la ejecución normal en CMD-OS. La compatibilidad de `POKE` en el destino autónomo C128 se mantiene por separado.
+
 ### Compilador y ejecutor de BASIC
 
 Un prefijo como `A:` en `A:COMPOSE musica` selecciona la unidad del ejecutable y conserva la unidad activa para sus argumentos. `RUN` reconoce la cabecera completa de p-code y delega la ejecución a `BASRUN` del disco del sistema. En `RUN nombre` la extensión `.cmd` tiene prioridad y `.prg` sirve como alternativa.
 
-EDIT es el único editor. Con un archivo SEQ .bas habilita el menú Basic. Ctrl+B guarda los cambios y encadena BASCOMP. BASCOMP lee por bloques hasta 27,5 KiB normalizados. Recompilar los PRG anteriores. Sin directiva de dialecto, DIM obligatorio para escalares y arreglos. Sin sufijo equivale a ! (SINGLE). DIM inicializa en cero o cadena vacía. CLEAR invalida hasta otro DIM. Las etiquetas van solas. EXIT sale del ciclo más interno. Probar con tools/test-basic.c en sim65. Ver doc/basic-aprobado.md y las aclaraciones de Oscar en doc/basic-es.md.
+EDIT es el único editor. Con un archivo SEQ .bas habilita el menú Basic. Ctrl+B guarda los cambios y encadena BASCOMP. BASCOMP lee por bloques hasta 27,5 KiB normalizados. Recompilar los PRG anteriores. Sin directiva de dialecto, DIM obligatorio para escalares y arreglos. Sin sufijo equivale a ! (SINGLE). DIM inicializa en cero o cadena vacía. CLEAR invalida hasta otro DIM. Las etiquetas van solas. EXIT sale del ciclo más interno. Probar con tools/test-basic.c en sim65. Consultar las decisiones aprobadas de BASIC en esta guía y el manual doc/basic-es.md.
 
 Ejecuta `BASIMP` para elegir un PRG tokenizado o escribe `BASIMP B:juego.prg`. Desde un archivo .bas en EDIT, abre F7 → Basic → Import BASIC. Enter identifica BASIC 2.0 en $0801 y BASIC 7.0 en $1C01. Pulsa 2 o 7 para elegir manualmente. F1 cambia la unidad de destino. Enter guarda una copia como juego-0.bas y la abre en EDIT. El importador conserva el PRG y busca un sufijo libre de 0 a 9. Esc cancela.
 
 Revisa los avisos. Los datos binarios posteriores al programa no se importan. Las palabras reconocidas se conservan aunque el compilador todavía no las admita. Revisa los marcadores [token:n] y las llamadas a código máquina antes de ejecutar.
 
-Ctrl+B compila. Ctrl+E compila y ejecuta según el destino. Sin #target, CMD-OS usa BASRUN en 80 columnas y vuelve al editor. #target c128 y #target c64 crean PRG autónomos de 40 columnas con su propio motor. Para ejecutarlos desde CMD-OS, guarda el PRG en una unidad IEC y usa RUN128 o RUN64. El inicio nativo abandona CMD-OS. Revisa las sesiones suspendidas antes de continuar.
+Los archivos .bas se editan directamente en EDIT. Al importar un PRG tokenizado, BASIMP distingue los formatos BASIC 2.0 y 7.0 y escribe `#dialect cbm` y `#target c128`. El destino predeterminado de cbm es C128 autónomo. Ctrl+B genera un PRG autónomo de 40 columnas. Ctrl+E compila y lo inicia desde IEC mediante RUN128, saliendo de CMD-OS. Para ejecutar el programa en BASRUN a 80 columnas, cambia la directiva a `#target cmdos` y adapta los accesos al hardware. El dialecto cmdos solo admite este último destino.
 
-El máximo de p-code v2 es 19.712 bytes (19,25 KiB), incluido el encabezado. El código y los datos comparten 21,5 KiB en BASRUN, 22 KiB en C128 y 27 KiB en C64. Al máximo quedan respectivamente 2,25, 2,75 y 7,75 KiB para datos. En BASRUN, las filas guardadas por DIRECTORY también consumen ese espacio. Si faltan datos disponibles, reduce las dimensiones de los arreglos o el tamaño del programa.
+El máximo de p-code v2 es 19.712 bytes (19,25 KiB), incluido el encabezado. El código y los datos comparten 21,5 KiB en BASRUN y 22 KiB en C128 autónomo. Al máximo quedan respectivamente 2,25 y 2,75 KiB para datos. En BASRUN, las filas guardadas por DIRECTORY también consumen ese espacio. Si faltan datos disponibles, reduce las dimensiones de los arreglos o el tamaño del programa.
 
-Mantener basimp.cmd, bascomp.cmd, basrun.cmd, bas64.lib y bas128.lib junto con EDIT y los dos lanzadores nativos en la raíz del sistema. BASCOMP valida tamaño y suma de las bibliotecas. Regenerar todo con build.cmd. La vía rápida de basic-fast.s usa la pila de expresiones vacía para bucles FOR de sumas y restas enteras exactas. Al perder precisión, reanudar en la operación pendiente. Probar tools/test-basic.c, tools/test-basic-import.c y tools/test-basic-fast.c en sim65. VICE ejecutó 19.712 bytes en los tres destinos. Los microbenchmarks de 1.000 vueltas midieron entre 9,2× y 13,5× frente al BASIC de ROM. La meta de 2–3× para programas completos sigue pendiente.
+Mantener basimp.cmd, bascomp.cmd, basrun.cmd, bas128.lib junto con EDIT y los dos lanzadores nativos en la raíz del sistema. BASCOMP valida tamaño y suma de la biblioteca. Regenerar todo con build.cmd. La vía rápida de basic-fast.s usa la pila de expresiones vacía para bucles FOR de sumas y restas enteras exactas. Al perder precisión, reanudar en la operación pendiente. Probar tools/test-basic.c, tools/test-basic-import.c y tools/test-basic-fast.c en sim65. VICE ejecutó 19.712 bytes en ambos destinos C128. Los microbenchmarks de 1.000 vueltas midieron entre 9,2× y 13,5× frente al BASIC de ROM. La meta de 2–3× para programas completos sigue pendiente.
 
-Pendientes de BASIC. Optimizar el motor y mantener benchmarks reproducibles. Completar BASIC 2.0, migrar programas reales, ampliar BASIC 7.0 y mejorar EDIT. Evaluar compilación por bloques, RAM bajo ROM y ambos bancos nativos antes de ofrecer overlays con estado compartido. El modelo de memoria auxiliar sigue pendiente de aprobación.
+BASIC, 31 de diciembre de 2026. LEN y ASC leen bytes PETSCII. CHR$ representa un byte mediante referencias $5000–$50FF, separadas del p-code y de DIRECTORY. Mantener sincronizados los desplazamientos de basic-fast.s y basic_scratch.fast. Los metadatos del FOR rápido solo ocupan la pila de expresiones mientras está vacía. Las tres pruebas sim65 pasaron, incluidos los 256 valores PETSCII. VICE confirmó las tres funciones con BASRUN. Los PRG de prueba construidos con el mismo p-code y bas128.lib dieron los mismos resultados en x128 (VIC-II). Antes de ampliar las funciones de cadenas, BASRUN terminó en $BFF4, con 12 bytes de margen.
+
+LEFT$, RIGHT$, MID$, STR$ y VAL funcionan en ambos destinos C128. Los resultados de varios bytes usan bloques reutilizables desde el comienzo de los datos ($9000 y superiores son referencias internas, no direcciones físicas). La pila y las variables conservan las referencias vivas. CLEAR ALL reinicia esa zona. No se usa RAM auxiliar. build.ps1 ejecuta tools/basic-outline.ps1 para compartir secuencias repetidas de cc65. Con esta compilación BASRUN termina en $BCE3, con 797 bytes libres antes de $C000. Se mantienen los límites de código y datos. Ejecutar tools/test-basic.ps1 desde PowerShell con cc65, cl65 y sim65 en PATH. La prueba de migración compila BASIC 2.0 y 7.0 para ambos destinos. VICE x128 mostró 128 al ejecutar el ejemplo importado desde $0801 con BASRUN y como PRG autónomo. En VICE se comparó el mismo p-code en BASRUN y en PRG de prueba con bas128.lib, incluyendo 200 asignaciones de STR$. BASCOMP usa una sola clase de destino por dialecto y conserva los 16 bits del número de línea. El compilador para los dos destinos de C128 deja 1.287 bytes de margen. Ejecutar tools/test-basic.ps1 -Benchmark para repetir los ensayos de sim65 de la hoja de ruta. Falta comparar programas completos con el BASIC de ROM.
+
+[Hoja de ruta de BASIC](doc/basic-roadmap-es.md). Optimizar el motor y mantener benchmarks reproducibles. Completar BASIC 2.0, migrar programas reales, ampliar BASIC 7.0 y mejorar EDIT. Evaluar compilación por bloques, RAM bajo ROM y ambos bancos nativos antes de ofrecer overlays con estado compartido. El modelo de memoria auxiliar sigue pendiente de aprobación.
 
 Los tres CMDP se ejecutan por separado en el banco 1. El kernel conserva el gestor activo. EDIT vuelve a abrir el fuente y restaura el cursor o lo lleva al error. No requiere expansión. El historial de deshacer se reinicia. Conservar circuit.bas y sky-arc.bas. Ver [manual](doc/basic-es.md).
 

@@ -341,9 +341,9 @@ Ejecuta `BASIMP` para elegir un PRG tokenizado o escribe `BASIMP B:juego.prg`. D
 
 Revisa los avisos. Los datos binarios posteriores al programa no se importan. Las palabras reconocidas se conservan aunque el compilador todavía no las admita. Revisa los marcadores [token:n] y las llamadas a código máquina antes de ejecutar.
 
-Ctrl+B compila. Ctrl+E compila y ejecuta según el destino. Sin #target, CMD-OS usa BASRUN en 80 columnas y vuelve al editor. #target c128 y #target c64 crean PRG autónomos de 40 columnas con su propio motor. Para ejecutarlos desde CMD-OS, guarda el PRG en una unidad IEC y usa RUN128 o RUN64. El inicio nativo abandona CMD-OS. Revisa las sesiones suspendidas antes de continuar.
+Los archivos .bas se editan directamente en EDIT. Al importar un PRG tokenizado, BASIMP distingue los formatos BASIC 2.0 y 7.0 y escribe `#dialect cbm` y `#target c128`. El destino predeterminado de cbm es C128 autónomo. Ctrl+B genera un PRG autónomo de 40 columnas. Ctrl+E compila y lo inicia desde IEC mediante RUN128, saliendo de CMD-OS. Para ejecutar el programa en BASRUN a 80 columnas, cambia la directiva a `#target cmdos` y adapta los accesos al hardware. El dialecto cmdos solo admite este último destino.
 
-El máximo de p-code v2 es 19.712 bytes (19,25 KiB), incluido el encabezado. El código y los datos comparten 21,5 KiB en BASRUN, 22 KiB en C128 y 27 KiB en C64. Al máximo quedan respectivamente 2,25, 2,75 y 7,75 KiB para datos. En BASRUN, las filas guardadas por DIRECTORY también consumen ese espacio. Si faltan datos disponibles, reduce las dimensiones de los arreglos o el tamaño del programa.
+El máximo de p-code v2 es 19.712 bytes (19,25 KiB), incluido el encabezado. El código y los datos comparten 21,5 KiB en BASRUN y 22 KiB en C128 autónomo. Al máximo quedan respectivamente 2,25 y 2,75 KiB para datos. En BASRUN, las filas guardadas por DIRECTORY también consumen ese espacio. Si faltan datos disponibles, reduce las dimensiones de los arreglos o el tamaño del programa.
 
 ## Escuchar con PLAY
 
@@ -568,7 +568,7 @@ Comienza con la comprobación más sencilla. Anota el error exacto, la unidad ac
 
 - **03   DOS** — Lee el estado con DOS B:. Comprueba el espacio libre, la protección contra escritura y el nombre de destino.
 
-- **04   Basic** — ¿Falta el menú? Guarda el código con extensión .bas. Mantén EDIT, BASIMP, BASCOMP, BASRUN, bas64.lib y bas128.lib en la raíz del sistema.
+- **04   Basic** — ¿Falta el menú? Guarda el código con extensión .bas. Mantén EDIT, BASIMP, BASCOMP, BASRUN, bas128.lib en la raíz del sistema.
 
 - **05   M:** — Si VER no detecta expansión, usa un disco. FORMAT no puede agregar hardware ausente.
 

@@ -107,10 +107,6 @@ execute_file:
             }
             basic_vm_message(FILE_ERROR);
             basic_vm_wait();
-        } else if (basic_run_op) {
-            strcpy((char*)KRNL_REQUEST.data + KRNL_SHELL_ARGUMENT_OFFSET,basic_run_arg);
-            basic_next(basic_run_op == BC_RUN64 ? "run64.cmd" : "run128.cmd");
-            return 0;
         }
     }
     if (flow.tag) {
