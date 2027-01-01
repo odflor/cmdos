@@ -299,8 +299,8 @@ _bank1_gate_size = * - _krnl_bank1_gate
 .import _cmdos_shell_start
 .export _ui_valid, _ui_checks, _ui_sizes
 .rodata
-_ui_sizes:  .word 0,0
-_ui_checks: .word 0,0
+_ui_sizes:  .word 0,0,0
+_ui_checks: .word 0,0,0
 .code
 _ui_valid:
         asl a
@@ -345,4 +345,45 @@ _ui_valid:
         lda #1
         rts
 @bad:   lda #0
+        rts
+
+; Exchange the first 45 pages of the manager with private Bank 0 RAM.
+; A second exchange restores the manager even after a short IEC load.
+; Only mask IRQs during a single page. Never touch I/O or MMU registers
+; through a buffer pointer. Both software stacks lie beyond this range.
+.export _viewer_exchange
+_viewer_exchange:
+        lda #<_cmdos_shell_start
+        sta ptr1
+        lda #>_cmdos_shell_start
+        sta ptr1+1
+        lda #0
+        sta ptr2
+        lda #$c2
+        sta ptr2+1
+@page:  php
+        sei
+        lda #MMU_CFG_RAM0
+        sta MMU_CR
+        ldy #0
+@swap:  lda (ptr1),y
+        tax
+        lda (ptr2),y
+        sta (ptr1),y
+        txa
+        sta (ptr2),y
+        iny
+        bne @swap
+        lda #MMU_CFG_CC65
+        sta MMU_CR
+        plp
+        inc ptr1+1
+        inc ptr2+1
+        lda ptr2+1
+        cmp #$d0
+        bne :+
+        lda #$e0
+        sta ptr2+1
+:       cmp #$ff
+        bne @page
         rts

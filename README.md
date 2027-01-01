@@ -24,7 +24,7 @@ Command-OS includes the NAVI file manager, a command shell with batch files, one
 
 ## 2. User guide
 
-In VICE, mount `build/cmd-os.d71` on the 1571 at device 8 and use the 80-column display. The project launcher sets both up for you. At the prompt, type `HELP` or press the physical **HELP** key. The guide has seven pages covering the console, files, programs and batches, EDIT, BASCOMP and BASRUN, COMPOSE and PLAY, and Expanded Memory. Enter advances and Esc returns to the shell. Keep the boot image mounted at device 8 so the kernel can load the shell and system commands.
+In VICE, mount `build/cmd-os.d71` on the 1571 at device 8 and use the 80-column display. The project launcher sets both up for you. At the prompt, type `HELP` or press the physical **HELP** key. HELP opens `cmd-os.hlp`. Press F6 for the index or Esc to return. Keep the boot image mounted at device 8 so the kernel can load the shell and system commands.
 
 | Command | What it does |
 | --- | --- |
@@ -42,6 +42,14 @@ In VICE, mount `build/cmd-os.d71` on the 1571 at device 8 and use the 80-column 
 | `CLS` | Clears the screen and returns to the prompt. |
 | **F3** | Recalls the last shell command for editing. |
 | `EXIT` | Tells you when you can switch the machine off. If sessions are suspended, it lists them and asks for confirmation. |
+
+### Online help and SEQ viewer
+
+Try `HELP`, `HELP EDIT`, `HELP BASIC WINDOW` or `HELP B:"my guide.hlp"`. HELP adds .hlp if omitted. A bare name searches the current folder before the system root. Press HELP inside NAVI, EDIT or COMPOSE without closing your work. In NAVI use F3 to read a SEQ, Enter to open a .hlp guide and F4 to edit it.
+
+Use Up/Down to scroll, Ctrl+U/D to change pages, F2/F4 for beginning/end and Ctrl+L for a display row. Ctrl+F finds and Ctrl+G continues. F7 opens menus. In guides Tab selects links, Enter opens them and Left goes back. Esc or Ctrl+W closes the viewer. See `HELP VIEWER` for writing guides in EDIT.
+
+Keep `viewer.ovl`, `help.cmd` and the `.hlp` files at the system root. The viewer loads temporarily into Bank 0. It runs without expansion and can cache `viewer.cch` on M:.
 
 ### NAVI file manager
 
@@ -150,7 +158,7 @@ In NAVI press Enter on a SEQ .bat file to run it in SHELL. F3 views it and F4 ed
 `EDIT` opens a blank document. `EDIT notes` opens `notes.txt` on the active drive. The editor adds `.txt` when you omit the extension and keeps any extension you provide. If the file does not exist, the editor starts a blank document and suggests that name when you save. It supports SEQ documents of up to 27.5 KiB on IEC drives or `M:`.
 
 - **F1** opens the file dialog. In Open and Save, **F1** cycles through available drives. **Tab** switches between the filename and the list. **F2** creates a folder on supported drives. Enter on an empty name opens the list. Select a `/folder` with the arrows and press **Enter** to open it. **Left** goes up one level or exits a mounted image. Press **Tab** to type a new name in the selected folder. **Esc** cancels.
-- **F3** saves. **F7** opens the File, Edit, and Help menus. **HELP** or **Help → Help** opens a yellow help window. **Help → About** shows the program name and the credit “Made by Crazy Retro Boy”.
+- **F3** saves. **F7** opens the File, Edit, and Help menus. **HELP** or **Help → Help** opens edit.hlp or basic.hlp for the current document. In a .bas file place the cursor on a keyword such as PRINT to look it up. **Help → About** shows the program name and the credit “Made by Crazy Retro Boy”.
 - **F2/F4** move to the start/end of the document. **F6/F8** move to the start/end of the current screen line. **Ctrl+U/Ctrl+D** move up/down a page and are also available in **F7 → Edit**. **Tab** inserts four spaces.
 - **Ctrl+F** finds and selects the next exact match from the cursor. **Ctrl+R** replaces one match. Enter up to 40 characters in each field. Leave the replacement empty to delete the match. **Esc** cancels a prompt.
 - **Ctrl+G** continues the last Find or Replace from the cursor, one match at a time. Searches are case-sensitive and stop at the end. Press **F2** and then **Ctrl+G** to restart at the beginning.
@@ -169,7 +177,7 @@ With `M:` mounted, press **Alt+Tab** from EDIT, COMPOSE, or the shell to open **
 
 The kernel starts at `$1400` in **Bank 0**. The separate `shell` binary shares stateless cc65 routines with the kernel. Always install `boot`, `kernel`, `shell` and `navi` from the same build. Startup checks their build identifiers. The shell parses commands and requests services through ABI 1. The kernel keeps the active drive and the last exit code. `src/apps/` contains the shell and applications. `src/kernel/` contains the service dispatcher, console, file services, and session manager.
 
-- **Application loading.** Bank 0 keeps the active manager resident in a 17.125 KiB window after the kernel BSS. Bank 1 provides 44 KiB at `$1000–$BFFF`. Each CMDP divides its window among code, data, and stack and declares its total RAM requirement and on-disk payload size in its v1 header.
+- **Application loading.** Bank 0 keeps the active manager resident in a 16.75 KiB window after the kernel BSS. Bank 1 provides 44 KiB at `$1000–$BFFF`. Each CMDP divides its window among code, data, and stack and declares its total RAM requirement and on-disk payload size in its v1 header.
 - **ABI 1.** CMDPs call services through a gateway at `$0E00` and a mailbox at `$0F70` with a 128-byte buffer. The gateway saves the Bank 1 context, switches the MMU map to service the call, and restores the application's map. See the [C interface](src/kernel/cmdosk-abi.h).
 - **Menus.** EDIT has a single Edit menu, with separate groups for line and document navigation, paging, selection and clipboard operations, and deletion. Applications can send definitions of up to 1024 bytes in chunks of up to 128 bytes.
 - **Disk I/O.** The kernel provides two concurrent channels shared by IEC and expanded memory. An open operation returns a handle for reads, writes, and close. `EDIT` uses the mailbox, and `COPY` uses the same file services inside the kernel. `CHKDSK` runs in Bank 1 and writes filesystem repairs. On IEC drives, DOS validation can discard improperly closed files. On `M:`, a damaged chain may require shortening the file to the blocks that can be recovered.

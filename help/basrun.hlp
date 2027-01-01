@@ -1,0 +1,14 @@
+# BASRUN   -   Run CMD-OS BASIC p-code
+
+    basrun circuit.prg
+You can also type circuit.prg or just circuit if no batch or CMD file
+has priority. BASRUN checks the program header and runs in 80 columns.
+Press Enter or Esc when the final message appears to return.
+
+## Troubleshooting
+Use BASCOMP to rebuild an older PRG. Native machine code and standalone
+BASIC programs require RUN128 or RUN64 as appropriate. If a program
+runs out of memory, shorten it or reduce array dimensions. Code and
+data share 21.5 KiB. DIRECTORY results also use this area.
+[Compiler](bascomp)
+[Language guide](basic)

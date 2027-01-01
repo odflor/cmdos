@@ -105,12 +105,16 @@ enum cmdosk_operation {
     KRNL_AUX_WRITE      = 0x56,
     KRNL_CLIP_READ      = 0x57,
     KRNL_CLIP_WRITE     = 0x58,
+    /* Synchronous viewer. style 0 literal SEQ, 1 literal HLP, 2 system HLP,
+     * 3 HELP arguments, 4 BASIC keyword. y = device, data = NUL-terminated text.
+     * Repaint on return. No open files or live Bank 0 AUX data allowed. */
+    KRNL_VIEW            = 0x59,
     KRNL_ARGS            = 0x60
 };
 /* AUX: x/y = little-endian address, style = bank (0 or 1).
  * Accessible ranges are $C000-$CFFF and $E000-$FEFF. Bank 0's first
- * 512 bytes are reserved for the clipboard. Bank 0 $E000-$F0EE is
- * temporary shell storage between applications. Transfers use data and count
+ * 512 bytes are reserved for the clipboard. Other Bank 0 AUX bytes are
+ * scratch, overwritten by VIEW and shell wildcard operations. Transfers use data and count
  * (1..128); result is 1 on success. No pointers cross the gate.
  * CLIP: x/y = offset. Read with count 0 returns length in x/y.
  * Reads return actual count, including 0 at EOF. Write at offset 0

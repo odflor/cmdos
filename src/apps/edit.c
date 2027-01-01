@@ -459,28 +459,34 @@ static void search(unsigned char action)
     status = "Replaced";
 }
 
+/* The gap is the cursor. Pass the word, never a pointer into Bank 1. */
+static unsigned char word_letter(unsigned int offset)
+{
+    unsigned char c=byte_at(offset)&127;
+    return c>=65 && c<=90;
+}
+
 static void show_help(unsigned char about)
 {
-    static const char* const lines[] = {
-        " F1 Open F3 Save F7 Menu Ctrl+W Exit",
-        " F2/4 Doc  F6/8 Line  Ctrl+U/D Page",
-        " F5 Mark  Ctrl+C/X/V Copy/Cut/Paste",
-        " Ctrl+F Find  +R Replace  +G Continue  +Z Undo",
-        " .bas: Basic > Import  Ctrl+B Compile  Ctrl+E Run",
-        " Ctrl+Y Sessions   Tab 4 spaces"
-    };
-    unsigned char row;
-
     if (about) {
         popup(" EDIT - Command-OS", TXT_ABOUT_CREDIT, TXT_RETURN_KEY, 0);
+        key();
     } else {
-        krnl_tui_box(10, 5, 60, 13, TXT_EDIT_HELP_TITLE, TXT_RETURN_KEY);
-        for (row = 0; row < sizeof(lines) / sizeof(lines[0]); ++row) {
-            draw(11, row + 7, 58, KRNL_TUI_POPUP, lines[row]);
+        unsigned int start=head, end=length();
+        unsigned char i=0;
+        if (basic) {
+            while (start && head-start<16 && word_letter(start-1)) --start;
+            while (start<end && i<16 && word_letter(start))
+                KRNL_REQUEST.data[i++]=byte_at(start++);
+            KRNL_REQUEST.data[i]=0;
+            KRNL_REQUEST.style=4;
+        } else {
+            strcpy((char*)KRNL_REQUEST.data,"edit.hlp");
+            KRNL_REQUEST.style=2;
         }
+        call(KRNL_VIEW);
         invalidate_screen();
     }
-    key();
 }
 
 static unsigned char discard(void)

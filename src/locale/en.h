@@ -151,7 +151,6 @@
 #define TXT_EDIT_DIRTY "* Modified   "
 #define TXT_EDIT_SELECTED " bytes   Selection active"
 #define TXT_ABOUT_CREDIT " Made by Crazy Retro Boy"
-#define TXT_EDIT_HELP_TITLE " EDIT Help"
 #define TXT_EDIT_UNSAVED " UNSAVED CHANGES"
 #define TXT_EDIT_DISCARD " Discard changes? (Y/N)"
 #define TXT_EDIT_BAD_NAME "Invalid filename"
@@ -222,6 +221,5 @@
                          TXT_EDIT_MENU_PAGES "\0Extend Ctrl+I\0Shorten Ctrl+K\0"
 #define TXT_MUS_GRID_FULL "No space to extend the voice"
 #define TXT_MUS_ABOUT " COMPOSE - Command-OS"
-#define TXT_MUS_HELP "F5 Play; Z-M notes; <> oct; +/- BPM"
 
 #endif

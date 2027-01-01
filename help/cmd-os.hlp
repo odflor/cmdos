@@ -1,0 +1,93 @@
+# CMD-OS   -   Getting started
+
+Type a command at the prompt and press Enter. Use F3 to recall it.
+Try DIR first to see what is on your disk. F6 opens the topic index.
+
+## Using this guide
+Press Tab to select a green link and Enter to follow it. Left returns.
+Use Ctrl+U and Ctrl+D to turn pages. Esc returns to your work.
+    help edit
+    help basic for
+    help b:"my guide.hlp"
+
+[How to read and write help files](viewer)
+[Manage files with NAVI](navi)
+[Write a document in EDIT](edit)
+[Program in CMD-OS BASIC](basic)
+[Compose a song](compose)
+[Listen with PLAY](play)
+[Check a disk](chkdsk)
+[Read the memory map](mem)
+
+## DIR - see your files
+    dir b:*.txt /p
+The drive letter selects a device for this command only. A: through D:
+are IEC 8 through 11. M: is expanded memory. Type B: alone to switch.
+Use /B for names only, /W for columns and /P to pause after each page.
+An asterisk matches any number of characters. A ? matches one.
+Names can use 16 PETSCII characters including the extension. Quote
+spaces, underscores and special characters after the drive prefix.
+
+## COPY - keep a spare copy
+    copy a:notes.txt b:
+    copy b:"my notes.txt" m:spare.txt
+Use a drive alone to keep the original name. An existing file is safe.
+COPY accepts PRG, SEQ and USR. To copy to another folder on the same
+device, make an intermediate copy on another drive first.
+
+## REN and DEL - rename and delete
+    ren b:spare.txt saved.txt
+    del b:*.bak /p
+REN changes names in one directory. DEL shows each result. Use /P for
+a separate confirmation per file. ERASE and RENAME are aliases.
+**Make a backup before deleting. There is no trash folder.**
+
+## CD - folders and images
+    cd b:/music
+    cd /d b:"my songs"
+    cd disk.d64
+    cd ..
+Each IEC drive remembers its current folder. CD /D also switches drives.
+A leading slash starts at the root. B:. means the current folder on B:.
+Use CD .. or Left at an empty prompt to leave a folder or a disk image.
+Mounted images and M: have a single directory. CD / goes to the root.
+
+## DOS - talk to a drive
+    dos b:
+    dos b: "CD:my docs"
+With no command DOS reads drive status. Otherwise it sends the command
+to channel 15. STATUS shows the numeric result. Use CD for navigation
+so CMD-OS can keep track of your location.
+
+## RUN - start a program
+Type the name with or without RUN. The search order is BAT, CMD, PRG,
+first here and then in the system root. A drive prefix limits the search.
+    a:compose b:demo
+    run circuit.prg
+CMD-OS BASIC programs use BASRUN. RUN64 and RUN128 leave CMD-OS for
+native PRGs. These require IEC. Use quotes for names with spaces.
+    run64 b:"my game.prg"
+Use the 40-column output in C64 mode.
+
+## Batch files
+Save a SEQ document with a .bat extension in EDIT. Try these lines:
+    echo Checking the disk
+    dir /w
+    pause
+Run the file by name. Use REM, GOTO, IF, CALL, SHIFT and %0 to %9.
+Lines hold 79 characters. You can nest up to three batches. Interactive
+editors are skipped. VER, CHKDSK, PLAY, RUN64 and RUN128 are supported.
+
+## FORMAT M: - expanded memory
+A supported REU or GeoRAM provides storage for files and sessions.
+    format m:
+    dir m:
+Only format an empty expansion or one you have backed up. /F allows
+reformatting a mounted volume. **Formatting erases files and sessions.**
+Use Ctrl+Y or Alt+Tab in EDIT or COMPOSE to suspend your work. Choose
+Shell or NAVI. Select the saved session to resume, or Discard to remove it.
+
+## Console
+CLS clears the screen. VER shows the release. MEM shows each RAM bank.
+STATUS reports the last return code. EXIT checks for suspended work
+before you turn off the machine. Keep the system disk available.

@@ -1,0 +1,27 @@
+# The text viewer
+
+Open a SEQ file in NAVI with F3. F4 edits the same file. HELP reads
+a SEQ document as a guide. A .hlp opens as a guide in NAVI too.
+
+## Reading
+Up and Down scroll by one display row. Ctrl+U and Ctrl+D move a page.
+Space and Enter advance. Enter at the end closes the guide.
+F2 or Home returns to the start. F4 reads to the end. Ctrl+L jumps
+to a display row. Long lines wrap at column 80.
+Ctrl+F searches from the top row. Ctrl+G continues on a later row.
+F7 opens the menus. Esc or Ctrl+W closes the viewer.
+Older rows may require rereading a sequential file from the beginning.
+
+## Help links
+F6 lists headings. Use arrows and Enter. Space lists more headings.
+Tab selects the next link on screen. Enter follows it. Left goes back.
+Keep linked guides in the same directory. Up to five visits are saved.
+
+## Writing a guide
+Type EDIT notes.hlp. Begin a title with # and a section with ##.
+Use four spaces before examples. Put ** around an important phrase.
+Put one link on a line by itself, like the example below without indent.
+    [Open the editor manual](edit)
+Use a base name of at most twelve characters inside the parentheses.
+Save with F3. Try HELP notes or HELP notes section from the prompt.
+[Main guide](cmd-os)

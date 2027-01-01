@@ -447,9 +447,16 @@ int main(void)
             order = row = track = dirty = foreign = legacy_preview = 0;
             message = TXT_MUS_NEW;
         } else if (action == ACTION_HELP || action == ACTION_ABOUT || value == 0x84) {
-            popup(TXT_MUS_ABOUT, action == ACTION_ABOUT ? TXT_ABOUT_CREDIT : TXT_MUS_HELP,
-                  TXT_RETURN_KEY, 0);
-            key();
+            if (action == ACTION_ABOUT) {
+                popup(TXT_MUS_ABOUT, TXT_ABOUT_CREDIT, TXT_RETURN_KEY, 0);
+                key();
+            } else {
+                strcpy((char*)KRNL_REQUEST.data,"compose.hlp");
+                KRNL_REQUEST.style=2;
+                KRNL_REQUEST.operation=KRNL_VIEW;
+                ((void (*)(void))0x0e00)();
+                quick=0;
+            }
         } else if (action >= CH_F1 || action == KEY_EXTEND_NOTE || action == KEY_SHORTEN_NOTE ||
                    action == KEY_PAGE_UP || action == KEY_PAGE_DOWN) value = action;
         else if (action == ACTION_SAVE_AS) save_document(1);

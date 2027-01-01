@@ -295,9 +295,9 @@ static unsigned char program_exists(char* name, unsigned char fold_prg)
 static unsigned char chain_pending;
 
 /* Patched by the linker script after both overlays have been linked. */
-extern const unsigned int ui_sizes[2];
+extern const unsigned int ui_sizes[3];
 extern unsigned char __fastcall__ ui_valid(unsigned char index);
-static const char* const cache_names[] = {"shell.cch","navi.cch"};
+static const char* const cache_names[] = {"shell.cch","navi.cch","viewer.cch"};
 
 static void cache_ui(unsigned char index)
 {
@@ -310,6 +310,7 @@ static void cache_ui(unsigned char index)
 
 static void switch_ui(unsigned char index)
 {
+    unsigned char prefix[5];
     unsigned char slot;
     unsigned size;
 retry:
@@ -326,15 +327,22 @@ retry:
     program_drive=SYSTEM_DEVICE;
     system_root=system_cd;
     for (;;) {
-        if (!open_program(index ? "navi" : "shell")) {
-            if (read_program(shell_name,5)==5 && shell_name[0]==CMDOS_LANGUAGE_ID &&
-                !memcmp(shell_name+1,&build_tag,4) &&
+        if (!open_program(index==2 ? "viewer.ovl" : index ? "navi" : "shell")) {
+            if (read_program(prefix,5)==5 && prefix[0]==CMDOS_LANGUAGE_ID &&
+                !memcmp(prefix+1,&build_tag,4) &&
                 read_program(cmdos_shell_start,size)==size && ui_valid(index)) {
                 close_program();
                 cache_ui(index);
                 break;
             }
             close_program();
+        }
+        if (index==2) {
+            krnl_tui_reset();
+            cputs("Check viewer.ovl - press a key");
+            cgetc();
+            KRNL_REQUEST.result=0;
+            return;
         }
         cputs(TXT_INSERT_DISK);
         if (cgetc()==CH_ESC) {
@@ -343,6 +351,10 @@ retry:
         }
     }
 installed:
+    if (index==2) {
+        ((void (*)(void))cmdos_shell_start)();
+        return;
+    }
     navi_active=index;
     if (!index) NAVI_BATCH_RETURN=batch_depth;
     krnl_tui_reset();
@@ -432,10 +444,31 @@ static void shell_batch_service(void)
     KRNL_REQUEST.result = 1;
 }
 
+extern void viewer_exchange(void);
+
+static void view_document(void)
+{
+    unsigned char active=shell_active,drive=program_drive,root=system_root;
+    if (krnl_disk_busy()) return;
+    shell_active=1; /* Block session switching while manager code is absent. */
+    KRNL_REQUEST.data[KRNL_BUFFER_SIZE-1]=0;
+    viewer_exchange();
+    switch_ui(2);
+    viewer_exchange();
+    shell_active=active;
+    program_drive=drive;
+    system_root=root;
+    krnl_tui_reset();
+}
+
 unsigned char krnl_shell_dispatch(void)
 {
     unsigned char device = KRNL_REQUEST.y;
     unsigned int address;
+    if (KRNL_REQUEST.operation==KRNL_VIEW) {
+        view_document();
+        return 1;
+    }
     if (!shell_active) {
         if (KRNL_REQUEST.operation != KRNL_CHAIN) return 0;
         chain_pending = 1;
@@ -514,7 +547,9 @@ void main(void)
     int result;
     void (*shell)(void) = (void (*)(void))cmdos_shell_start;
 
-    while (!CMDOS_BOOT_LOAD_SHELL(&build_tag)) {
+    BootLoader load=CMDOS_BOOT_LOAD_SHELL;
+    BootStatus status=CMDOS_BOOT_STATUS;
+    while (!load(&build_tag)) {
         gotoxy(0, 23);
         cputs(TXT_INSERT_DISK);
         cgetc();
@@ -524,7 +559,7 @@ void main(void)
     vdc_vram_kib = krnl_vdc_vram_kib();
     cputs(vdc_vram_kib == 64 ? "64 KB" : "16 KB");
     cputs(TXT_BOOT_VRAM);
-    result = CMDOS_BOOT_STATUS();
+    result = status();
     reu_detected = (unsigned char)result;
     expanded_hardware = result >> 8;
     if (reu_detected > 1) {

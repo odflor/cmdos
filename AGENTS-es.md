@@ -28,7 +28,7 @@ Usar siempre Oscar Flor <oflor@yahoo.com> como autor y committer de los cambios 
 
 Desde la revisión 1.5.0, CMD-OS se distribuye exclusivamente en inglés. El sistema, las aplicaciones y HELP se mantienen en inglés. Mantener el README (README.md y readme-es.md), el manual de usuario y los lineamientos en inglés y español. Redactar primero los lineamientos en español.
 
-- CC65 convierte a PETSCII los textos de `src/locale/en.h` y `src/locale/help-en.h`.
+- CC65 convierte a PETSCII los textos de `src/locale/en.h`. El build convierte `help/*.hlp` a SEQ PETSCII con CR.
 - `build.ps1` genera `build/cmd-os.d71` y `build/music.d71`. Los lanzadores usan la misma imagen del sistema.
 - Se conserva el identificador de idioma del intérprete y los CMDP. El cargador admite inglés y programas neutrales. Las sesiones requieren una compilación compatible.
 
@@ -105,7 +105,7 @@ En Windows, los lanzadores `build.cmd`, `run-vice.cmd`, `bajar-cambios.cmd` y `s
 | `DIR [unidad:][patrón] [/B] [/W] [/P]` | Lista otra unidad sin seleccionarla y admite filtros. `/B` muestra nombres, `/W` columnas y `/P` pagina. En el listado detallado, IEC y M: comparten columnas de bloques, KiB entre paréntesis y alineados a la derecha, tipo y nombre. IEC calcula 254 bytes útiles por bloque. M: muestra los bloques de 512 bytes asignados y el tamaño real en KiB. |
 | `RUN nombre` o `nombre` | Busca un nombre sin extensión como `.bat`, luego `.cmd` y finalmente `.prg` en la unidad indicada. Un PRG con cabecera de CMD-OS BASIC se ejecuta mediante BASRUN. Los argumentos conservan sus caracteres originales. |
 | `[unidad:]nombre[.cmd\|.prg]` | Los comandos internos tienen prioridad. El prefijo selecciona la unidad del ejecutable y conserva la unidad activa. |
-| `HELP` o tecla HELP | Carga `help.cmd` desde la unidad 8. La aplicación en el banco 1 explica los comandos de la consola. |
+| `HELP [archivo [tema]]` o tecla HELP | Ejecuta help.cmd desde la raíz del sistema. Sin argumentos abre cmd-os.hlp. |
 | `CLS` | Limpia la pantalla y vuelve al prompt en la esquina superior izquierda. |
 | F3 | Recupera la última línea enviada desde el intérprete para editarla antes de pulsar Enter. El historial se conserva al volver de una aplicación. |
 | `VER` | Muestra la versión. |
@@ -172,20 +172,28 @@ BOOT ejecuta `ramprobe` en la dirección del intérprete. El detector comprueba 
 | `$0400–$05F6` | Respaldo del área común en memoria del VIC-II. |
 | `$1300–$13FF` | Ventana para el controlador opcional de M:. |
 | Desde `$1400` hasta el fin de la BSS | Kernel residente. |
-| $7521–$B9A0 | SHELL / NAVI (17.125 KiB, pila de 896 bytes en SHELL o 640 en NAVI) |
-| $B9A1–$B9F0 / $B9F1–$B9FF | Historial / sin asignar |
+| $763C–$B93B | SHELL / NAVI (16.75 KiB, pila de 896 bytes en SHELL o 640 en NAVI) |
+| $B93C–$B98B / $B98C–$B9FF | Historial / sin asignar |
 | $BA00–$BB31 | Tres marcos de lotes |
 | `$BB32–$BC31` | Rutas IEC. |
 | `$BC32–$BC51` | RAM sin asignar. |
-| `$BC52–$BFFF` | Pila de C del kernel. BOOT usa temporalmente parte de la zona y la pila crece desde $C000. La imagen cargable de SHELL debe terminar antes de $B380. |
+| `$BC52–$BFFF` | Pila de C del kernel. BOOT usa temporalmente parte de la zona y la pila crece desde $C000. SHELL puede reutilizar STARTUP y COLD de BOOT. Nunca debe alcanzar _boot_live. |
 | `$C000–$C1FF` | Portapapeles bajo ROM. |
-| `$C200–$CFFF` | RAM auxiliar disponible mediante la MMU. |
-| `$E000–$F0EE` | Coincidencias del intérprete y visor de NAVI bajo ROM. |
-| `$F0EF–$FEFF` | RAM auxiliar disponible mediante la MMU. |
+| `$C200–$CFFF` | Respaldo temporal del administrador. |
+| `$D000–$DFFF` | Caché de 50 filas en RAM bajo E/S, visible solo con la MMU en RAM. |
+| `$E000–$F0EE` | Comodines de SHELL o respaldo del administrador. |
+| `$F0EF–$FEFF` | Respaldo temporal del administrador. |
 
 La compilación lee las etiquetas del kernel para ubicar el detector y el intérprete y generar el mapa de MEM. Para cada CMDP, `__APP_STACK_TOP__` determina la reserva de RAM dentro de `$1000–$BFFF` del banco 1.
 
 MEM limpia la pantalla y muestra el banco 0 con sus totales y la RAM de color. Esc vuelve al gestor activo. Enter limpia la pantalla y muestra el banco 1, la RAM común y la memoria expandida. El intérprete vuelve a mostrar el prompt debajo del segundo mapa.
+
+### Visor compartido en el banco 0
+
+KRNL_VIEW ($59) recibe en data un nombre terminado en cero y en y la unidad. Los modos de style son 0 para SEQ literal, 1 para HLP literal, 2 para la guía en la raíz del sistema 3 para los argumentos de HELP y 4 para una palabra de BASIC bajo el cursor. Cerrar los canales antes de llamar. La aplicación debe redibujar su pantalla al volver. Mantener About en el ejecutable.
+
+El kernel intercambia las primeras 45 páginas de SHELL o NAVI con RAM bajo ROM, verifica viewer.ovl y restaura el administrador incluso si la carga falla. La caché opcional viewer.cch en M: sigue las reglas de SHELL. La RAM auxiliar del banco 0 es temporal. El banco 1 y el portapapeles se conservan. El visor no cambia de sesión. BOOT entrega al kernel los punteros de carga y estado antes de que SHELL reutilice el código de inicio. Comprobar los límites del visor y de BOOT en cada compilación.
+
 
 ### Estado confirmado de M: y memoria
 
@@ -220,7 +228,7 @@ La pila de C usa `$0400` bytes por defecto dentro de la ventana declarada. El sw
 
 La ABI 1 usa un buzón común con un búfer de 128 bytes. El puente guarda la página cero de cc65, cambia al banco 0 y ejecuta el servicio en la pila de C del kernel con IRQ habilitadas. Al volver restaura el contexto y el mapa del CMDP. La ABI ofrece primitivas de consola, teclado, archivos, directorios, memoria expandida, argumentos y solicitudes del intérprete.
 
-La paleta de `src/kernel/cmdosk-abi.h` usa texto cian sobre negro y amarillo para menús y cuadros de diálogo. F7 abre Archivo, Edición y Ayuda. HELP y **Ayuda → Ayuda** muestran los atajos en un recuadro amarillo. **Acerca de** debe mostrar siempre el nombre del programa y debajo «Hecho por Crazy Retro Boy».
+La paleta de `src/kernel/cmdosk-abi.h` usa texto cian sobre negro y amarillo para menús y cuadros de diálogo. F7 abre Archivo, Edición y Ayuda. HELP y **Help → Help** abren la guía SEQ mediante KRNL_VIEW. **Acerca de** debe mostrar siempre el nombre del programa y debajo «Hecho por Crazy Retro Boy».
 
 `VER` muestra el logo del arranque junto a la versión, el equipo, CPU, VDC y VRAM, capacidad de M: y unidad activa. La paleta queda debajo de los datos y el intérprete recupera el cian al terminar. La versión y el logo se definen en `src/runtime/cmdos-branding.h`.
 
@@ -347,7 +355,7 @@ Comprobar el byte 5 del CMDP incluso tras renombrarlo. $02 selecciona banco 1, $
 
 Enlazar ambos gestores con kernel.lbl. Recompilar BOOT, KERNEL, SHELL, NAVI y CMDP juntos. Validar tamaño y suma de control de CCH ($81). Ante fallos cargar desde la unidad del sistema. Proteger los demás tipos de archivo.
 
-Reservar $05F7–$0713 para intercambio, $0714–$0793 para estado de NAVI y $0794–$07F4 para parámetros. NAVI usa $1000–$63FF del banco 1 para 1024 × 21 bytes solo mientras no corre un CMDP. Dos páginas del visor SEQ comparten $E000–$ED1F del banco 0 con los resultados de comodines de SHELL.
+Reservar $05F7–$0713 para intercambio, $0714–$0793 para estado de NAVI y $0794–$07F4 para parámetros. NAVI usa $1000–$63FF del banco 1 para 1024 × 21 bytes solo mientras no corre un CMDP. El visor usa las zonas temporales del banco 0 descritas en el mapa.
 
 Alinear NAME/CMD-OS F7 Menu a la derecha con un espacio final. Usar BASIC para .bas en EDIT. Filter y New folder usan la unidad actual sin selector. Redibujar solo celdas o filas modificadas dentro de una página.
 
@@ -360,7 +368,7 @@ Ejecutar pruebas automáticas de VICE solo en escritorio aislado con `powershell
 
 Enter identifica CMDP y p-code de CMD-OS BASIC por cabecera, independientemente de la extensión. Solo para archivos de tipo PRG sin cabecera reconocida se ofrece Run as con CMDP, BASIC (BASRUN), C64 (RUN64) y C128 (RUN128). Esc cancela. Se conserva el nombre exacto y la unidad. Los lanzadores nativos requieren IEC y salen de CMD-OS. Las carpetas, imágenes y archivos SEQ conservan su comportamiento.
 
-NAVI da prioridad a .mus (PRG o SEQ) y abre PLAY. Enter abre fuentes .bas de tipo SEQ en EDIT, p-code en BASRUN y los demás SEQ en EDIT. F3 abre el visor SEQ. Ctrl+U vuelve a la página anterior incluso desde el final. Ctrl+D, Espacio o Enter avanzan y Esc cierra. El visor guarda dos páginas y relee el archivo para volver más atrás. PLAY comparte la lista de salida SID con COMPOSE. F7 pausa para elegir la dirección o None. Esc cancela la selección. Las teclas 1 a 6 alternan las voces y la marca M indica silencio. El menú y el estado del segundo SID ocupan 2 KiB antes reservados para archivos.
+NAVI da prioridad a .mus (PRG o SEQ) y abre PLAY. Enter abre fuentes .bas de tipo SEQ en EDIT, p-code en BASRUN y los demás SEQ en EDIT. Enter sobre .hlp abre la ayuda. F3 abre el visor SEQ. Ctrl+U vuelve a la página anterior incluso desde el final. Ctrl+D, Espacio o Enter avanzan y Esc cierra. El visor guarda 50 filas y relee el archivo para volver más atrás. PLAY comparte la lista de salida SID con COMPOSE. F7 pausa para elegir la dirección o None. Esc cancela la selección. Las teclas 1 a 6 alternan las voces y la marca M indica silencio. El menú y el estado del segundo SID ocupan 2 KiB antes reservados para archivos.
 
 ### Marcas y operaciones de NAVI
 

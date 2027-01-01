@@ -1,0 +1,33 @@
+# EDIT   -   Text and BASIC sources
+
+## Create a document
+Type EDIT notes. The editor adds .txt when there is no extension.
+Type a few lines. F3 suggests notes.txt. Enter confirms the filename.
+Use File > Save as for a second copy. Ctrl+W leaves EDIT.
+
+## Open and Save
+Press F1 to open. Inside the dialog F1 cycles drives. Enter with the
+name empty shows files. Tab moves between the name and list. Enter
+opens a folder or mounts an image. Left leaves it. F2 makes a folder
+on devices that support it. Esc cancels. Documents can use 27.5 KiB.
+
+## Move and select
+F2 and F4 jump to the start and end. F6 and F8 move along a screen
+line. Ctrl+U and Ctrl+D change pages. Tab inserts four spaces.
+F5 starts a selection. Move to its other end. Ctrl+C copies, Ctrl+X
+cuts and Ctrl+V pastes. The global clipboard holds 512 bytes.
+Esc cancels a selection.
+
+## Search and undo
+Ctrl+F selects an exact match from the cursor. Ctrl+R replaces one.
+Leave the replacement empty to remove the match. Each field holds
+40 characters. Ctrl+G repeats the last operation. F2 starts over.
+Ctrl+Z undoes one edit, including a replacement. Opening a new file
+clears undo. Save a copy before making a series of changes.
+
+## BASIC sources
+Save with a .bas extension to enable the Basic menu. Ctrl+B compiles.
+Press HELP on a keyword to look it up in the BASIC guide.
+Ctrl+E builds and runs. Use Ctrl+Y for sessions when M: is mounted.
+[Learn CMD-OS BASIC](basic)
+[Main guide](cmd-os)

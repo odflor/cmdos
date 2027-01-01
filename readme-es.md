@@ -26,7 +26,7 @@ El intérprete admite archivos por lotes. En el banco 1 se ejecutan EDIT, el edi
 
 En VICE, monta `build/cmd-os.d71` en la 1571 del dispositivo 8 y selecciona la pantalla de 80 columnas. El script de inicio configura ambas cosas. Mantén la imagen montada para que el kernel pueda cargar el intérprete y los comandos del sistema.
 
-Escribe `HELP` o pulsa la tecla **HELP** de la C128. Las siete páginas cubren la consola, los archivos, los programas y lotes, EDIT, BASCOMP y BASRUN, COMPOSE y PLAY y la memoria expandida. Enter avanza y Esc vuelve al intérprete.
+Escribe `HELP` o pulsa la tecla **HELP** de la C128. La ayuda abre `cmd-os.hlp`. Usa F6 para elegir una sección y Esc para volver.
 
 | Comando | Función |
 |---|---|
@@ -44,6 +44,14 @@ Escribe `HELP` o pulsa la tecla **HELP** de la C128. Las siete páginas cubren l
 | `CLS` | Limpia la pantalla. |
 | **F3** | Recupera el último comando para editarlo. |
 | `EXIT` | Indica cuándo puedes apagar la máquina. Si hay sesiones suspendidas, las enumera y pide confirmación. |
+
+### Ayuda y visor SEQ
+
+Prueba `HELP`, `HELP EDIT`, `HELP BASIC WINDOW` o `HELP B:"mi guia.hlp"`. HELP agrega .hlp cuando omites la extensión. Busca un nombre simple en la carpeta actual y luego en la raíz del sistema. La tecla HELP en NAVI, EDIT y COMPOSE abre su guía sin cerrar el trabajo. En NAVI, F3 permite leer un SEQ, Enter abre las guías .hlp y F4 permite editarlas.
+
+Usa las flechas verticales para desplazarte, Ctrl+U/D para cambiar de página, F2/F4 para ir al inicio o al final y Ctrl+L para ir a una fila. Ctrl+F busca y Ctrl+G continúa. F7 abre el menú. En las guías, Tab selecciona enlaces, Enter los abre e Izquierda vuelve. Esc o Ctrl+W cierra el visor. Consulta `HELP VIEWER` para crear guías con EDIT.
+
+Mantén `viewer.ovl`, `help.cmd` y los archivos `.hlp` en la raíz del sistema. El visor se carga temporalmente en el banco 0. Funciona sin expansión y puede guardar `viewer.cch` en M:.
 
 ### NAVI, el administrador de archivos
 
@@ -154,7 +162,7 @@ En NAVI, Enter sobre un SEQ .bat lo ejecuta en SHELL. F3 permite verlo y F4 edit
 `EDIT` abre un documento vacío. `EDIT notes` abre `notes.txt` en la unidad activa. EDIT agrega `.txt` cuando omites la extensión y conserva cualquier extensión explícita. Si el archivo no existe, abre un documento vacío y sugiere ese nombre al guardar. Admite documentos SEQ de hasta 27,5 KiB en IEC o `M:`.
 
 - **F1** abre el diálogo de archivos. En Open y Save, **F1** cambia de unidad y **Tab** alterna entre nombre y lista. **F2** crea carpetas en unidades compatibles. Enter con el nombre vacío abre la lista. Selecciona una `/carpeta` y pulsa **Enter** para entrar. **Izquierda** sube un nivel o sale de la imagen. **Tab** permite escribir otro nombre en la carpeta seleccionada. **Esc** cancela.
-- **F3** guarda y **F7** abre los menús. **HELP** o **Help → Help** muestra una ventana amarilla de ayuda. **Help → About** muestra el nombre del programa y el crédito «Made by Crazy Retro Boy».
+- **F3** guarda y **F7** abre los menús. **HELP** o **Help → Help** abre edit.hlp o basic.hlp según el documento. En un .bas sitúa el cursor sobre una palabra como PRINT para consultar su referencia. **Help → About** muestra el nombre del programa y el crédito «Made by Crazy Retro Boy».
 - **F2/F4** van al inicio o al final del documento. **F6/F8** hacen lo mismo en la línea de pantalla. **Ctrl+U/Ctrl+D** retroceden o avanzan una página y también están en **F7 → Edit**. **Tab** inserta cuatro espacios.
 - **Ctrl+F** busca y selecciona la siguiente coincidencia exacta desde el cursor. **Ctrl+R** reemplaza una coincidencia. Cada campo admite 40 caracteres. Deja vacío el reemplazo para borrar la coincidencia. **Esc** cancela.
 - **Ctrl+G** continúa la última búsqueda o sustitución desde el cursor, una coincidencia por vez. La búsqueda distingue mayúsculas y minúsculas y se detiene al final. Pulsa **F2** y luego **Ctrl+G** para volver a buscar desde el principio.
@@ -175,7 +183,7 @@ El pie de los diálogos muestra las teclas disponibles. Al guardar o restaurar u
 
 El kernel comienza en `$1400` del **banco 0**. El binario independiente `shell` comparte con él rutinas de cc65 sin estado. Instala siempre `boot`, `kernel`, `shell` y `navi` de la misma compilación. El arranque comprueba sus identificadores. SHELL interpreta comandos y solicita servicios mediante la ABI 1. El kernel conserva la unidad activa y el último código de salida. En `src/apps/` están el intérprete y las aplicaciones. En `src/kernel/` están el despachador de servicios, la consola, los servicios de archivos y el gestor de sesiones.
 
-- **Carga de aplicaciones.** El banco 0 reserva al administrador activo 17,125 KiB después del BSS del kernel. El banco 1 ofrece 44 KiB en `$1000–$BFFF`. Cada CMDP distribuye su espacio entre código, datos y pila. Su cabecera v1 declara la RAM total necesaria y el tamaño del contenido en disco.
+- **Carga de aplicaciones.** El banco 0 reserva al administrador activo 16,75 KiB después del BSS del kernel. El banco 1 ofrece 44 KiB en `$1000–$BFFF`. Cada CMDP distribuye su espacio entre código, datos y pila. Su cabecera v1 declara la RAM total necesaria y el tamaño del contenido en disco.
 - **ABI 1.** Los CMDP solicitan servicios mediante una puerta de entrada en `$0E00` y un buzón en `$0F70` con un búfer de 128 bytes. La puerta guarda el contexto del banco 1, cambia el mapa de la MMU para atender la llamada y restaura el mapa de la aplicación. Consulta la [interfaz en C](src/kernel/cmdosk-abi.h).
 - **Menús.** El menú Edit agrupa la navegación por línea y documento, el cambio de página, la selección y el portapapeles y el borrado. Las aplicaciones pueden enviar definiciones de hasta 1.024 bytes en fragmentos de hasta 128 bytes.
 - **Entrada y salida.** El kernel ofrece dos canales simultáneos compartidos por IEC y memoria expandida. Al abrir se obtiene un identificador para leer, escribir y cerrar. EDIT usa el buzón y COPY usa los mismos servicios dentro del kernel. CHKDSK se ejecuta en el banco 1 y escribe las reparaciones. En IEC la validación DOS puede descartar archivos mal cerrados. En M: una cadena dañada puede obligar a reducir el archivo a los bloques recuperables.

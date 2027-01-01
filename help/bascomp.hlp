@@ -1,0 +1,20 @@
+# BASCOMP   -   Compile a BASIC source
+
+    bascomp circuit.bas
+The compiler reads a SEQ source and creates circuit.prg. Keep the source
+because the executable is p-code. Rebuilding replaces an earlier PRG.
+In EDIT save a .bas file and choose Basic > Compile or Ctrl+B. When
+a diagnostic points to a line, correct the source there and try again.
+Ctrl+E saves and compiles before execution. An error stops the run.
+
+## Dialects and targets
+The default cmdos dialect uses labels and declared variables. It runs
+under CMD-OS only. The cbm dialect requires numbered lines and defaults
+to a standalone 40-column C128 program. For 80 columns use:
+    #dialect cbm
+    #target cmdos
+Adapt hardware-specific code. Keep bas128.lib in the system root for
+standalone output. The source limit is 27.5 KiB and p-code with header
+can occupy 19.25 KiB. Recompile obsolete p-code before running it.
+[Language guide](basic)
+[Execute the result](basrun)

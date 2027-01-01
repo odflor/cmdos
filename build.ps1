@@ -124,7 +124,6 @@ $probeSize = (Get-Item -LiteralPath $probe).Length - 2
     (Join-Path $projectRoot 'src\apps\shell.c') $appCrt0 $sharedRuntime
 if ($LASTEXITCODE -ne 0) { throw 'CC65 no pudo compilar el interprete.' }
 $shellSize = (Get-Item -LiteralPath $shell).Length
-if ($shellStart + $shellSize -gt 0xB380) { throw "Shell overlaps BOOT by $($shellStart + $shellSize - 0xB380) bytes" }
 [IO.File]::WriteAllBytes($shellImage, [byte[]](@($languageId) + [BitConverter]::GetBytes([Convert]::ToUInt32($tag,16)) + [IO.File]::ReadAllBytes($shell)))
 
 
@@ -148,12 +147,25 @@ $naviImage = Join-Path $buildDir 'navi.bin'
 if ($LASTEXITCODE) { throw 'NAVI does not fit the resident interface window.' }
 [IO.File]::WriteAllBytes($naviImage, [byte[]](@($languageId) + [BitConverter]::GetBytes([Convert]::ToUInt32($tag,16)) + [IO.File]::ReadAllBytes($navi)))
 
+# Overlay is linked at the manager base. Code, BSS and private stack must
+# all fit the 45 pages exchanged with hidden RAM by viewer_exchange.
+$viewer = Join-Path $buildDir 'viewer.raw'
+$viewerImage = Join-Path $buildDir 'viewer.ovl'
+$viewerLabels = Join-Path $buildDir 'viewer.lbl'
+& $cl65 -t c128 -Or -D "SYSTEM_DEVICE=$systemDevice" -Wl $shellBase -C $shellCfg -o $viewer -Ln $viewerLabels `
+    (Join-Path $projectRoot 'src\apps\viewer.c') $appCrt0 $sharedRuntime (Join-Path $projectRoot 'src\lib\cmdosk-menu.c')
+if ($LASTEXITCODE) { throw 'Viewer build failed.' }
+$viewerEnd = Get-LinkAddress $viewerLabels '__APP_STACK_TOP__'
+if ($viewerEnd -gt $shellStart + 0x2D00) { throw "Viewer overflow: $($viewerEnd-$shellStart-0x2D00) bytes" }
+Write-Host "Viewer RAM: $($viewerEnd-$shellStart) / 11520"
+[IO.File]::WriteAllBytes($viewerImage, [byte[]](@($languageId) + [BitConverter]::GetBytes([Convert]::ToUInt32($tag,16)) + [IO.File]::ReadAllBytes($viewer)))
+
 # Resolve circular dependency: overlays link against kernel addresses, and
 # the kernel needs their final extents and checksums before loading either.
 $binary = [IO.File]::ReadAllBytes($program)
 $sizes = (Get-LinkAddress $kernelLabels '_ui_sizes') - 0x13FE
 $checks = (Get-LinkAddress $kernelLabels '_ui_checks') - 0x13FE
-foreach ($module in $shell,$navi) {
+foreach ($module in $shell,$navi,$viewer) {
     $bytes = [IO.File]::ReadAllBytes($module)
     $a = $b = 0
     foreach ($byte in $bytes) {
@@ -172,11 +184,14 @@ $kernelSize = (Get-Item -LiteralPath $program).Length - 2
 & $cl65 -t c128 -O -D "SYSTEM_DEVICE=$systemDevice" -D "CMDOS_BUILD_TAG=0x${tag}UL" -D "KERNEL_IMAGE_SIZE=$kernelSize" -D "SHELL_IMAGE_SIZE=$shellSize" `
     -D ('CMDOS_SHELL_START=0x{0:X4}u' -f $shellStart) `
     -D "REU_DRIVER_SIZE=$reuDriverSize" -D "GEO_DRIVER_SIZE=$geoDriverSize" -D "EXPANDED_PROBE_SIZE=$probeSize" `
-    -C (Join-Path $projectRoot 'cfg\cmdos-boot.cfg') -o $boot `
+    -C (Join-Path $projectRoot 'cfg\cmdos-boot.cfg') -Ln (Join-Path $buildDir 'boot.lbl') -o $boot `
     (Join-Path $projectRoot 'src\runtime\cmdos-boot-crt0.s') `
     (Join-Path $projectRoot 'src\kernel\cmdosk-keyboard.s') `
     (Join-Path $projectRoot 'src\runtime\cmdos-boot.c')
 if ($LASTEXITCODE -ne 0) { throw 'CC65 no pudo compilar BOOT.' }
+
+$live = Get-LinkAddress (Join-Path $buildDir 'boot.lbl') '_boot_live'
+if ($shellStart + $shellSize -gt $live) { throw "SHELL overlaps live BOOT by $($shellStart + $shellSize - $live) bytes" }
 
 # Extract the segment table; LOADADDR is the PRG file prefix, not a RAM segment.
 $mapText = [IO.File]::ReadAllText($map)
@@ -202,9 +217,10 @@ $memoryRows += @(
     ('    {{ TXT_MEM_SHELL_WINDOW, 0x{0:X4}, 0x{1:X4}, 0 }},' -f $shellStart, ($historyStart - 1))
     ('    {{ "HISTORY", 0x{0:X4}, 0x{1:X4}, 0 }},' -f $historyStart, ($historyStart + 0x4F))
     '    { "CLIPBOARD", 0xC000, 0xC1FF, 0 },'
-    '    { "Auxiliary RAM under ROM (free)", 0xC200, 0xCFFF, 1 },'
-    '    { "CLI matches / NAVI viewer", 0xE000, 0xF0EE, 0 },'
-    '    { "Auxiliary RAM under ROM (free)", 0xF0EF, 0xFEFF, 1 },'
+    '    { "Viewer backup under ROM", 0xC200, 0xCFFF, 0 },'
+    '    { "Viewer cache under I/O", 0xD000, 0xDFFF, 0 },'
+    '    { "CLI matches / viewer backup", 0xE000, 0xF0EE, 0 },'
+    '    { "Viewer backup under ROM", 0xF0EF, 0xFEFF, 0 },'
     ('    {{ TXT_MEM_KERNEL_STACK, 0x{0:X4}, 0x{1:X4}, 0 }},' -f $stackStart, ($stackTop - 1))
     # The boot loader runs in this range before releasing it to CMD-OS.
     ('    {{ TXT_MEM_FREE, 0x{0:X4}, 0x{1:X4}, 1 }},' -f ($historyStart + 0x50), 0xB9FF)
@@ -234,7 +250,6 @@ foreach ($app in 'hello', 'mem', 'ver', 'chkdsk', 'help', 'run128', 'run64') {
     $labels = Join-Path $buildDir "$app.lbl"
     $extraSources = @()
     $appFlags = @()
-    if ($app -eq 'help') { $extraSources += $tuiDisplay }
     if ($app -eq 'chkdsk') {
         $extraSources += Join-Path $projectRoot 'src\apps\chkdsk-reu.c'
     }
@@ -349,6 +364,7 @@ if ($LASTEXITCODE -ne 0) { throw 'VICE c1541 no pudo formatear la imagen D71.' }
     -write (Join-Path $projectRoot 'examples\basic\circuit.bas') circuit.bas `
     -write (Join-Path $projectRoot 'examples\basic\sky-arc.bas') sky-arc.bas `
     -write $ultimate 1541u2.drv `
+    -write $viewerImage viewer.ovl `
     -write $naviImage navi `
     -write (Join-Path $buildDir 'play.cmd') play.cmd
 if ($LASTEXITCODE -ne 0) { throw "VICE c1541 no pudo crear la imagen D71." }
@@ -356,6 +372,27 @@ if ($LASTEXITCODE -ne 0) { throw "VICE c1541 no pudo crear la imagen D71." }
 # c1541 -write imports raw host files as PRG. Mark the private driver, native libraries and BASIC sources as SEQ
 # in the directory, leaving their byte streams and block chains intact.
 $sourceNames = @('CIRCUIT.BAS', 'SKY-ARC.BAS', '1541U2.DRV', 'BAS128.LIB')
+# Host help sources are printable ASCII. EDIT stores PETSCII and CR.
+$helpArgs = @('-attach',$disk)
+foreach ($guide in Get-ChildItem (Join-Path $projectRoot 'help') -Filter '*.hlp' | Sort-Object Name) {
+    $name = $guide.Name
+    $body = [IO.File]::ReadAllText($guide.FullName) -replace "\r?\n","`r"
+    if ($name.Length -gt 16 -or $body.Length -gt 28160 -or $body -cmatch '[^\x20-\x7e\r]') {
+        throw "Invalid HELP source: $name"
+    }
+    $petscii = [Text.Encoding]::ASCII.GetBytes($body)
+    for ($i=0; $i -lt $petscii.Length; ++$i) {
+        $c = $petscii[$i]
+        if ($c -ge 97 -and $c -le 122) { $petscii[$i] = $c - 32 }
+        elseif ($c -ge 65 -and $c -le 90) { $petscii[$i] = $c + 128 }
+    }
+    $out = Join-Path $buildDir $name
+    [IO.File]::WriteAllBytes($out,$petscii)
+    $helpArgs += @('-write',$out,$name)
+    $sourceNames += $name.ToUpperInvariant()
+}
+& $c1541 @helpArgs
+if ($LASTEXITCODE) { throw 'Cannot package SEQ guides.' }
 $image = [IO.File]::ReadAllBytes($disk)
 $directoryTrack = 357 * 256
 $sector = 1

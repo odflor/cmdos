@@ -1,0 +1,13 @@
+# CHKDSK   -   Check and repair a disk
+
+**Back up important files before running a repair.**
+    chkdsk b:
+    chkdsk m:
+    chkdsk .
+Use a drive letter or a dot for the current drive. Check that the
+correct disk is mounted. Close files and wait for other writes to finish.
+On an IEC disk, DOS validation may discard files left open by an
+interrupted write. On M: a damaged chain may be shortened to the blocks
+that can still be recovered. Check the resulting files with DIR.
+Do not turn off the computer or remove the disk during a repair.
+[Main guide](cmd-os)

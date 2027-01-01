@@ -1,0 +1,29 @@
+# NAVI   -   Manage your files
+
+## Find a file
+Type NAVI B:. to open the current folder on B:. F1 cycles drives.
+Use Tab or Right to switch panes. Enter opens and Left goes up or
+leaves an image. Type a prefix to find a name. Ctrl+F filters the list.
+Try *.bas. Clear the filter to see everything. Ctrl+R refreshes.
+
+## Read or edit
+F3 views a SEQ. F4 edits it. Enter opens .hlp in the help viewer, .mus
+in PLAY, and text or .bas in EDIT. Programs are recognized by header.
+For an unknown PRG choose CMDP, BASIC, C64 or C128. The last two leave
+CMD-OS. F7 opens Disk, File and Help. Ctrl+W returns to SHELL.
+
+## Copy a group
+Space toggles a mark. Ctrl+A marks visible files. Ctrl+L clears marks.
+Press F5 and use F1 for the destination drive. Enter starts copying.
+Existing files are preserved. F6 deletes marked files after confirmation.
+Refreshing the list or changing filters clears the marks.
+
+## Folders
+F2 creates a folder on supported devices. In the folder pane F5 copies
+a tree to another drive that supports directories. F6 removes an empty
+folder. M: and mounted floppy images have flat directories.
+On Ultimate II+ enable Command Interface. Choose Disk > 1541U2+.
+F1 selects the drive, Enter mounts and F3 ejects. Verify before pressing Y.
+[Viewer keys](viewer)
+[Text editor](edit)
+[Main guide](cmd-os)

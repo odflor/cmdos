@@ -1,0 +1,17 @@
+# MEM   -   Understand memory usage
+
+Run MEM for Bank 0. Press Enter to clear the display and see Bank 1.
+Esc returns without showing the next bank. Each row shows an address
+range and size. Both endpoints belong to that segment. A KiB is 1024 bytes.
+
+## Bank 0
+CODE holds instructions. RODATA holds constants. DATA holds initialized
+variables. BSS reserves space for variables cleared at startup. The
+stack holds temporary values. SHELL and NAVI share a window. The viewer
+temporarily replaces part of it and restores it from RAM under ROM.
+
+## Bank 1
+Applications have a 44 KiB window from $1000 through $BFFF. Code, data
+and stack share it. Free memory outside that window is not automatically
+available to the program. M: is a separate storage volume.
+[Main guide](cmd-os)

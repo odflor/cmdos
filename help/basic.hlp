@@ -1,0 +1,116 @@
+# CMD-OS BASIC
+
+## FOR and NEXT
+Save this program as count.bas. Ctrl+B builds count.prg. Ctrl+E runs it.
+    DIM I%
+    FOR I%=1 TO 5
+        PRINT I%
+    NEXT I%
+    END
+The counter changes by one each time. Use STEP 2 to skip alternate
+values. A negative STEP counts down. EXIT leaves the innermost loop.
+
+## DIM and variables
+Declare variables before use. A% is an integer, A! a single precision
+number and A$ text. Initial values are zero or empty text.
+    DIM NAME$,SCORE%,LEVEL!
+    NAME$="PLAYER"
+    PRINT NAME$
+Use an array for indexed values. UBOUND returns its upper limit.
+
+## Labels, IF, THEN, GOSUB and RETURN
+Use labels instead of line numbers in the cmdos dialect.
+    DIM K%
+    keyboard:
+    K%=KEY()
+    IF K%=0 THEN keyboard
+    END
+GOSUB jumps to a routine and RETURN comes back. Use WHILE and WEND
+or DO and LOOP to repeat a block. SLEEP takes seconds.
+
+## WINDOW and LOCATE
+    WINDOW 5,3,64,15,1,1
+    LOCATE 2,3
+    PRINT "Hello"
+    WINDOW
+WINDOW takes left, top, right and bottom coordinates starting at zero.
+The last two flags clear and frame the area. LOCATE uses row then
+column starting at one inside it. WINDOW alone restores the full screen.
+
+## More tools
+[Compile a source](bascomp)
+[Import a Commodore program](basimp)
+[Run a compiled program](basrun)
+[Editor shortcuts](edit)
+
+# Statement and function reference
+
+## LET A=4, A=4
+Assignment. Names are case-insensitive.
+
+## + - * / MOD, = <> < <= > >=
+Integer division truncates toward zero. Use a decimal operand for
+fractional division. Comparisons return 1 or 0.
+
+## GOTO, GOSUB, IF ... THEN
+CMD-OS BASIC requires labels for jumps. RETURN resumes after a subroutine
+call. BEGIN can follow THEN or start on the next line. BEND closes the
+block.
+
+## FOR ... TO ... STEP ... NEXT
+Numeric counter. The default step is 1. A zero step raises an error.
+
+## WHILE ... WEND, DO ... LOOP
+DO accepts WHILE or UNTIL at entry or exit. EXIT leaves the innermost
+loop. IF ... THEN EXIT is supported.
+
+## PRINT, ?
+Print text and values. A trailing semicolon suppresses the newline.
+
+## LEN(A$)
+Number of PETSCII bytes. An empty string has length 0 and LEN(CHR$(0))
+returns 1.
+
+## ASC(A$)
+First byte as a number from 0 to 255. Check the length first because an
+empty string raises a runtime error.
+
+## CHR$(N)
+One-byte string. The runtime truncates the fractional part and requires a
+value from 0 to 255. PRINT ASC(CHR$(255)) displays 255.
+
+## LEFT$(A$,N)
+First N bytes. LEFT$("ABC",2) returns "AB".
+
+## RIGHT$(A$,N)
+Last N bytes. RIGHT$("ABC",2) returns "BC".
+
+## MID$(A$,P,N)
+Read from position P, starting at 1. Omit N to read to the end, up to 255
+bytes.
+
+## STR$(X)
+Convert a number to text. Positive values and zero have a leading space.
+
+## VAL(A$)
+Read a numeric prefix with an optional sign, decimal point and E exponent.
+Returns zero when no number is present.
+
+## KEY(), RND(10)
+Consume one pending PETSCII key or return zero, and generate an integer
+from 0 to 9, respectively.
+
+## SLEEP 0.5
+Pause for half a second. Delays use seconds. Esc stops the program.
+
+## REM, ', END
+The first two forms start comments. END terminates the program.
+
+## DIRECTORY, DIRECTORY D$()
+Print file rows from the current drive or resize an array declared with
+DIM D$(0) to store one row per entry. UBOUND(D$()) returns -1 for an empty
+result.
+
+## RUN "siguiente.prg"
+Replace the program with another CMD-OS BASIC PRG starting at its first
+instruction with fresh data.

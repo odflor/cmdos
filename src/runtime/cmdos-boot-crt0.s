@@ -9,9 +9,14 @@
 
 .segment "STARTUP"
         jmp start
-        ; Kernel delegates the first shell load to the splash loader.
-        jmp _boot_load_shell
-        jmp _boot_status
+        ; KERNEL captures these pointers before SHELL reclaims STARTUP/COLD.
+        .addr _boot_load_shell, _boot_status
+
+.segment "LIVE"
+.export _boot_live
+_boot_live:
+
+.segment "COLD"
 
 start:
         sei

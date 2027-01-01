@@ -1,0 +1,15 @@
+# BASIMP   -   Import tokenized Commodore BASIC
+
+    basimp b:game.prg
+Select the original PRG. Enter detects BASIC 2.0 at $0801 or BASIC 7.0
+at $1C01. Use 2 or 7 to select the source format manually. Choose the
+destination with F1. The importer looks for an unused suffix from 0 to 9
+and keeps the original file. Open existing text sources directly in EDIT.
+
+## Review the result
+The generated source uses #dialect cbm and #target c128. Check device
+numbers, PEEK, POKE and machine code calls before running. The result
+targets the native C128. Importing does not switch to C64 mode.
+Choose #target cmdos for BASRUN and adapt screen operations for the VDC.
+[Compiler](bascomp)
+[Language guide](basic)

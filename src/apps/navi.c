@@ -644,103 +644,12 @@ static void remove_item(Entry* e)
     }
 }
 
-#define VIEW_WIDTH 80
-#define VIEW_ROWS 21
-#define VIEW_BYTES (VIEW_WIDTH * VIEW_ROWS)
-/* Two viewer pages at $E000..$ED1F under ROM. SHELL only uses this
- * window for wildcard matches while it is the resident interface. */
-static void viewer_row(unsigned address, unsigned char write)
+static void view(const char* name, unsigned char mode)
 {
-    R.style=0;
-    R.count=VIEW_WIDTH;
-    if (write) {
-        memcpy(DATA,line,VIEW_WIDTH);
-        krnl_aux_store(address);
-        memset(line,' ',VIEW_WIDTH);
-    } else krnl_aux_fetch(address);
-}
-
-static void view(Entry* e)
-{
-    unsigned char buf[128],h,n,i,ch,k,y,cr,eof;
-    unsigned used;
-    unsigned long page,latest,target=0;
-    unsigned content;
-    krnl_tui_clear();
-    paint(0,0,80,BAR,e->name);
-reopen:
-    /* IEC SEQ streams have no seek. Replay older pages without drawing them. */
-    paint(0,24,79,BAR," Reading...");
+    strcpy(DATA,name);
+    R.style=mode;
     R.y=pos.drive;
-    R.style=CBM_T_SEQ;
-    strcpy(DATA,e->name);
-    call(KRNL_DISK_READ_OPEN);
-    h=R.x;
-    if (!h) { status=" Cannot open SEQ file."; return; }
-    latest=0;
-    cr=0;
-    n=128;
-    i=n;
-    eof=0;
-    for (;;) {
-        content=0xe000u+((unsigned char)latest&1)*VIEW_BYTES;
-        memset(line,' ',VIEW_WIDTH);
-        used=0;
-        for (;;) {
-            if (i==n) {
-                if (n<128) { eof=1; break; }
-                R.x=h;
-                R.count=128;
-                n=call(KRNL_DISK_READ);
-                if (n>128) { status=" Read error."; goto close; }
-                if (!n) { eof=1; break; }
-                memcpy(buf,DATA,n);
-                i=0;
-            }
-            ch=buf[i];
-            if (ch==10 && cr) { cr=0; ++i; continue; }
-            if (used==VIEW_BYTES) break;
-            ++i;
-            cr=ch==13;
-            if (cr || ch==10) used+=VIEW_WIDTH-used%VIEW_WIDTH;
-            else { line[used%VIEW_WIDTH]=(ch<32 || (ch>=128 && ch<160)) ? ' ' : ch; ++used; }
-            if (!(used%VIEW_WIDTH)) viewer_row(content+used-VIEW_WIDTH,1);
-        }
-        for (y=used/VIEW_WIDTH;y<VIEW_ROWS;++y) viewer_row(content+y*VIEW_WIDTH,1);
-        if (latest>=target || eof) {
-            page=latest;
-            for (;;) {
-                content=0xe000u+((unsigned char)page&1)*VIEW_BYTES;
-                for (y=0;y<VIEW_ROWS;++y) {
-                    viewer_row(content,0);
-                    paint(0,y+2,VIEW_WIDTH,INK,DATA);
-                    content+=VIEW_WIDTH;
-                }
-                paint(0,24,79,BAR,eof && page==latest ?
-                    " End of file    Ctrl+U Previous    Enter/Esc Close" :
-                    " Ctrl+U Previous    Ctrl+D / Space / Enter Next    Esc Close");
-                do k=key(); while(k && k!=CH_ESC && k!=21 && k!=4 && k!=' ' && k!=CH_ENTER);
-                if (!k || k==CH_ESC) goto close;
-                if (k==21) {
-                    if (!page) continue;
-                    if (page==latest) { --page; continue; }
-                    target=page-1;
-                    R.x=h;
-                    R.count=0;
-                    call(KRNL_DISK_CLOSE);
-                    goto reopen;
-                }
-                if (page<latest) { ++page; continue; }
-                if (!eof) break;
-                if (k!=4) goto close;
-            }
-        }
-        ++latest;
-    }
-close:
-    R.x=h;
-    R.count=0;
-    call(KRNL_DISK_CLOSE);
+    call(KRNL_VIEW);
 }
 
 enum { AS_CANCEL, AS_CMDP, AS_BASIC, AS_C64, AS_C128, AS_EDIT, AS_PLAY };
@@ -854,24 +763,8 @@ static unsigned char menu(void)
 
 static void help(unsigned char about)
 {
-    static const char* const tips[]={
-        " F1 Drive  Ctrl+R Refresh",
-        "",
-        " Up/Down Move  Ctrl+U/D Page  Enter Open",
-        " F3 View  F4 Edit",
-        " Space Mark  Ctrl+A All  Ctrl+L Clear",
-        " F5 Copy  F1 Destination",
-        " F6 Delete",
-        " Type to find  Ctrl+F Filter",
-        " Esc Cancel  Ctrl+W Exit"
-    };
-    unsigned char i;
-    if (about) tui_dialog(" NAVI - Command-OS",TXT_ABOUT_CREDIT,TXT_RETURN_KEY,0);
-    else {
-        krnl_tui_box(10,5,60,14," NAVI Help",TXT_RETURN_KEY);
-        for (i=0;i<sizeof(tips)/sizeof(tips[0]);++i) paint(11,7+i,58,GOLD,tips[i]);
-        if (disk_image || can_mkdir) paint(11,8,58,GOLD,disk_image ? " Left Leave image" : subdir ? " Tab Pane  F2 Mkdir  Left Parent" : " Tab Pane  F2 Mkdir");
-    }
+    if (!about) { view("navi.hlp",2); return; }
+    tui_dialog(" NAVI - Command-OS",TXT_ABOUT_CREDIT,TXT_RETURN_KEY,0);
     key();
 }
 
@@ -1082,7 +975,9 @@ dispatch:
         else if (pos.tree && k==CH_F5) copy_folder(e);
         else if (pos.tree) status=" Enter Open  F6 Remove empty folder";
         else if (k==CH_F5) copy_file(e);
-        else if (k==CH_F3 && e->type==CBM_T_SEQ) view(e);
+        else if ((k==CH_F3 || k==CH_ENTER) && e->type==CBM_T_SEQ &&
+                 strrchr(e->name,'.') && !strnicmp(strrchr(e->name,'.'),".hlp",5)) view(e->name,1);
+        else if (k==CH_F3 && e->type==CBM_T_SEQ) view(e->name,0);
         else if (k==CH_F4 && e->type==CBM_T_SEQ) {
             if (launch(e,AS_EDIT)) return 0;
         } else if (k==CH_ENTER) {

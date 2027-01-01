@@ -1,0 +1,29 @@
+# COMPOSE   -   Write a SID song
+
+## Start with one measure
+Each column is a voice. Each row lasts a sixteenth note. Four rows make
+a quarter note. Enter Z on row 1, X on row 5, C on row 9 and V on row 13.
+Press Space on row 17 to stop the sound. Use F5 to listen and Esc to stop.
+Save with F3 as scale. Try PLAY scale from the command prompt.
+
+## Notes and duration
+Z S X D C V G B H N J M cover the chromatic scale. < and > change
+octave. DEL removes an event. Empty rows sustain the previous note.
+Ctrl+I adds an empty row below the note in one voice. Ctrl+K removes
+one empty row until it reaches the next event. + and - change tempo.
+Ctrl+U/D move 16 rows. F2/F4 jump to the ends. Song > Order arranges
+32-row patterns. The grid holds 512 rows.
+
+## Stereo and subtitles
+Choose Song > SID output before opening a stereo .mus with F1. None
+uses three voices. D420 enables voices 4 to 6 on a matching second SID.
+Use 1 to 6 during Preview to mute voices. Song > Waveform changes tone.
+Song > Subtitle adds up to 40 characters at the current position.
+An empty cue clears the lyrics. F2 removes a cue. You can use 24 cues.
+
+## Protect historical songs
+Keep .mus, .str and .wds together. COMPOSE reads up to 12 KiB combined.
+Only the first 512 rows fit. Editing may lose timing and instrument
+effects. Use File > Save as with a new name to protect the original.
+[Listen with PLAY](play)
+[Main guide](cmd-os)

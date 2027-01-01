@@ -21,7 +21,7 @@ Use Oscar Flor <oflor@yahoo.com> as both author and committer for CMD-OS changes
 
 ## Language
 
-Since 1.5.0 the system, apps and HELP ship in English. Maintain the README (README.md and readme-es.md), guidelines and user manual in English and Spanish. cc65 maps `src/locale/en.h` and `src/locale/help-en.h` to PETSCII. Retain SHELL and CMDP language IDs. Accept English or neutral CMDPs and compatible sessions.
+Since 1.5.0 the system, apps and HELP ship in English. Maintain the README (README.md and readme-es.md), guidelines and user manual in English and Spanish. cc65 maps `src/locale/en.h` to PETSCII. The build converts help/*.hlp to PETSCII SEQ with CR. Retain SHELL and CMDP language IDs. Accept English or neutral CMDPs and compatible sessions.
 
 ## Versioning after production release
 
@@ -68,7 +68,7 @@ Alt+Tab (Ctrl+Y in VICE) opens the centered kernel picker. Select a session or t
 | `DIR [drive:][pattern] [/B] [/W] [/P]` | List without switching. /B names, /W columns, /P paging. Detail shows blocks, right-aligned KiB in parentheses, type and name. Estimate 254 useful bytes per IEC block. Show allocated 512-byte blocks and actual KiB on M:. |
 | `RUN name` or `name` | Built-ins win. Try .bat, .cmd, .prg in order for bare names. Preserve arguments. Delegate BASIC p-code to BASRUN. |
 | `[drive:]name` | An explicit executable drive preserves the active drive for arguments. |
-| `HELP` or HELP key | Load Bank 1 help.cmd from the system drive, normally 8. |
+| `HELP [file [topic]]` or HELP key | Load help.cmd from the system root. No arguments opens cmd-os.hlp. |
 | `CLS`, `VER`, F3 | Clear to the top left, show version or recall the last submitted command for editing. History survives application returns. |
 | `EXIT` | List suspended sessions, confirm if present and signal safe power-off. |
 | `M:`, `FORMAT M: [/F]` | Select mounted expanded memory or initialize with confirmation. /F permits reformatting a mounted volume, deleting files and sessions. |
@@ -126,18 +126,26 @@ BOOT runs `ramprobe` at the shell address. Probe REU and GeoRAM, restoring test 
 | `$0400–$05F6` | Common area backup in VIC-II memory |
 | `$1300–$13FF` | Optional M: driver |
 | `$1400` through BSS end | Resident kernel |
-| $7521–$B9A0 | SHELL / NAVI (17.125 KiB, stack of 896 bytes for SHELL or 640 for NAVI) |
-| $B9A1–$B9F0 / $B9F1–$B9FF | History / unassigned |
+| $763C–$B93B | SHELL / NAVI (16.75 KiB, stack of 896 bytes for SHELL or 640 for NAVI) |
+| $B93C–$B98B / $B98C–$B9FF | History / unassigned |
 | $BA00–$BB31 | Three batch frames |
 | `$BB32–$BC31` | IEC paths |
 | `$BC32–$BC51` | Unassigned |
-| `$BC52–$BFFF` | Kernel C stack grows down from `$C000`. BOOT temporarily uses part. SHELL's load image must end before `$B380`. |
+| `$BC52–$BFFF` | Kernel C stack grows down from `$C000`. BOOT temporarily uses part. SHELL can reclaim BOOT STARTUP and COLD but must end before _boot_live. |
 | `$C000–$C1FF` | Clipboard under ROM |
-| `$C200–$CFFF` | Auxiliary RAM via MMU |
-| `$E000–$F0EE` | Shell matches and NAVI viewer under ROM |
-| `$F0EF–$FEFF` | Auxiliary RAM via MMU |
+| `$C200–$CFFF` | Temporary manager backup |
+| `$D000–$DFFF` | 50-row cache in RAM behind I/O, accessed only with the RAM map. |
+| `$E000–$F0EE` | SHELL matches or manager backup |
+| `$F0EF–$FEFF` | Temporary manager backup |
 
 Use kernel labels to place the probe and shell and generate MEM. `__APP_STACK_TOP__` determines each CMDP reservation within Bank 1. MEM clears the display and shows Bank 0 totals and color RAM. Esc returns. Enter clears and shows Bank 1, common RAM and expanded memory. Place the prompt below the second map.
+
+### Shared Bank 0 viewer
+
+KRNL_VIEW ($59) takes a terminated name in data and drive in y. Set style to 0 for literal SEQ, 1 for literal HLP, 2 for system-root help 3 for HELP arguments or 4 for the BASIC word at the cursor. Close files before calling. Redraw the application on return. Keep About local.
+
+The kernel exchanges the first 45 pages of SHELL or NAVI with RAM under ROM, validates viewer.ovl and restores the manager even after a load failure. Optional viewer.cch on M: follows SHELL cache rules. Bank 0 auxiliary RAM is scratch. Preserve Bank 1 and the clipboard. Never switch sessions inside the viewer. BOOT hands the kernel its loader and status pointers before SHELL reclaims cold code. Check overlay and live BOOT bounds at build time.
+
 
 ### M: and memory status
 
@@ -170,7 +178,7 @@ Default C stack is `$0400` bytes inside the reservation. Swap saves and restores
 
 ABI 1 uses a common 128-byte request buffer. Save cc65 zero page, switch to Bank 0, run services on the kernel C stack with IRQs enabled and restore CMDP context and mapping. Services cover console, keyboard, files, directories, expanded memory, arguments and shell requests.
 
-Use `src/kernel/cmdosk-abi.h` colors, cyan on black and yellow for menus and dialogs. F7 opens application menus such as File, Edit and Help. HELP and Help → Help show shortcuts in a yellow frame. About shows the program name above the Crazy Retro Boy credit. VER shows the boot logo, version, machine, CPU, VDC, VRAM, M: capacity, active drive and palette below. Restore cyan on return. Branding lives in `src/runtime/cmdos-branding.h`.
+Use `src/kernel/cmdosk-abi.h` colors, cyan on black and yellow for menus and dialogs. F7 opens application menus such as File, Edit and Help. HELP and Help → Help open the SEQ guide through KRNL_VIEW. About shows the program name above the Crazy Retro Boy credit. VER shows the boot logo, version, machine, CPU, VDC, VRAM, M: capacity, active drive and palette below. Restore cyan on return. Branding lives in `src/runtime/cmdos-branding.h`.
 
 Separate Exit with a horizontal line connected to both sides. Use yellow frames. Dialog titles span the first interior row in reverse video with at least one space at each edge. Show keys in normal video below a blank row. Session switch and discard pickers also leave a blank row between title and list.
 
@@ -290,7 +298,7 @@ Check CMDP byte 5, even for renamed files. $02 selects Bank 1, $08 allows batch 
 
 Link both managers against kernel.lbl. Rebuild BOOT, KERNEL, SHELL, NAVI and CMDPs together. Validate CCH ($81) size and checksum before use. On failure load from the system drive. Protect other file types.
 
-Reserve $05F7–$0713 for swap, $0714–$0793 for NAVI state and $0794–$07F4 for launch parameters. NAVI borrows Bank 1 $1000–$63FF for 1024 × 21 bytes only while no CMDP runs. Two SEQ viewer pages share Bank 0 $E000–$ED1F with SHELL wildcard results.
+Reserve $05F7–$0713 for swap, $0714–$0793 for NAVI state and $0794–$07F4 for launch parameters. NAVI borrows Bank 1 $1000–$63FF for 1024 × 21 bytes only while no CMDP runs. The viewer uses the Bank 0 scratch ranges listed above.
 
 Right-align NAME/CMD-OS F7 Menu with one trailing space. Use BASIC for .bas in EDIT. Keep Filter and New folder on the current drive without a drive selector. Redraw only changed cells or rows within a page.
 
@@ -303,7 +311,7 @@ Run automated VICE checks only on an isolated desktop with `powershell.exe -NoPr
 
 Enter recognizes CMDP and BASIC p-code by header regardless of extension. Only unidentified PRGs offer Run as with CMDP, BASIC (BASRUN), C64 (RUN64) or C128 (RUN128). Preserve name and device. Esc cancels. Native launches require IEC.
 
-Prioritize .mus PRG or SEQ for PLAY. Open .bas SEQ in EDIT, compiled BASIC in BASRUN and other SEQ in EDIT. F3 views SEQ. Ctrl+U/D page back/forward. Esc closes. Cache two pages and reread earlier ones. PLAY shares COMPOSE's SID output list. F7 pauses for address selection or None. Esc cancels. Keys 1–6 toggle voices and M indicates mute. Menu and SID 2 state use 2 KiB formerly allocated to music.
+Prioritize .mus PRG or SEQ for PLAY. Open .bas SEQ in EDIT, compiled BASIC in BASRUN and other SEQ in EDIT. F3 views SEQ. Ctrl+U/D page back/forward. Esc closes. Cache 50 rows and reread earlier ones. Enter opens .hlp as help. PLAY shares COMPOSE's SID output list. F7 pauses for address selection or None. Esc cancels. Keys 1–6 toggle voices and M indicates mute. Menu and SID 2 state use 2 KiB formerly allocated to music.
 
 ### NAVI file marks and operations
 

@@ -1,0 +1,19 @@
+# PLAY   -   Listen to SIDPlayer music
+
+    play b:demo.mus d420
+    play b:demo mono
+The .mus contains voices 1 to 3. PLAY looks for .str with the same
+base name for voices 4 to 6 and .wds for lyrics. Keep the files together.
+The combined limit is 30.75 KiB. Some historical effects and graphical
+lyrics are not supported.
+
+## Voices and sound
+The bars peak at the beginning of a note. Press 1 to 6 to mute or
+restore each voice. M indicates mute. A stereo song shows six bars.
+To hear the second SID, choose its hardware address. F7 pauses a stereo
+song to select the output. Enter accepts, Esc keeps the previous setting.
+During playback Esc or STOP ends the song. The first SID is at D400.
+Available second addresses are D420, D440, D460, D480, D4A0, D4C0,
+D4E0 and DE00. The VICE scripts use D420 and mount music on B:.
+[Write a song](compose)
+[Main guide](cmd-os)

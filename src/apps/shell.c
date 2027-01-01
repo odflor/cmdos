@@ -653,8 +653,8 @@ static void execute_command(char* command)
         args = command + (command_upper[3] == '6' ? 5 : 6);
         trim_left(&args);
         request_run(SYSTEM_DEVICE, command_upper[3] == '6' ? "run64.cmd" : "run128.cmd", args, KRNL_RUN_SYSTEM);
-    } else if (!strcmp(command_upper, "HELP")) {
-        request_run(SYSTEM_DEVICE, "help.cmd", "", KRNL_RUN_QUIET_STATUS | KRNL_RUN_SYSTEM);
+    } else if (keyword(command_upper, "HELP")) {
+        request_run(SYSTEM_DEVICE, "help.cmd", command+4, KRNL_RUN_QUIET_STATUS | KRNL_RUN_SYSTEM);
     } else if (!strcmp(command_upper, "STATUS")) {
         if (last_exit_code < 0) cputc('-');
         print_unsigned(last_exit_code < 0 ? -(long)last_exit_code : last_exit_code, 0, ' ');

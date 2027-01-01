@@ -22,6 +22,8 @@ static unsigned char phase;
 static unsigned char expansion_banks, expansion_hardware;
 void boot_bind_keys(void);
 
+/* SHELL may reclaim these routines only after control passes to KERNEL. */
+#pragma code-name(push, "COLD")
 static void splash(void)
 {
     unsigned char row, column;
@@ -47,6 +49,7 @@ static void splash(void)
     phase = 0;
 }
 
+#pragma code-name(pop)
 static void boot_tick(void)
 {
     unsigned char i, x, cell;
@@ -144,6 +147,7 @@ unsigned int boot_status(void)
     return reu | ((unsigned int)expansion_hardware << 8);
 }
 
+#pragma code-name(push, "COLD")
 static void load_expansion(void)
 {
     static const unsigned char header[] = {
@@ -192,3 +196,5 @@ void main(void)
     load_expansion();
     ((void (*)(void))CMDOS_KERNEL_ADDRESS)();
 }
+
+#pragma code-name(pop)

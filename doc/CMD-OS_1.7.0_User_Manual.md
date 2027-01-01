@@ -36,13 +36,13 @@ dir /p
 help
 ```
 
-CLS clears the screen. DIR lists the contents of the disk. With /P the list pauses so you can read each page. HELP opens the built-in guide.
+CLS clears the screen. DIR lists the contents of the disk. With /P the list pauses so you can read each page. HELP opens cmd-os.hlp. Try HELP EDIT or HELP BASIC PRINT. Press F6 for the index, Tab to select a link and Enter to follow it. Left goes back. Ctrl+F searches and Ctrl+G continues. Press HELP in EDIT, NAVI or COMPOSE and Esc to resume your work. Use F4 in NAVI to edit a .hlp file as SEQ text.
 
 ### Keys at the prompt
 
 - **F3** — Recall the previous command. Edit it before pressing Enter.
 
-- **HELP** — Open help. Enter advances a page and Esc returns.
+- **HELP** — In a .bas file, place the cursor on PRINT and press HELP to look up the statement. Esc returns to EDIT.
 
 - **MEM** — Read Bank 0 usage. Press Enter for Bank 1 or Esc to finish.
 
